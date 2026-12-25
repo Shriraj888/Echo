@@ -79,6 +79,12 @@ Echo supports three spoken modes end-to-end:
 
 **Saaras v4** runs with `mode=codemix` and `language_code=unknown`, so you can defend yourself in English, Hindi, or Hinglish seamlessly.
 
+### More Indian Languages Powered by Sarvam AI
+
+Echo currently ships with `en-IN`, `hi-IN`, and `hinglish` in the UI, and is built on Sarvam AI models that cover a much wider set of Indian languages for future expansion:
+
+- **Bulbul v3 TTS (11 languages):** Hindi (`hi-IN`), Bengali (`bn-IN`), Gujarati (`gu-IN`), Kannada (`kn-IN`), Malayalam (`ml-IN`), Marathi (`mr-IN`), Odia (`od-IN`), Punjabi (`pa-IN`), Tamil (`ta-IN`), Telugu (`te-IN`), and English (`en-IN`).
+
 ---
 
 ## Architecture
