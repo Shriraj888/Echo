@@ -1,0 +1,519 @@
+import { classifyTabApi } from "../lib/api";
+import { CONFIG } from "../lib/config";
+import {
+  getAllStorage,
+  saveCache,
+  saveProfile,
+  saveSuspect,
+  setAppState,
+  setStorage,
+} from "../lib/storage";
+import { hasConfiguredVoice, type RuntimeMessage, type SuspectState, type TabContext } from "../lib/types";
+import {
+  executeRejectClose,
+  finishAcceptCall,
+  handleCallAnswered,
+  handleCallDeclined,
+  handleCallJudgeResult,
+  handleCallWindowClosed,
+  handleRingTimeout,
+  initiateCall,
+} from "./calls";
+import {
+  canPlaceCall,
+  extractHost,
+  isHostGraced,
+  isInspectableTab,
+  isSessionActive,
+  isSessionPaused,
+  makeCacheKey,
+} from "./drift";
+import {
+  dismissCelebration,
+  endSession,
+  flushDriftSpan,
+  recordDriftStart,
+  resumeFromBreak,
+  resumeTimerFromCall,
+  startSession,
+  takeBreak,
+} from "./session";
+
+let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+let dwellTimer: ReturnType<typeof setTimeout> | undefined;
+
+function clearPendingTimers(): void {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = undefined;
+  }
+  if (dwellTimer) {
+    clearTimeout(dwellTimer);
+    dwellTimer = undefined;
+  }
+}
+
+async function reconcileState(): Promise<void> {
+  const state = await getAllStorage();
+
+  // Clear orphaned activeCall if its Chrome popup window no longer exists
+  // (e.g. after browser restart or crash).
+  if (state.activeCall) {
+    const winId = state.activeCall.callWindowId;
+    if (winId !== undefined) {
+      const win = await chrome.windows.get(winId).catch(() => null);
+      if (!win) {
+        await handleCallWindowClosed(winId);
+      }
+    } else if (Date.now() > state.activeCall.ringDeadlineAt + 60_000) {
+      await flushDriftSpan();
+      await setStorage({ activeCall: null });
+      await resumeTimerFromCall();
+      await setAppState(state.session ? "WATCHING" : "IDLE");
+    }
+  }
+
+  const fresh = await getAllStorage();
+  if (fresh.session) {
+    if (
+      typeof fresh.session.pauseEndsAt === "number" &&
+      Date.now() >= fresh.session.pauseEndsAt
+    ) {
+      await resumeFromBreak();
+    } else if (!isSessionActive(fresh.session)) {
+      await endSession({ completed: true });
+    }
+  }
+}
+
+async function clearSuspectState(): Promise<void> {
+  if (dwellTimer) {
+    clearTimeout(dwellTimer);
+    dwellTimer = undefined;
+  }
+  await chrome.alarms.clear(CONFIG.alarms.dwellRecheck);
+  const state = await getAllStorage();
+  if (state.suspect) {
+    await flushDriftSpan();
+    await saveSuspect(null);
+  }
+  if (state.appState === "SUSPECT" && state.session) {
+    await setAppState("WATCHING");
+  }
+}
+
+async function getTabContext(tab: chrome.tabs.Tab & { id: number; url: string }): Promise<TabContext | null> {
+  const host = extractHost(tab.url);
+  if (!host) return null;
+
+  try {
+    const resp = (await chrome.tabs.sendMessage(tab.id, { type: "ALIBI_GET_CONTEXT" })) as
+      | TabContext
+      | undefined;
+    if (resp && typeof resp.host === "string") {
+      return {
+        host: resp.host || host,
+        title: (resp.title || tab.title || "").slice(0, 300),
+        channel: resp.channel,
+      };
+    }
+  } catch {
+    // Content script may not be injected yet (e.g., pre-existing tab). Fall back to tab metadata only.
+  }
+
+  return {
+    host,
+    title: (tab.title || "").slice(0, 300),
+  };
+}
+
+async function fireDwellIfStillSuspect(): Promise<void> {
+  const state = await getAllStorage();
+  const suspect = state.suspect;
+  if (!suspect || !isSessionActive(state.session) || isSessionPaused(state.session)) return;
+  if (state.activeCall) return;
+  if (!hasConfiguredVoice(state.profile)) return;
+  if (Date.now() - suspect.since < CONFIG.dwellMs - 200) return;
+
+  // Confirm the exact same tab is still active in the focused window
+  const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!activeTab || activeTab.id !== suspect.tabId) {
+    await clearSuspectState();
+    return;
+  }
+
+  if (isHostGraced(state.session, suspect.tab.host)) {
+    await clearSuspectState();
+    return;
+  }
+
+  if (!canPlaceCall(state.session)) {
+    await clearSuspectState();
+    return;
+  }
+
+  await initiateCall(suspect);
+}
+
+async function evaluateActiveTab(): Promise<void> {
+  const state = await getAllStorage();
+  if (!state.session) return;
+
+  // Session expired?
+  if (!isSessionActive(state.session)) {
+    await endSession({ completed: true });
+    return;
+  }
+
+  // Currently paused for break or inside an active call?
+  if (isSessionPaused(state.session) || state.activeCall) return;
+
+  // Backoff after 429?
+  if (Date.now() < state.backoffUntil) return;
+
+  // Voice setup incomplete?
+  if (!hasConfiguredVoice(state.profile)) return;
+
+  const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!isInspectableTab(activeTab)) {
+    await clearSuspectState();
+    return;
+  }
+
+  const host = extractHost(activeTab.url);
+  if (!host || isHostGraced(state.session, host)) {
+    await clearSuspectState();
+    return;
+  }
+
+  const tabContext = await getTabContext(activeTab);
+  if (!tabContext) {
+    await clearSuspectState();
+    return;
+  }
+
+  // Check session cache first
+  const cacheKey = makeCacheKey(state.session.task, tabContext);
+  let label = state.classifyCache[cacheKey]?.label;
+  let pDrift = state.classifyCache[cacheKey]?.pDrift ?? 0;
+
+  if (!label) {
+    const res = await classifyTabApi({
+      task: state.session.task,
+      tab: tabContext,
+    });
+    if (res.rateLimited) {
+      await setStorage({ backoffUntil: Date.now() + CONFIG.backoffOn429Ms });
+      return;
+    }
+
+    // Re-check session state after async classify so ending, pausing, restarting,
+    // or starting a call mid-request never writes stale cache/lastCheck/suspect data.
+    const postClassify = await getAllStorage();
+    if (
+      !postClassify.session ||
+      postClassify.session.startedAt !== state.session.startedAt ||
+      !isSessionActive(postClassify.session) ||
+      isSessionPaused(postClassify.session) ||
+      postClassify.activeCall
+    ) {
+      return;
+    }
+
+    label = res.label;
+    pDrift = res.pDrift;
+
+    if (!res.fallback) {
+      await saveCache({
+        ...postClassify.classifyCache,
+        [cacheKey]: { label, pDrift, at: Date.now() },
+      });
+    }
+    console.info(`[alibi] host=${tabContext.host} label=${label} pDrift=${pDrift.toFixed(2)}${res.fallback ? " (fallback)" : ""}`);
+  } else {
+    console.info(`[alibi] host=${tabContext.host} label=${label} pDrift=${pDrift.toFixed(2)} (cached)`);
+  }
+
+  const latestAfterClassify = await getAllStorage();
+  if (
+    !latestAfterClassify.session ||
+    latestAfterClassify.session.startedAt !== state.session.startedAt ||
+    !isSessionActive(latestAfterClassify.session) ||
+    isSessionPaused(latestAfterClassify.session) ||
+    latestAfterClassify.activeCall
+  ) {
+    return;
+  }
+  const inCooldown =
+    latestAfterClassify.session?.lastCallAt !== undefined &&
+    Date.now() - latestAfterClassify.session.lastCallAt < CONFIG.cooldownMs;
+  const maxReached =
+    (latestAfterClassify.session?.callsMade ?? 0) >= CONFIG.maxCallsPerSession;
+
+  let note: string | undefined;
+  if (label === "drifting") {
+    if (maxReached) note = "Max calls reached";
+    else if (inCooldown) note = "Cooldown active";
+    else note = "Calling in 20s";
+  }
+
+  const safeFavIconUrl =
+    typeof activeTab.favIconUrl === "string" &&
+    (activeTab.favIconUrl.startsWith("https://") ||
+      activeTab.favIconUrl.startsWith("http://") ||
+      activeTab.favIconUrl.startsWith("data:image/"))
+      ? activeTab.favIconUrl
+      : undefined;
+
+  const shortTitle = tabContext.title ? tabContext.title.slice(0, 80) : undefined;
+  const checkAt = Date.now();
+  const prevHistory = latestAfterClassify.lastCheck?.history ?? [];
+  const lastPoint = prevHistory[prevHistory.length - 1];
+  const isDuplicatePoint =
+    lastPoint &&
+    lastPoint.host === tabContext.host &&
+    Math.abs(lastPoint.p - pDrift) < 0.005 &&
+    checkAt - lastPoint.at < 2_000;
+  const nextHistory = isDuplicatePoint
+    ? prevHistory
+    : [
+        ...prevHistory.slice(-23),
+        {
+          p: pDrift,
+          label,
+          host: tabContext.host,
+          title: shortTitle,
+          favIconUrl: safeFavIconUrl,
+          at: checkAt,
+        },
+      ];
+
+  await setStorage({
+    lastCheck: {
+      host: tabContext.host,
+      title: shortTitle,
+      favIconUrl: safeFavIconUrl,
+      label,
+      pDrift,
+      at: checkAt,
+      note,
+      history: nextHistory,
+    },
+  });
+
+  if (label !== "drifting") {
+    await clearSuspectState();
+    return;
+  }
+
+  // Already suspecting the exact same tab? Keep the existing dwell clock running.
+  const latest = await getAllStorage();
+  if (latest.activeCall || !isSessionActive(latest.session) || isSessionPaused(latest.session)) {
+    return;
+  }
+  if (!canPlaceCall(latest.session)) {
+    await clearSuspectState();
+    return;
+  }
+
+  if (latest.suspect && latest.suspect.tabId === activeTab.id && latest.suspect.tab.host === tabContext.host) {
+    // Keep the original dwell start time, but refresh title/channel/pDrift if the user
+    // navigated to another drifting page on the same host (e.g. YouTube SPA).
+    if (
+      latest.suspect.tab.title !== tabContext.title ||
+      latest.suspect.tab.channel !== tabContext.channel ||
+      Math.abs(latest.suspect.pDrift - pDrift) >= 0.01
+    ) {
+      await saveSuspect({
+        ...latest.suspect,
+        tab: tabContext,
+        pDrift,
+      });
+    }
+    if (Date.now() - latest.suspect.since >= CONFIG.dwellMs) {
+      await fireDwellIfStillSuspect();
+    }
+    return;
+  }
+
+  const suspect: SuspectState = {
+    tabId: activeTab.id,
+    windowId: activeTab.windowId,
+    tab: tabContext,
+    since: Date.now(),
+    pDrift,
+  };
+  await recordDriftStart(tabContext.host);
+  await saveSuspect(suspect);
+  await setAppState("SUSPECT");
+
+  if (dwellTimer) clearTimeout(dwellTimer);
+  dwellTimer = setTimeout(() => {
+    void fireDwellIfStillSuspect();
+  }, CONFIG.dwellMs);
+
+  // Backup alarm (Chrome MV3 minimum is 30 s) in case the service worker is suspended
+  await chrome.alarms.create(CONFIG.alarms.dwellRecheck, { delayInMinutes: 0.5 });
+}
+
+function scheduleEvaluation(): void {
+  if (debounceTimer) clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => {
+    void evaluateActiveTab();
+  }, CONFIG.debounceMs);
+}
+
+// --- Chrome event listeners ---
+
+function configureSidePanel(): void {
+  chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+}
+
+configureSidePanel();
+chrome.runtime.onInstalled.addListener(configureSidePanel);
+chrome.runtime.onStartup.addListener(() => {
+  configureSidePanel();
+  void reconcileState();
+});
+
+chrome.tabs.onActivated.addListener(() => {
+  scheduleEvaluation();
+});
+
+chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
+  if (!tab.active) return;
+  if (changeInfo.title !== undefined || changeInfo.url !== undefined || changeInfo.status === "complete") {
+    scheduleEvaluation();
+  }
+});
+
+chrome.windows.onFocusChanged.addListener((windowId) => {
+  if (windowId === chrome.windows.WINDOW_ID_NONE) return;
+  scheduleEvaluation();
+});
+
+chrome.windows.onRemoved.addListener((windowId) => {
+  void handleCallWindowClosed(windowId);
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === CONFIG.alarms.sessionEnd) {
+    void endSession({ completed: true });
+  } else if (alarm.name === CONFIG.alarms.breakEnd) {
+    void resumeFromBreak().then(() => scheduleEvaluation());
+  } else if (alarm.name === CONFIG.alarms.dwellRecheck) {
+    void fireDwellIfStillSuspect();
+  } else if (alarm.name === CONFIG.alarms.ringTimeout) {
+    void handleRingTimeout();
+  }
+});
+
+chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResponse) => {
+  void (async () => {
+    switch (message.type) {
+      case "GET_STATE": {
+        await reconcileState();
+        sendResponse(await getAllStorage());
+        return;
+      }
+      case "START_SESSION": {
+        clearPendingTimers();
+        const session = await startSession({
+          task: message.task,
+          durationMin: message.durationMin,
+          language: message.language,
+        });
+        scheduleEvaluation();
+        sendResponse({ ok: true, session });
+        return;
+      }
+      case "END_SESSION": {
+        clearPendingTimers();
+        await endSession();
+        sendResponse({ ok: true });
+        return;
+      }
+      case "TAKE_BREAK": {
+        clearPendingTimers();
+        const res = await takeBreak();
+        sendResponse(res);
+        return;
+      }
+      case "CALL_ANSWERED": {
+        await handleCallAnswered(message.callId);
+        sendResponse({ ok: true });
+        return;
+      }
+      case "CALL_DECLINED": {
+        await handleCallDeclined(message.callId);
+        sendResponse({ ok: true });
+        return;
+      }
+      case "CALL_BREAK": {
+        const res = await takeBreak();
+        sendResponse(res);
+        return;
+      }
+      case "CALL_PHASE": {
+        const state = await getAllStorage();
+        if (state.activeCall && state.activeCall.id === message.callId) {
+          await setStorage({
+            activeCall: { ...state.activeCall, phase: message.phase },
+          });
+        }
+        sendResponse({ ok: true });
+        return;
+      }
+      case "CALL_JUDGE_RESULT": {
+        await handleCallJudgeResult({
+          callId: message.callId,
+          transcript: message.transcript,
+          verdict: message.verdict,
+          repeated: message.repeated,
+          needsRepeat: message.needsRepeat,
+          rateLimited: message.rateLimited,
+          reply: message.reply,
+        });
+        sendResponse({ ok: true });
+        return;
+      }
+      case "CALL_FINISH_ACCEPT": {
+        await finishAcceptCall(message.callId);
+        sendResponse({ ok: true });
+        return;
+      }
+      case "CALL_EXECUTE_REJECT": {
+        await executeRejectClose(message.callId);
+        sendResponse({ ok: true });
+        return;
+      }
+      case "DISMISS_CELEBRATION": {
+        await dismissCelebration();
+        sendResponse({ ok: true });
+        return;
+      }
+      case "VOICE_DELETED": {
+        if (message.onlyClone) {
+          const current = (await getAllStorage()).profile;
+          const next = { ...current };
+          delete next.voiceId;
+          delete next.consentAt;
+          await saveProfile(next);
+          if (!hasConfiguredVoice(next)) {
+            clearPendingTimers();
+            await endSession();
+          }
+        } else {
+          clearPendingTimers();
+          await saveProfile({});
+          await endSession();
+        }
+        sendResponse({ ok: true });
+        return;
+      }
+      default:
+        sendResponse({ ok: false, error: "Unknown message" });
+    }
+  })();
+  return true; // keep message channel open for async response
+});

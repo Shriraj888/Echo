@@ -1,0 +1,240 @@
+import { Router } from "express";
+import multer from "multer";
+import { z } from "zod";
+import { CONFIG } from "../config.js";
+import { getLine } from "../lines.js";
+import {
+  excuseHistoryItemSchema,
+  judgeFieldsSchema,
+  parseJsonField,
+  tabContextSchema,
+} from "../schemas.js";
+import { synthesizeSpeech } from "../sarvam/bulbul.js";
+import { generateVerdictReply } from "../sarvam/chat.js";
+import { SarvamApiError } from "../sarvam/client.js";
+import { judgeExcuseWithPrism } from "../sarvam/prism.js";
+import { transcribeAudio } from "../sarvam/stt.js";
+import type {
+  ExcuseHistoryItem,
+  JudgeResponse,
+  LanguageCode,
+  TabContext,
+  Verdict,
+  VoiceSource,
+} from "../types.js";
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: CONFIG.maxUploadBytes, files: 1 },
+});
+
+export const judgeRouter = Router();
+
+type VoiceTarget = {
+  voiceSource?: VoiceSource;
+  voiceId?: string;
+  speaker?: string;
+};
+
+async function synthesizeSafe(voice: VoiceTarget, text: string, language: LanguageCode) {
+  try {
+    const speech = await synthesizeSpeech({
+      voiceSource: voice.voiceSource,
+      voiceId: voice.voiceId,
+      speaker: voice.speaker,
+      text,
+      language,
+      outputAudioCodec: "wav",
+    });
+    return { text, audioB64: speech.audioB64, fallback: false };
+  } catch {
+    return { text, audioB64: "", fallback: true };
+  }
+}
+
+export function decideVerdict(params: {
+  pSolid: number;
+  pWeak: number;
+  pRepeated: number;
+  round: 1 | 2;
+}): { verdict: Verdict; repeated: boolean } {
+  const isRepeated =
+    params.pRepeated >= CONFIG.thresholds.repeatedReject &&
+    params.pSolid < CONFIG.thresholds.solidAccept;
+
+  if (isRepeated) {
+    return { verdict: "reject", repeated: true };
+  }
+  if (params.pSolid >= CONFIG.thresholds.solidAccept) {
+    return { verdict: "accept", repeated: false };
+  }
+  if (params.pWeak >= CONFIG.thresholds.weakReject || params.round === 2) {
+    return { verdict: "reject", repeated: false };
+  }
+  return { verdict: "probe", repeated: false };
+}
+
+judgeRouter.post("/", upload.single("file"), async (req, res) => {
+  const parsedFields = judgeFieldsSchema.safeParse(req.body);
+  if (!parsedFields.success) {
+    res.status(400).json({
+      error: parsedFields.error.issues[0]?.message ?? "Invalid judge request",
+    });
+    return;
+  }
+
+  let tab: TabContext;
+  let history: ExcuseHistoryItem[];
+  try {
+    tab = parseJsonField(parsedFields.data.tab, tabContextSchema, "tab");
+    history = parseJsonField(
+      parsedFields.data.history,
+      z.array(excuseHistoryItemSchema).max(50),
+      "history"
+    );
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "Invalid JSON fields" });
+    return;
+  }
+
+  const { task, language, voiceSource, voiceId, speaker, typedExcuse, emptyRetry } = parsedFields.data;
+  const voice: VoiceTarget = { voiceSource, voiceId, speaker };
+  const round = (parsedFields.data.round === 2 ? 2 : 1) as 1 | 2;
+
+  let transcript = (typedExcuse ?? "").trim();
+
+  // 1. Transcribe audio if no typed excuse was supplied.
+  if (!transcript) {
+    if (!req.file) {
+      res.status(400).json({ error: "Either audio file or typedExcuse is required" });
+      return;
+    }
+
+    // A 0-byte upload means the user stopped recording before capturing audio:
+    // fall through to the empty-transcript handler (ask once to repeat, then reject)
+    // instead of returning 400 (which would fail open and grant free grace).
+    if (req.file.size > 0) {
+      try {
+        const stt = await transcribeAudio({
+          buffer: req.file.buffer,
+          filename: req.file.originalname || "excuse.webm",
+          mimeType: req.file.mimetype || "audio/webm",
+        });
+        transcript = stt.transcript.trim();
+      } catch (err) {
+        if (err instanceof SarvamApiError && err.status === 429) {
+          res.status(429).json({ error: "Rate limited" });
+          return;
+        }
+        // Fail open on STT error: accept with apology.
+        const reply = await synthesizeSafe(voice, getLine("judgeFailed", language), language);
+        const payload: JudgeResponse = {
+          transcript: "",
+          verdict: "accept",
+          repeated: false,
+          reply,
+        };
+        res.json(payload);
+        return;
+      }
+    }
+  }
+
+  // 2. Empty transcript: ask once to repeat, then reject.
+  if (!transcript) {
+    if (!emptyRetry) {
+      const reply = await synthesizeSafe(voice, getLine("emptyRetry", language), language);
+      const payload: JudgeResponse = {
+        transcript: "",
+        verdict: "probe",
+        repeated: false,
+        needsRepeat: true,
+        reply,
+      };
+      res.json(payload);
+      return;
+    }
+    const reply = await synthesizeSafe(voice, getLine("reject", language), language);
+    const payload: JudgeResponse = {
+      transcript: "",
+      verdict: "reject",
+      repeated: false,
+      reply,
+    };
+    res.json(payload);
+    return;
+  }
+
+  // 3. Judge with Sarvam Prism.
+  let scores: { pSolid: number; pVague: number; pWeak: number; pRepeated: number };
+  try {
+    scores = await judgeExcuseWithPrism({
+      task,
+      tab,
+      excuse: transcript,
+      previousExcuses: history,
+      round,
+    });
+  } catch (err) {
+    if (err instanceof SarvamApiError && err.status === 429) {
+      res.status(429).json({ error: "Rate limited" });
+      return;
+    }
+    // Fail open: accept when Prism judge fails.
+    const reply = await synthesizeSafe(voice, getLine("judgeFailed", language), language);
+    const payload: JudgeResponse = {
+      transcript,
+      verdict: "accept",
+      repeated: false,
+      reply,
+    };
+    res.json(payload);
+    return;
+  }
+
+  const { verdict, repeated } = decideVerdict({
+    pSolid: scores.pSolid,
+    pWeak: scores.pWeak,
+    pRepeated: scores.pRepeated,
+    round,
+  });
+
+  // 4. Generate a fresh, excuse-specific reply with sarvam-105b-conversations.
+  // Prewritten lines in lines.ts are strictly fallbacks if generation fails or times out.
+  const moment = repeated ? "repeat" : verdict;
+  const fallbackMoment = repeated ? "repeat" : verdict === "probe" ? "fallbackProbe" : verdict;
+  let replyText = "";
+  try {
+    replyText = await generateVerdictReply({
+      moment,
+      task,
+      tab,
+      excuse: transcript,
+      previousExcuses: history,
+      round,
+      language,
+    });
+  } catch {
+    replyText = "";
+  }
+
+  if (!replyText) {
+    replyText = getLine(fallbackMoment, language);
+  }
+
+  const reply = await synthesizeSafe(voice, replyText, language);
+
+  const payload: JudgeResponse = {
+    transcript,
+    verdict,
+    repeated,
+    reply,
+    debug: {
+      pSolid: scores.pSolid,
+      pVague: scores.pVague,
+      pWeak: scores.pWeak,
+      pRepeated: scores.pRepeated,
+    },
+  };
+  res.json(payload);
+});

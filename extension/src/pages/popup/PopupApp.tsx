@@ -1,0 +1,631 @@
+import { useEffect, useRef, useState } from "react";
+import { CelebrationView } from "../../components/CelebrationView";
+import { DriftReadout } from "../../components/DriftSparkline";
+import { AlertIcon, AlibiMark, CoffeeIcon } from "../../components/Icons";
+import { ALIBI_ORB_COLORS, SignalOrb } from "../../components/SignalOrb";
+import { deleteVoiceApi } from "../../lib/api";
+import { CONFIG } from "../../lib/config";
+import { computeSummaryMetrics, formatDurationShort } from "../../lib/summary";
+import {
+  resolveVoice,
+  type LanguageCode,
+  type RuntimeMessage,
+  type StorageShape,
+  type Verdict,
+} from "../../lib/types";
+
+function formatRemaining(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function formatClockTime(ts: number): string {
+  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function parseDurationMinutes(raw: string): { value: number | null; error: string | null } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return {
+      value: null,
+      error: `Enter ${CONFIG.sessionMinMinutes}–${CONFIG.sessionMaxMinutes} min`,
+    };
+  }
+  if (!/^\d+$/.test(trimmed)) {
+    return {
+      value: null,
+      error: `Whole minutes only (${CONFIG.sessionMinMinutes}–${CONFIG.sessionMaxMinutes})`,
+    };
+  }
+  const num = Number(trimmed);
+  if (num < CONFIG.sessionMinMinutes || num > CONFIG.sessionMaxMinutes) {
+    return {
+      value: null,
+      error: `Limit: ${CONFIG.sessionMinMinutes}–${CONFIG.sessionMaxMinutes} min`,
+    };
+  }
+  return { value: num, error: null };
+}
+
+function verdictBadgeClass(verdict: Verdict): string {
+  if (verdict === "accept") return "badge badge-mocha";
+  if (verdict === "reject") return "badge badge-coral";
+  return "badge badge-soft-marigold";
+}
+
+export function PopupApp() {
+  const [state, setState] = useState<StorageShape | null>(null);
+  const [task, setTask] = useState("");
+  const [durationInput, setDurationInput] = useState<string>(String(CONFIG.sessionPresetMinutes[0]));
+  const [language, setLanguage] = useState<LanguageCode>("en-IN");
+  const [now, setNow] = useState(Date.now());
+  const [busy, setBusy] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [durationPop, setDurationPop] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [viewingRecap, setViewingRecap] = useState(false);
+
+  const deleteDialogRef = useRef<HTMLDialogElement | null>(null);
+  const langInitializedRef = useRef(false);
+
+  async function refresh() {
+    const resp = (await chrome.runtime.sendMessage({ type: "GET_STATE" } satisfies RuntimeMessage)) as StorageShape;
+    setState(resp);
+    if (!langInitializedRef.current && resp?.profile?.language) {
+      langInitializedRef.current = true;
+      setLanguage(resp.profile.language);
+    }
+  }
+
+  useEffect(() => {
+    void refresh();
+    const interval = window.setInterval(() => setNow(Date.now()), 1000);
+    const onChanged = () => {
+      void refresh();
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => {
+      window.clearInterval(interval);
+      chrome.storage.onChanged.removeListener(onChanged);
+    };
+  }, []);
+
+  if (!state) {
+    return (
+      <div className="pop2-shell" style={{ alignItems: "center", justifyContent: "center" }}>
+        <span className="brand-mark" style={{ width: 38, height: 38, borderRadius: 10 }}>
+          <AlibiMark size={38} />
+        </span>
+      </div>
+    );
+  }
+
+  const activeVoice = resolveVoice(state.profile);
+  const hasVoice = activeVoice !== null;
+  const hasClonedVoice = Boolean(state.profile?.voiceId);
+  const activeVoiceLabel =
+    activeVoice?.source === "bulbul"
+      ? activeVoice.speakerName ||
+        `${activeVoice.speaker.charAt(0).toUpperCase()}${activeVoice.speaker.slice(1)}`
+      : null;
+  const { value: durationMin, error: durationError } = parseDurationMinutes(durationInput);
+  const inCall = Boolean(state.activeCall) || typeof state.session?.callPausedAt === "number";
+  const session =
+    state.session && (inCall || state.session.endsAt > now) ? state.session : null;
+  const paused = Boolean(session?.pauseEndsAt && session.pauseEndsAt > now);
+  const frozenRemainingMs =
+    session && inCall
+      ? typeof session.callRemainingMs === "number"
+        ? session.callRemainingMs
+        : Math.max(0, session.endsAt - (session.callPausedAt ?? now))
+      : null;
+  const cooldownLeftMs = session?.lastCallAt
+    ? Math.max(0, CONFIG.cooldownMs - (now - session.lastCallAt))
+    : 0;
+  const lastCheck = state.lastCheck;
+
+  function triggerPop() {
+    setDurationPop(false);
+    window.requestAnimationFrame(() => setDurationPop(true));
+  }
+
+  function stepDuration(delta: number) {
+    const base = durationMin ?? CONFIG.sessionPresetMinutes[0];
+    const next = Math.min(
+      CONFIG.sessionMaxMinutes,
+      Math.max(CONFIG.sessionMinMinutes, base + delta)
+    );
+    setDurationInput(String(next));
+    triggerPop();
+  }
+
+  async function handleStart(e: React.FormEvent) {
+    e.preventDefault();
+    if (!hasVoice || !task.trim() || durationMin === null) return;
+    setStatusError(null);
+    setBusy(true);
+    try {
+      await chrome.runtime.sendMessage({
+        type: "START_SESSION",
+        task: task.trim(),
+        durationMin,
+        language,
+      } satisfies RuntimeMessage);
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleBreak() {
+    setStatusError(null);
+    setBusy(true);
+    try {
+      const res = (await chrome.runtime.sendMessage({ type: "TAKE_BREAK" } satisfies RuntimeMessage)) as {
+        ok: boolean;
+        reason?: string;
+      };
+      if (!res.ok) setStatusError(res.reason || "Could not start break");
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleEnd() {
+    setBusy(true);
+    try {
+      await chrome.runtime.sendMessage({ type: "END_SESSION" } satisfies RuntimeMessage);
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openSetup() {
+    void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
+  }
+
+  async function confirmDeleteVoice() {
+    const voiceId = state?.profile?.voiceId;
+    const onlyClone = Boolean(voiceId && activeVoice?.source === "bulbul");
+    deleteDialogRef.current?.close();
+    setBusy(true);
+    setStatusError(null);
+    try {
+      if (voiceId) {
+        await deleteVoiceApi(voiceId).catch(() => {
+          setStatusError("Removed locally. Retry deleting on Sarvam if server was offline.");
+        });
+      }
+      await chrome.runtime.sendMessage({
+        type: "VOICE_DELETED",
+        onlyClone,
+      } satisfies RuntimeMessage);
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const summary = state.lastSummary;
+  const summaryMetrics = summary ? computeSummaryMetrics(summary) : null;
+  const survivedCount = summary
+    ? summary.excuses.filter((e) => e.verdict === "accept").length
+    : 0;
+
+  async function handleDismissCelebration() {
+    setViewingRecap(false);
+    if (state?.pendingCelebration) {
+      await chrome.runtime.sendMessage({ type: "DISMISS_CELEBRATION" } satisfies RuntimeMessage);
+      await refresh();
+    }
+  }
+
+  // Show the full inline celebration view inside the extension popup when a session
+  // completes naturally or when the user clicks "Recap →".
+  if (!session && summary && (state.pendingCelebration || viewingRecap)) {
+    return (
+      <CelebrationView
+        summary={summary}
+        celebrate={state.pendingCelebration || Boolean(summary.completed)}
+        onDone={() => void handleDismissCelebration()}
+      />
+    );
+  }
+
+  let topStatusText = hasVoice
+    ? activeVoiceLabel
+      ? `Ready · ${activeVoiceLabel}`
+      : "Voice ready"
+    : "Setup needed";
+  let topStatusTone: "idle" | "ready" | "active" | "warn" = hasVoice ? "ready" : "idle";
+  if (session) {
+    if (inCall) {
+      topStatusText = "In call · paused";
+      topStatusTone = "warn";
+    } else if (paused) {
+      topStatusText = "On break";
+      topStatusTone = "ready";
+    } else if (state.appState === "SUSPECT") {
+      topStatusText = "Checking tab";
+      topStatusTone = "warn";
+    } else {
+      topStatusText = "Watching";
+      topStatusTone = "active";
+    }
+  }
+
+  return (
+    <div className="pop2-shell">
+      <header className="pop2-top">
+        <div className="brand-row">
+          <span className="brand-mark">
+            <AlibiMark size={28} />
+          </span>
+          <span className="brand-word">Echo</span>
+        </div>
+
+        <span className="pop2-status" data-tone={topStatusTone}>
+          {session && (
+            <span className={`live-dot${paused || inCall ? "" : " live-dot-pulse"}`} aria-hidden="true" />
+          )}
+          {topStatusText}
+        </span>
+      </header>
+
+      {!session ? (
+        <form onSubmit={(e) => void handleStart(e)} className="stack-md enter-rise" style={{ flex: 1, justifyContent: "space-between" }}>
+          <div className="pop2-prompt-wrap">
+            <label htmlFor="alibi-task" className="pop2-prompt-label">
+              What are you focusing on?
+            </label>
+            <input
+              id="alibi-task"
+              className="pop2-task-input"
+              placeholder="Fix the login bug…"
+              maxLength={200}
+              value={task}
+              onChange={(e) => setTask(e.target.value)}
+            />
+          </div>
+
+          <div className="pop2-dial-stage">
+            <div className="pop2-dial-row">
+              <button
+                type="button"
+                className="pop2-circle-step"
+                aria-label="Decrease duration by 5 minutes"
+                onClick={() => stepDuration(-5)}
+              >
+                −
+              </button>
+
+              <div className="pop2-dial-num-wrap" data-invalid={durationError !== null}>
+                <input
+                  id="alibi-duration"
+                  type="number"
+                  inputMode="numeric"
+                  className={durationPop ? "pop2-dial-input num-pop" : "pop2-dial-input"}
+                  min={CONFIG.sessionMinMinutes}
+                  max={CONFIG.sessionMaxMinutes}
+                  step={1}
+                  aria-label="Session duration in minutes"
+                  aria-invalid={durationError !== null}
+                  aria-describedby="alibi-duration-meta"
+                  value={durationInput}
+                  onAnimationEnd={() => setDurationPop(false)}
+                  onChange={(e) => setDurationInput(e.target.value)}
+                />
+                <span className="pop2-dial-unit">min</span>
+              </div>
+
+              <button
+                type="button"
+                className="pop2-circle-step"
+                aria-label="Increase duration by 5 minutes"
+                onClick={() => stepDuration(5)}
+              >
+                +
+              </button>
+            </div>
+
+            <div className="pop2-preset-row" role="group" aria-label="Quick duration presets">
+              {CONFIG.sessionPresetMinutes.map((min) => (
+                <button
+                  key={min}
+                  type="button"
+                  className="pop2-preset-chip"
+                  aria-pressed={durationMin === min}
+                  onClick={() => {
+                    setDurationInput(String(min));
+                    triggerPop();
+                  }}
+                >
+                  {min}m
+                </button>
+              ))}
+            </div>
+
+            {durationError ? (
+              <span id="alibi-duration-meta" className="pop2-dial-error" role="alert">
+                <AlertIcon size={12} /> {durationError}
+              </span>
+            ) : (
+              <span id="alibi-duration-meta" className="pop2-dial-hint">
+                {CONFIG.sessionMinMinutes}–{CONFIG.sessionMaxMinutes} min · tap number to edit
+              </span>
+            )}
+          </div>
+
+          <div className="stack-sm">
+            {!hasVoice && (
+              <div className="pop2-setup-strip">
+                <span className="small" style={{ fontWeight: 500 }}>
+                  Choose or record a voice
+                </span>
+                <button
+                  type="button"
+                  className="popup-secondary-cream"
+                  style={{ padding: "5px 12px", borderRadius: 9999, fontSize: 12 }}
+                  onClick={openSetup}
+                >
+                  Set up →
+                </button>
+              </div>
+            )}
+
+            <div className="pop2-action-row">
+              <div
+                className="pop2-lang"
+                role="group"
+                aria-label="Voice language"
+                style={{
+                  ["--seg-count" as string]: 3,
+                  ["--seg-index" as string]:
+                    language === "en-IN" ? 0 : language === "hi-IN" ? 1 : 2,
+                }}
+              >
+                <span className="pop2-lang-thumb" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="pop2-lang-btn"
+                  aria-pressed={language === "en-IN"}
+                  onClick={() => setLanguage("en-IN")}
+                  title="English"
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  className="pop2-lang-btn"
+                  aria-pressed={language === "hi-IN"}
+                  onClick={() => setLanguage("hi-IN")}
+                  title="Hindi"
+                >
+                  HI
+                </button>
+                <button
+                  type="button"
+                  className="pop2-lang-btn"
+                  aria-pressed={language === "hinglish"}
+                  onClick={() => setLanguage("hinglish")}
+                  title="Hinglish"
+                  aria-label="Hinglish"
+                >
+                  HG
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                className="popup-cta-dark pop2-start-btn"
+                disabled={!hasVoice || !task.trim() || durationMin === null || busy}
+              >
+                {busy && <span className="spinner-inline" aria-hidden="true" />}
+                {busy ? "Starting…" : "Start session"}
+              </button>
+            </div>
+
+            {summary && summaryMetrics && (
+              <div className="pop2-summary">
+                <div className="pop2-summary-head">
+                  <button
+                    type="button"
+                    className="pop2-summary-toggle"
+                    aria-expanded={summaryOpen}
+                    onClick={() => setSummaryOpen((v) => !v)}
+                  >
+                    <span className="tabular">
+                      Last: {summaryMetrics.focusPct}% focus · {summary.callsMade}{" "}
+                      {summary.callsMade === 1 ? "call" : "calls"}
+                      {summaryMetrics.driftCount > 0
+                        ? ` · ${summaryMetrics.driftCount} ${summaryMetrics.driftCount === 1 ? "drift" : "drifts"}`
+                        : " · clean"}
+                    </span>
+                    <span className="pop2-chevron" data-open={summaryOpen ? "true" : "false"} aria-hidden="true">
+                      ▾
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="pop2-recap-btn"
+                    onClick={() => setViewingRecap(true)}
+                  >
+                    Recap →
+                  </button>
+                </div>
+                {summaryOpen && (
+                  <div className="pop2-summary-list">
+                    <div className="excuse-row small" style={{ ["--i" as string]: 0 }}>
+                      <span className="muted">
+                        {summaryMetrics.badge} · {formatDurationShort(summaryMetrics.elapsedMs)}
+                        {summaryMetrics.driftMs > 0
+                          ? ` · drifted ${formatDurationShort(summaryMetrics.driftMs)}`
+                          : " · no drift"}
+                        {summary.callsMade > 0 ? ` · ${survivedCount} survived` : ""}
+                      </span>
+                    </div>
+                    {summary.excuses.map((ex, i) => (
+                      <div key={`${ex.at}-${i}`} className="excuse-row small" style={{ ["--i" as string]: i + 1 }}>
+                        <span
+                          className="muted"
+                          style={{
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                            maxWidth: 186,
+                          }}
+                          title={ex.text}
+                        >
+                          <span className="dim tabular">{formatClockTime(ex.at)}</span> · {ex.text}
+                        </span>
+                        <span className={verdictBadgeClass(ex.verdict)}>{ex.verdict}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </form>
+      ) : (
+        <div className="stack-md enter-rise" style={{ flex: 1, justifyContent: "space-between" }}>
+          <div className="pop2-active-hero">
+            <SignalOrb
+              state={
+                inCall || paused
+                  ? "idle"
+                  : state.appState === "SUSPECT"
+                    ? "thinking"
+                    : "listening"
+              }
+              level={inCall || paused ? 0.08 : 0.22}
+              size={76}
+              color={
+                inCall
+                  ? ALIBI_ORB_COLORS.speaking.color
+                  : paused
+                    ? ALIBI_ORB_COLORS.accept.color
+                    : ALIBI_ORB_COLORS.default.color
+              }
+              highlight={
+                inCall
+                  ? ALIBI_ORB_COLORS.speaking.highlight
+                  : paused
+                    ? ALIBI_ORB_COLORS.accept.highlight
+                    : ALIBI_ORB_COLORS.default.highlight
+              }
+              ariaLabel={
+                inCall
+                  ? "Timer paused during call"
+                  : paused
+                    ? "Session paused for break"
+                    : "Session active"
+              }
+            />
+
+            <div className="pop2-active-timer">
+              {inCall && frozenRemainingMs !== null
+                ? formatRemaining(frozenRemainingMs)
+                : paused && session.pauseEndsAt
+                  ? formatRemaining(session.pauseEndsAt - now)
+                  : formatRemaining(session.endsAt - now)}
+            </div>
+
+            <div className="pop2-active-task" title={session.task}>
+              {session.task}
+            </div>
+
+            <div className="pop2-meta-line">
+              <span>
+                Calls {session.callsMade}/{CONFIG.maxCallsPerSession}
+              </span>
+              <span className="pop2-meta-dot" aria-hidden="true" />
+              <span>
+                {inCall
+                  ? "Timer paused"
+                  : paused
+                    ? `Session ${formatRemaining(session.endsAt - now)}`
+                    : cooldownLeftMs > 0
+                      ? `Next in ${formatRemaining(cooldownLeftMs)}`
+                      : "Ready"}
+              </span>
+            </div>
+
+            {lastCheck && <DriftReadout lastCheck={lastCheck} />}
+          </div>
+
+          <div className="pop2-active-dock">
+            <button
+              type="button"
+              className="popup-secondary-cream"
+              onClick={() => void handleBreak()}
+              disabled={session.breakUsed || paused || busy}
+            >
+              <CoffeeIcon size={14} />
+              {session.breakUsed ? "Break used" : "Break (5m)"}
+            </button>
+            <button
+              type="button"
+              className="popup-cta-dark"
+              onClick={() => void handleEnd()}
+              disabled={busy}
+            >
+              End
+            </button>
+          </div>
+        </div>
+      )}
+
+      {statusError && (
+        <div className="status-note status-note-coral small" role="alert">
+          <AlertIcon size={14} />
+          <span>{statusError}</span>
+        </div>
+      )}
+
+      <footer className="pop2-footer">
+        <button type="button" className="pop2-footer-btn" onClick={openSetup}>
+          {hasVoice ? "Change voice" : "Setup voice"}
+        </button>
+        <span className="pop2-footer-sep" aria-hidden="true" />
+        <button
+          type="button"
+          className="pop2-footer-btn"
+          disabled={busy || !hasVoice}
+          onClick={() => deleteDialogRef.current?.showModal()}
+        >
+          {hasClonedVoice ? "Delete voice" : "Clear voice"}
+        </button>
+      </footer>
+
+      <dialog ref={deleteDialogRef} className="alibi-dialog" aria-labelledby="del-title">
+        <h2 id="del-title" style={{ fontSize: 16, fontWeight: 600, margin: "0 0 8px", color: "var(--ink)" }}>
+          {hasClonedVoice ? "Delete cloned voice?" : "Clear default voice?"}
+        </h2>
+        <p className="small muted" style={{ margin: "0 0 18px", lineHeight: 1.5 }}>
+          {hasClonedVoice
+            ? activeVoice?.source === "bulbul"
+              ? `This permanently removes your voice clone from Sarvam. Your selected Bulbul voice (${activeVoiceLabel}) will stay active.`
+              : "This permanently removes your voice clone from Sarvam and clears it from this browser. Any active session will stop."
+            : "This clears your selected Bulbul voice from this browser and stops any active session. You can pick another voice any time."}
+        </p>
+        <div className="row-gap" style={{ justifyContent: "flex-end" }}>
+          <button type="button" className="btn-ghost-wash" onClick={() => deleteDialogRef.current?.close()}>
+            Cancel
+          </button>
+          <button type="button" className="btn-coral-solid" onClick={() => void confirmDeleteVoice()}>
+            {hasClonedVoice ? "Delete voice" : "Clear voice"}
+          </button>
+        </div>
+      </dialog>
+    </div>
+  );
+}
