@@ -10,6 +10,7 @@ import {
 } from "../lib/storage";
 import { hasConfiguredVoice, type RuntimeMessage, type SuspectState, type TabContext } from "../lib/types";
 import {
+  clearOrphanedCall,
   executeRejectClose,
   finishAcceptCall,
   handleCallAnswered,
@@ -63,13 +64,10 @@ async function reconcileState(): Promise<void> {
     if (winId !== undefined) {
       const win = await chrome.windows.get(winId).catch(() => null);
       if (!win) {
-        await handleCallWindowClosed(winId);
+        await clearOrphanedCall(state.activeCall.id);
       }
     } else if (Date.now() > state.activeCall.ringDeadlineAt + 60_000) {
-      await flushDriftSpan();
-      await setStorage({ activeCall: null });
-      await resumeTimerFromCall();
-      await setAppState(state.session ? "WATCHING" : "IDLE");
+      await clearOrphanedCall(state.activeCall.id);
     }
   }
 

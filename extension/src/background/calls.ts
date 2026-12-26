@@ -142,6 +142,25 @@ export async function handleRingTimeout(): Promise<void> {
   await setAppState("CLOSING");
 }
 
+export async function clearOrphanedCall(callId?: string): Promise<void> {
+  const state = await getAllStorage();
+  if (!state.activeCall) return;
+  if (callId && state.activeCall.id !== callId) return;
+  await chrome.alarms.clear(CONFIG.alarms.ringTimeout);
+  await flushDriftSpan();
+  await saveActiveCall(null);
+  await resumeTimerFromCall();
+  await setAppState(state.session ? "WATCHING" : "IDLE");
+}
+
+function getCallClosedText(language: ActiveCall["language"]): string {
+  return language === "hi-IN"
+    ? "कॉल बंद कर दिया। टैब बंद कर रहा हूँ।"
+    : language === "hinglish"
+      ? "Call close कर दिया। ये tab close कर रहा हूँ।"
+      : "Call closed. Closing it.";
+}
+
 export async function handleCallWindowClosed(windowId: number): Promise<void> {
   const state = await getAllStorage();
   const call = state.activeCall;
@@ -149,9 +168,20 @@ export async function handleCallWindowClosed(windowId: number): Promise<void> {
 
   await chrome.alarms.clear(CONFIG.alarms.ringTimeout);
 
-  // Per hard rule 6: never close a tab without a visible countdown.
-  // Closing the call window records a declined/rejected excuse and clears the active call.
-  if (call.phase === "RINGING" || call.phase === "SPEAKING" || call.phase === "LISTENING" || call.phase === "JUDGING") {
+  if (call.phase === "ACCEPT" || !state.session) {
+    await flushDriftSpan();
+    await saveActiveCall(null);
+    await resumeTimerFromCall();
+    await setAppState(state.session ? "WATCHING" : "IDLE");
+    return;
+  }
+
+  // Closing the call window in RINGING/SPEAKING/LISTENING/JUDGING records the
+  // reject once, switches to REJECT, and reopens the window with a 10 s countdown.
+  // Closing during REJECT reopens it and restarts the countdown without recording
+  // a second excuse.
+  const alreadyReject = call.phase === "REJECT";
+  if (!alreadyReject) {
     await recordExcuse({
       text: "(call closed)",
       host: call.tab.host,
@@ -159,10 +189,49 @@ export async function handleCallWindowClosed(windowId: number): Promise<void> {
     });
   }
 
-  await flushDriftSpan();
-  await saveActiveCall(null);
-  await resumeTimerFromCall();
-  await setAppState(state.session ? "WATCHING" : "IDLE");
+  const nextReply =
+    alreadyReject && call.reply
+      ? { ...call.reply, audioB64: "" }
+      : { text: getCallClosedText(call.language), audioB64: "", fallback: true };
+
+  const nextCall: ActiveCall = {
+    ...call,
+    phase: "REJECT",
+    verdict: "reject",
+    reply: nextReply,
+    closeAt: Date.now() + CONFIG.rejectCountdownSec * 1000,
+    callWindowId: undefined,
+  };
+
+  await saveActiveCall(nextCall);
+  await setAppState("CLOSING");
+
+  try {
+    const win = await chrome.windows.create({
+      url: chrome.runtime.getURL("call.html"),
+      type: "popup",
+      width: 390,
+      height: 640,
+      focused: true,
+    });
+    if (win?.id !== undefined) {
+      const latest = (await getAllStorage()).activeCall;
+      if (latest && latest.id === call.id) {
+        await saveActiveCall({ ...latest, callWindowId: win.id });
+      }
+      return;
+    }
+  } catch {
+    // Fail open: never close a tab without a visible countdown.
+  }
+
+  const fallbackState = await getAllStorage();
+  if (fallbackState.activeCall && fallbackState.activeCall.id === call.id) {
+    await flushDriftSpan();
+    await saveActiveCall(null);
+    await resumeTimerFromCall();
+    await setAppState(fallbackState.session ? "WATCHING" : "IDLE");
+  }
 }
 
 export async function handleCallAnswered(callId: string): Promise<void> {
