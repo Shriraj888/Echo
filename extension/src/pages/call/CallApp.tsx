@@ -375,6 +375,8 @@ export function CallApp() {
         tab: call.tab,
         history,
         round: call.round,
+        firstExcuse: call.round === 2 ? call.firstExcuse : undefined,
+        probeQuestion: call.round === 2 ? call.probeQuestion : undefined,
         language: call.language,
         voice,
         emptyRetry: Boolean(call.emptyRetried),

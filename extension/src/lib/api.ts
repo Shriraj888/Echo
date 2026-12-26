@@ -228,6 +228,8 @@ export async function judgeExcuseApi(params: {
   tab: TabContext;
   history: Excuse[];
   round: 1 | 2;
+  firstExcuse?: string;
+  probeQuestion?: string;
   language: LanguageCode;
   voice: ActiveVoice;
   emptyRetry?: boolean;
@@ -250,6 +252,12 @@ export async function judgeExcuseApi(params: {
   form.append("tab", JSON.stringify(params.tab));
   form.append("history", JSON.stringify(params.history));
   form.append("round", String(params.round));
+  if (params.round === 2 && params.firstExcuse) {
+    form.append("firstExcuse", params.firstExcuse);
+  }
+  if (params.round === 2 && params.probeQuestion) {
+    form.append("probeQuestion", params.probeQuestion);
+  }
   form.append("language", params.language);
   form.append("voiceSource", params.voice.source);
   if (params.voice.source === "bulbul") {

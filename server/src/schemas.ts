@@ -103,6 +103,8 @@ export const judgeFieldsSchema = z
     voiceId: voiceIdSchema.optional(),
     speaker: bulbulSpeakerSchema.optional(),
     typedExcuse: z.string().trim().max(1000).optional(),
+    firstExcuse: z.string().trim().max(1000).optional(),
+    probeQuestion: z.string().trim().max(1000).optional(),
     emptyRetry: z
       .union([z.literal("true"), z.literal("false"), z.boolean()])
       .optional()

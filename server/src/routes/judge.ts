@@ -97,9 +97,21 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
     return;
   }
 
-  const { task, language, voiceSource, voiceId, speaker, typedExcuse, emptyRetry } = parsedFields.data;
+  const {
+    task,
+    language,
+    voiceSource,
+    voiceId,
+    speaker,
+    typedExcuse,
+    emptyRetry,
+    firstExcuse,
+    probeQuestion,
+  } = parsedFields.data;
   const voice: VoiceTarget = { voiceSource, voiceId, speaker };
   const round = (parsedFields.data.round === 2 ? 2 : 1) as 1 | 2;
+  const round2FirstExcuse = round === 2 ? firstExcuse : undefined;
+  const round2ProbeQuestion = round === 2 ? probeQuestion : undefined;
 
   let transcript = (typedExcuse ?? "").trim();
 
@@ -174,6 +186,8 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
       excuse: transcript,
       previousExcuses: history,
       round,
+      firstExcuse: round2FirstExcuse,
+      probeQuestion: round2ProbeQuestion,
     });
   } catch (err) {
     if (err instanceof SarvamApiError && err.status === 429) {
@@ -212,6 +226,8 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
       excuse: transcript,
       previousExcuses: history,
       round,
+      firstExcuse: round2FirstExcuse,
+      probeQuestion: round2ProbeQuestion,
       language,
     });
   } catch {

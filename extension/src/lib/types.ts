@@ -133,6 +133,8 @@ export type ActiveCall = {
   opening?: SpokenLine;
   reply?: SpokenLine;
   transcript?: string;
+  firstExcuse?: string;
+  probeQuestion?: string;
   verdict?: Verdict;
   repeated?: boolean;
   needsRepeat?: boolean;

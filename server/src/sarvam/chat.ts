@@ -145,20 +145,30 @@ export async function generateVerdictReply(params: {
   excuse: string;
   previousExcuses: ExcuseHistoryItem[];
   round: 1 | 2;
+  firstExcuse?: string;
+  probeQuestion?: string;
   language: LanguageCode;
 }): Promise<string> {
+  const data: Record<string, unknown> = {
+    task: params.task,
+    host: params.tab.host,
+    page_title: params.tab.title.slice(0, 140),
+    excuse: params.excuse,
+    previous_excuses: filterRealExcuses(params.previousExcuses).slice(-6),
+    round: params.round,
+  };
+  if (params.round === 2 && params.firstExcuse?.trim()) {
+    data.first_excuse = params.firstExcuse.trim();
+  }
+  if (params.round === 2 && params.probeQuestion?.trim()) {
+    data.probe_question = params.probeQuestion.trim();
+  }
+
   return generateSpokenReply({
     moment: params.moment,
     language: params.language,
     label: `chat.${params.moment}`,
-    data: {
-      task: params.task,
-      host: params.tab.host,
-      page_title: params.tab.title.slice(0, 140),
-      excuse: params.excuse,
-      previous_excuses: filterRealExcuses(params.previousExcuses).slice(-6),
-      round: params.round,
-    },
+    data,
   });
 }
 

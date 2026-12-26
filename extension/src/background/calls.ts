@@ -310,6 +310,8 @@ export async function handleCallJudgeResult(params: {
       needsRepeat: false,
       verdict: "probe",
       repeated: false,
+      firstExcuse: params.transcript,
+      probeQuestion: params.reply.text,
       transcript: params.transcript,
       reply: params.reply,
     });
