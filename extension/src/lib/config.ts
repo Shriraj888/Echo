@@ -5,6 +5,7 @@ export const CONFIG = {
   debounceMs: 1500,
   dwellMs: 20_000,
   ringTimeoutMs: 30_000,
+  answerTimeoutMs: 90_000,
   cooldownMs: 3 * 60_000, // 1 call per 3 minutes
   maxCallsPerSession: 4,
   graceMs: 5 * 60_000, // 5 min grace on accept
@@ -51,6 +52,7 @@ export const CONFIG = {
     dwellRecheck: "alibi:dwell-recheck",
     breakEnd: "alibi:break-end",
     ringTimeout: "alibi:ring-timeout",
+    answerTimeout: "alibi:answer-timeout",
     graceEnd: "alibi:grace-end",
     cooldownEnd: "alibi:cooldown-end",
   },

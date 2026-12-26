@@ -49,6 +49,7 @@ export async function startSession(params: {
   await chrome.alarms.clear(CONFIG.alarms.breakEnd);
   await chrome.alarms.clear(CONFIG.alarms.dwellRecheck);
   await chrome.alarms.clear(CONFIG.alarms.ringTimeout);
+  await chrome.alarms.clear(CONFIG.alarms.answerTimeout);
   await chrome.alarms.clear(CONFIG.alarms.graceEnd);
   await chrome.alarms.clear(CONFIG.alarms.cooldownEnd);
   await chrome.alarms.create(CONFIG.alarms.sessionEnd, { when: endsAt });
@@ -275,6 +276,7 @@ export async function takeBreak(): Promise<{ ok: boolean; reason?: string; pause
   await setAppState("PAUSED");
   await chrome.alarms.clear(CONFIG.alarms.dwellRecheck);
   await chrome.alarms.clear(CONFIG.alarms.ringTimeout);
+  await chrome.alarms.clear(CONFIG.alarms.answerTimeout);
   await chrome.alarms.create(CONFIG.alarms.breakEnd, { when: pauseEndsAt });
   if (wasInCall) {
     await chrome.alarms.create(CONFIG.alarms.sessionEnd, { when: nextEndsAt });

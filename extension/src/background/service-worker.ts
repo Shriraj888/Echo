@@ -13,6 +13,7 @@ import {
   clearOrphanedCall,
   executeRejectClose,
   finishAcceptCall,
+  handleAnswerTimeout,
   handleCallAnswered,
   handleCallDeclined,
   handleCallJudgeResult,
@@ -403,6 +404,8 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     void fireDwellIfStillSuspect();
   } else if (alarm.name === CONFIG.alarms.ringTimeout) {
     void handleRingTimeout();
+  } else if (alarm.name === CONFIG.alarms.answerTimeout) {
+    void handleAnswerTimeout();
   } else if (
     alarm.name === CONFIG.alarms.graceEnd ||
     alarm.name === CONFIG.alarms.cooldownEnd
@@ -460,9 +463,18 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
       case "CALL_PHASE": {
         const state = await getAllStorage();
         if (state.activeCall && state.activeCall.id === message.callId) {
-          await setStorage({
-            activeCall: { ...state.activeCall, phase: message.phase },
-          });
+          if (message.phase === "LISTENING") {
+            const answerDeadlineAt = Date.now() + CONFIG.answerTimeoutMs;
+            await chrome.alarms.create(CONFIG.alarms.answerTimeout, { when: answerDeadlineAt });
+            await setStorage({
+              activeCall: { ...state.activeCall, phase: message.phase, answerDeadlineAt },
+            });
+          } else {
+            await chrome.alarms.clear(CONFIG.alarms.answerTimeout);
+            await setStorage({
+              activeCall: { ...state.activeCall, phase: message.phase, answerDeadlineAt: undefined },
+            });
+          }
         }
         sendResponse({ ok: true });
         return;

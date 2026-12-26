@@ -128,6 +128,7 @@ export type ActiveCall = {
   round: 1 | 2;
   emptyRetried?: boolean;
   ringDeadlineAt: number;
+  answerDeadlineAt?: number;
   callWindowId?: number;
   phase: "RINGING" | "SPEAKING" | "LISTENING" | "JUDGING" | "ACCEPT" | "REJECT";
   opening?: SpokenLine;

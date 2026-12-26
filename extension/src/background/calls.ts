@@ -147,10 +147,40 @@ export async function clearOrphanedCall(callId?: string): Promise<void> {
   if (!state.activeCall) return;
   if (callId && state.activeCall.id !== callId) return;
   await chrome.alarms.clear(CONFIG.alarms.ringTimeout);
+  await chrome.alarms.clear(CONFIG.alarms.answerTimeout);
   await flushDriftSpan();
   await saveActiveCall(null);
   await resumeTimerFromCall();
   await setAppState(state.session ? "WATCHING" : "IDLE");
+}
+
+export async function handleAnswerTimeout(): Promise<void> {
+  const state = await getAllStorage();
+  const call = state.activeCall;
+  if (!call || call.phase !== "LISTENING") return;
+
+  await recordExcuse({
+    text: "(no answer)",
+    host: call.tab.host,
+    verdict: "reject",
+  });
+
+  const rejectText =
+    call.language === "hi-IN"
+      ? "जवाब देने का समय खत्म हो गया। टैब बंद कर रहा हूँ।"
+      : call.language === "hinglish"
+        ? "Answer करने का time खत्म हो गया। ये tab close कर रहा हूँ।"
+        : "Time's up. Closing it.";
+
+  await saveActiveCall({
+    ...call,
+    phase: "REJECT",
+    verdict: "reject",
+    reply: { text: rejectText, audioB64: "", fallback: true },
+    closeAt: Date.now() + CONFIG.rejectCountdownSec * 1000,
+    answerDeadlineAt: undefined,
+  });
+  await setAppState("CLOSING");
 }
 
 function getCallClosedText(language: ActiveCall["language"]): string {
@@ -167,6 +197,7 @@ export async function handleCallWindowClosed(windowId: number): Promise<void> {
   if (!call || call.callWindowId !== windowId) return;
 
   await chrome.alarms.clear(CONFIG.alarms.ringTimeout);
+  await chrome.alarms.clear(CONFIG.alarms.answerTimeout);
 
   if (call.phase === "ACCEPT" || !state.session) {
     await flushDriftSpan();
@@ -200,6 +231,7 @@ export async function handleCallWindowClosed(windowId: number): Promise<void> {
     verdict: "reject",
     reply: nextReply,
     closeAt: Date.now() + CONFIG.rejectCountdownSec * 1000,
+    answerDeadlineAt: undefined,
     callWindowId: undefined,
   };
 
@@ -285,6 +317,8 @@ export async function handleCallJudgeResult(params: {
   const call = state.activeCall;
   if (!call || call.id !== params.callId) return;
 
+  await chrome.alarms.clear(CONFIG.alarms.answerTimeout);
+
   if (params.rateLimited) {
     await setStorage({ backoffUntil: Date.now() + CONFIG.backoffOn429Ms });
   }
@@ -336,6 +370,7 @@ export async function handleCallJudgeResult(params: {
       needsRepeat: false,
       transcript: params.transcript,
       reply: params.reply,
+      answerDeadlineAt: undefined,
     });
     await setAppState("GRACE");
   } else {
@@ -347,6 +382,7 @@ export async function handleCallJudgeResult(params: {
       needsRepeat: false,
       transcript: params.transcript,
       reply: params.reply,
+      answerDeadlineAt: undefined,
       closeAt: Date.now() + CONFIG.rejectCountdownSec * 1000,
     });
     await setAppState("CLOSING");
@@ -360,6 +396,7 @@ export async function finishAcceptCall(callId: string): Promise<void> {
   const callWindowId = call.callWindowId;
 
   // Clear storage BEFORE removing the window to avoid racing windows.onRemoved.
+  await chrome.alarms.clear(CONFIG.alarms.answerTimeout);
   await flushDriftSpan();
   await saveActiveCall(null);
   await resumeTimerFromCall();
@@ -377,6 +414,7 @@ export async function executeRejectClose(callId: string): Promise<void> {
   const callWindowId = call.callWindowId;
 
   // Clear storage BEFORE removing the call window to avoid racing windows.onRemoved.
+  await chrome.alarms.clear(CONFIG.alarms.answerTimeout);
   await flushDriftSpan();
   await saveActiveCall(null);
   await resumeTimerFromCall();

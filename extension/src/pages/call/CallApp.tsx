@@ -35,6 +35,7 @@ export function CallApp() {
   const [history, setHistory] = useState<Excuse[]>([]);
   const [caption, setCaption] = useState("");
   const [listenSecLeft, setListenSecLeft] = useState<number>(CONFIG.maxRecordSec);
+  const [answerSecLeft, setAnswerSecLeft] = useState<number>(Math.ceil(CONFIG.answerTimeoutMs / 1000));
   const [rejectSecLeft, setRejectSecLeft] = useState<number>(CONFIG.rejectCountdownSec);
   const [level, setLevel] = useState(0);
   const [typeMode, setTypeMode] = useState(false);
@@ -123,6 +124,17 @@ export function CallApp() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [call?.phase, call?.opening, call?.reply, call?.round, call?.needsRepeat]);
+
+  useEffect(() => {
+    if (!call || call.phase !== "LISTENING" || !call.answerDeadlineAt) return;
+    const deadline = call.answerDeadlineAt;
+    const tick = () => {
+      setAnswerSecLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    };
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => window.clearInterval(id);
+  }, [call?.phase, call?.answerDeadlineAt]);
 
   useEffect(() => {
     if (!call || call.phase !== "ACCEPT" || acceptStartedRef.current) return;
@@ -660,6 +672,12 @@ export function CallApp() {
                   autoFocus
                   style={{ minHeight: 64 }}
                 />
+                <div className="row-between small muted tabular">
+                  <span className="row-gap">
+                    <KeyboardIcon size={13} /> Type your reason
+                  </span>
+                  <span>{answerSecLeft}s left</span>
+                </div>
                 <div className="row-gap" style={{ justifyContent: "center" }}>
                   <button type="submit" className="btn-primary" disabled={!typedText.trim() || submitting}>
                     Submit excuse
