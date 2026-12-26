@@ -9,18 +9,19 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { SMOKE_TEST_LINES } from "../src/lines.js";
 import { createVoice, speakInClonedVoice } from "../src/sarvam/voice.js";
-import type { LanguageCode } from "../src/types.js";
+import { isLanguageCode, LANGUAGE_CODES, type LanguageCode } from "../src/types.js";
 
 async function main() {
   const samplePath = process.argv[2];
-  const langArg = (process.argv[3] || "en-IN") as LanguageCode;
+  const langArg = process.argv[3] || "en-IN";
+  const allFlag = process.argv.includes("--all");
 
   if (!samplePath) {
-    console.error("Usage: npm run smoke:voice -- <path-to-10-15s-wav> [en-IN|hi-IN|hinglish]");
+    console.error(`Usage: npm run smoke:voice -- <path-to-10-15s-wav> [${LANGUAGE_CODES.join("|")}] [--all]`);
     process.exit(1);
   }
-  if (langArg !== "en-IN" && langArg !== "hi-IN" && langArg !== "hinglish") {
-    console.error("Language must be en-IN, hi-IN, or hinglish");
+  if (!isLanguageCode(langArg)) {
+    console.error(`Language must be one of: ${LANGUAGE_CODES.join(", ")}`);
     process.exit(1);
   }
 
@@ -43,7 +44,8 @@ async function main() {
   const outDir = join(process.cwd(), "smoke-output");
   await mkdir(outDir, { recursive: true });
 
-  for (const lang of ["en-IN", "hi-IN", "hinglish"] as const) {
+  const targets: readonly LanguageCode[] = allFlag ? LANGUAGE_CODES : ["en-IN", "hi-IN", "hinglish"];
+  for (const lang of targets) {
     const lines = SMOKE_TEST_LINES[lang];
     for (let i = 0; i < lines.length; i++) {
       const text = lines[i]!;

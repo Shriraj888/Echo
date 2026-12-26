@@ -1,4 +1,4 @@
-import type { LanguageCode, SessionSummary } from "./types";
+import { isLanguageCode, type LanguageCode, type SessionSummary } from "./types";
 
 export type CelebrationTier = "locked_in" | "steady" | "tested" | "turbulent";
 
@@ -33,10 +33,9 @@ export function formatDurationShort(ms: number): string {
 }
 
 export function computeSummaryMetrics(summary: SessionSummary): SummaryMetrics {
-  const language: LanguageCode =
-    summary.language === "hi-IN" || summary.language === "hinglish"
-      ? summary.language
-      : "en-IN";
+  const language: LanguageCode = isLanguageCode(summary.language)
+    ? summary.language
+    : "en-IN";
   const hi = language === "hi-IN";
   const hg = language === "hinglish";
   const completed = summary.completed !== false;

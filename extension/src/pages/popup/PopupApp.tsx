@@ -7,6 +7,7 @@ import { deleteVoiceApi } from "../../lib/api";
 import { CONFIG } from "../../lib/config";
 import { computeSummaryMetrics, formatDurationShort } from "../../lib/summary";
 import {
+  LANGUAGE_OPTIONS,
   resolveVoice,
   type LanguageCode,
   type RuntimeMessage,
@@ -106,6 +107,8 @@ export function PopupApp() {
     );
   }
 
+  const activeLangOption =
+    LANGUAGE_OPTIONS.find((opt) => opt.code === language) ?? LANGUAGE_OPTIONS[0]!;
   const activeVoice = resolveVoice(state.profile);
   const hasVoice = activeVoice !== null;
   const hasClonedVoice = Boolean(state.profile?.voiceId);
@@ -382,46 +385,28 @@ export function PopupApp() {
             )}
 
             <div className="pop2-action-row">
-              <div
-                className="pop2-lang"
-                role="group"
-                aria-label="Voice language"
-                style={{
-                  ["--seg-count" as string]: 3,
-                  ["--seg-index" as string]:
-                    language === "en-IN" ? 0 : language === "hi-IN" ? 1 : 2,
-                }}
+              <label
+                className="pop2-lang-select-wrap"
+                title={`${activeLangOption.label}${activeLangOption.nativeLabel !== activeLangOption.label ? ` · ${activeLangOption.nativeLabel}` : ""}`}
               >
-                <span className="pop2-lang-thumb" aria-hidden="true" />
-                <button
-                  type="button"
-                  className="pop2-lang-btn"
-                  aria-pressed={language === "en-IN"}
-                  onClick={() => setLanguage("en-IN")}
-                  title="English"
+                <span className="pop2-lang-select-display" aria-hidden="true">
+                  <span>{activeLangOption.shortLabel}</span>
+                  <span className="pop2-lang-select-sub">{activeLangOption.nativeLabel}</span>
+                  <span className="pop2-chevron">▾</span>
+                </span>
+                <select
+                  className="pop2-lang-select-native"
+                  aria-label="Voice language"
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as LanguageCode)}
                 >
-                  EN
-                </button>
-                <button
-                  type="button"
-                  className="pop2-lang-btn"
-                  aria-pressed={language === "hi-IN"}
-                  onClick={() => setLanguage("hi-IN")}
-                  title="Hindi"
-                >
-                  HI
-                </button>
-                <button
-                  type="button"
-                  className="pop2-lang-btn"
-                  aria-pressed={language === "hinglish"}
-                  onClick={() => setLanguage("hinglish")}
-                  title="Hinglish"
-                  aria-label="Hinglish"
-                >
-                  HG
-                </button>
-              </div>
+                  {LANGUAGE_OPTIONS.map((opt) => (
+                    <option key={opt.code} value={opt.code}>
+                      {opt.nativeLabel !== opt.label ? `${opt.label} · ${opt.nativeLabel}` : opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
               <button
                 type="submit"

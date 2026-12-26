@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { BULBUL_VOICES, TELEPROMPTER_PASSAGES, type LanguageCode } from "../data/echoData";
+import { BULBUL_VOICES, LANGUAGE_DETAILS, TELEPROMPTER_PASSAGES, type LanguageCode } from "../data/echoData";
 import { PauseIcon, PlayIcon, RefreshIcon } from "./Icons";
 
 export function VoiceStudioSection() {
@@ -88,15 +88,15 @@ export function VoiceStudioSection() {
           <div className="card-deep voice-studio-card" data-slide-item="">
             <div className="voice-controls-row">
               <div className="text-tab-row" role="group" aria-label="Teleprompter language">
-                {(["en-IN", "hi-IN", "hinglish"] as const).map((lang) => (
+                {LANGUAGE_DETAILS.map((lang) => (
                   <button
-                    key={lang}
+                    key={lang.code}
                     type="button"
                     className="text-tab"
-                    aria-pressed={passageLang === lang}
-                    onClick={() => setPassageLang(lang)}
+                    aria-pressed={passageLang === lang.code}
+                    onClick={() => setPassageLang(lang.code)}
                   >
-                    {lang}
+                    {lang.label}
                   </button>
                 ))}
               </div>
@@ -134,7 +134,7 @@ export function VoiceStudioSection() {
               </div>
             </div>
 
-            <div className={`teleprompter-box${passageLang !== "en-IN" ? " devanagari" : ""}`} aria-live="off">
+            <div className={`teleprompter-box${passageLang !== "en-IN" ? " indic" : ""}`} aria-live="off">
               {words.map((word, idx) => {
                 let cls = "word-token word-unread";
                 if (playing || wordIdx > 0) {

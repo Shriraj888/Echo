@@ -166,6 +166,72 @@ export async function classifyTabApi(params: {
   }
 }
 
+const OPENING_FALLBACK_LINES: Record<LanguageCode, [string, string]> = {
+  "en-IN": [
+    "Hey... it's you, three hours from now. Wait, is {task} actually done yet?",
+    "Okay, me again... honestly, what does this have to do with {task}?",
+  ],
+  "hi-IN": [
+    "अरे... मैं तुम ही हूँ, तीन घंटे बाद से। रुको, {task} पूरा हुआ क्या?",
+    "फिर से मैं... सच बताना, इसका {task} से क्या लेना-देना है?",
+  ],
+  hinglish: [
+    "अरे... मैं तुम्हारा future self हूँ, three hours आगे से। Quick check... क्या {task} finish हुआ?",
+    "अरे फिर से मैं... honestly बताओ, इस tab का {task} से क्या connection है?",
+  ],
+  "bn-IN": [
+    "এই... আমিই তো, তিন ঘণ্টা পর থেকে বলছি। দাঁড়াও, {task} কি সত্যিই শেষ হয়েছে?",
+    "আবার আমি... সত্যি বলো তো, এটার {task}-এর সাথে কী সম্পর্ক?",
+  ],
+  "gu-IN": [
+    "અરે... હું તું જ છું, ત્રણ કલાક પછીથી. ઊભો રહે, {task} પૂરું થયું કે નહીં?",
+    "ફરીથી હું... સાચું કહે, આનું {task} સાથે શું લેવાદેવા છે?",
+  ],
+  "kn-IN": [
+    "ಹೇಯ್... ಇದು ನಾನೇ, ಮೂರು ಗಂಟೆ ಮುಂದಿನಿಂದ. ಇರು, {task} ನಿಜವಾಗ್ಲೂ ಮುಗಿದಿದೆಯಾ?",
+    "ಮತ್ತೆ ನಾನೇ... ನಿಜ ಹೇಳು, ಇದಕ್ಕೂ {task} ಗೂ ಏನು ಸಂಬಂಧ?",
+  ],
+  "ml-IN": [
+    "ഹേയ്... ഇത് ഞാൻ തന്നെയാണ്, മൂന്ന് മണിക്കൂർ മുന്നിൽ നിന്ന്. നിൽക്കൂ, {task} ശരിക്കും കഴിഞ്ഞോ?",
+    "വീണ്ടും ഞാൻ... സത്യം പറയൂ, ഇതിന് {task} ഉമായി എന്താണ് ബന്ധം?",
+  ],
+  "mr-IN": [
+    "अरे... मीच आहे, तीन तासांनंतरचा. थांब, {task} खरंच पूर्ण झालं का?",
+    "पुन्हा मीच... खरं सांग, याचा {task} शी काय संबंध आहे?",
+  ],
+  "od-IN": [
+    "ଆରେ... ମୁଁ ତୁମେ ହିଁ, ତିନି ଘଣ୍ଟା ପରେ। ଟିକେ ରୁହ, {task} ସତରେ ସରିଲା କି?",
+    "ପୁଣି ମୁଁ... ସତ କହ, ଏହାର {task} ସହିତ କ'ଣ ସମ୍ପର୍କ ଅଛି?",
+  ],
+  "pa-IN": [
+    "ਓਏ... ਮੈਂ ਤੂੰ ਹੀ ਹਾਂ, ਤਿੰਨ ਘੰਟੇ ਅੱਗੇ ਤੋਂ। ਰੁਕ, {task} ਸੱਚੀਂ ਪੂਰਾ ਹੋ ਗਿਆ?",
+    "ਫੇਰ ਮੈਂ... ਸੱਚ ਦੱਸ, ਇਹਦਾ {task} ਨਾਲ ਕੀ ਲੈਣਾ-ਦੇਣਾ ਹੈ?",
+  ],
+  "ta-IN": [
+    "ஹேய்... இது நான்தான், மூணு மணி நேரம் கழிச்சு. இரு, {task} நிஜமாவே முடிஞ்சுதா?",
+    "மறுபடியும் நான்தான்... உண்மையா சொல்லு, இதுக்கும் {task} க்கும் என்ன சம்பந்தம்?",
+  ],
+  "te-IN": [
+    "హేయ్... ఇది నేనే, మూడు గంటల ముందు నుంచి. ఆగు, {task} నిజంగా అయిపోయిందా?",
+    "మళ్ళీ నేనే... నిజం చెప్పు, దీనికి {task} కి ఏంటి సంబంధం?",
+  ],
+};
+
+const JUDGE_FAILED_LINES: Record<LanguageCode, string> = {
+  "en-IN": "I couldn't judge that. Five minutes, just this once.",
+  "hi-IN": "मैं इसे जाँच नहीं पाया। इस बार पाँच मिनट ले लो।",
+  hinglish: "इसे judge नहीं कर पाया... चलो इस बार five minutes ले लो।",
+  "bn-IN": "এটা যাচাই করতে পারলাম না... যাক, এই একবার পাঁচ মিনিট নাও।",
+  "gu-IN": "આને ચકાસી ન શક્યો... ચાલ, આ વખતે પાંચ મિનિટ લઈ લે.",
+  "kn-IN": "ಇದನ್ನು ನಿರ್ಧರಿಸಲು ಆಗಲಿಲ್ಲ... ಸರಿ, ಈ ಸಲ ಐದು ನಿಮಿಷ ತಗೋ.",
+  "ml-IN": "ഇത് വിലയിരുത്താൻ കഴിഞ്ഞില്ല... ഈ ഒരു തവണ അഞ്ച് മിനിറ്റ് എടുത്തോളൂ.",
+  "mr-IN": "हे तपासता आलं नाही... चल, या वेळी पाच मिनिटं घे.",
+  "od-IN": "ଏହାକୁ ପରଖି ପାରିଲି ନାହିଁ... ଚାଲ, ଏଥର ପାଞ୍ଚ ମିନିଟ୍ ନିଅ।",
+  "pa-IN": "ਇਹਨੂੰ ਪਰਖ ਨਹੀਂ ਸਕਿਆ... ਚੱਲ, ਇਸ ਵਾਰ ਪੰਜ ਮਿੰਟ ਲੈ ਲੈ।",
+  "ta-IN": "இதை மதிப்பிட முடியல... சரி, இந்த ஒரு தடவை அஞ்சு நிமிஷம் எடுத்துக்கோ.",
+  "te-IN": "దీన్ని అంచనా వేయలేకపోయా... సరే, ఈ ఒక్కసారికి ఐదు నిమిషాలు తీసుకో.",
+};
+
 export async function fetchOpeningApi(params: {
   voice: ActiveVoice;
   language: LanguageCode;
@@ -174,18 +240,8 @@ export async function fetchOpeningApi(params: {
   callNumber: number;
   history?: Excuse[];
 }): Promise<SpokenLine & { rateLimited?: boolean }> {
-  const fallbackText =
-    params.language === "hi-IN"
-      ? params.callNumber <= 1
-        ? `अरे... मैं तुम ही हूँ, तीन घंटे बाद से। रुको, ${params.task} पूरा हुआ क्या?`
-        : `फिर से मैं... सच बताना, इसका ${params.task} से क्या लेना-देना है?`
-      : params.language === "hinglish"
-        ? params.callNumber <= 1
-          ? `अरे... मैं तुम्हारा future self हूँ, three hours आगे से। Quick check... क्या ${params.task} finish हुआ?`
-          : `अरे फिर से मैं... honestly बताओ, इस tab का ${params.task} से क्या connection है?`
-        : params.callNumber <= 1
-          ? `Hey... it's you, three hours from now. Wait, is ${params.task} actually done yet?`
-          : `Okay, me again... honestly, what does this have to do with ${params.task}?`;
+  const pair = OPENING_FALLBACK_LINES[params.language] ?? OPENING_FALLBACK_LINES["en-IN"];
+  const fallbackText = (params.callNumber <= 1 ? pair[0] : pair[1]).replace("{task}", params.task);
 
   const body = {
     voiceSource: params.voice.source,
@@ -288,12 +344,7 @@ export async function judgeExcuseApi(params: {
   } catch (err) {
     // Fail open per TRD: accept and show "I couldn't judge that"
     const rateLimited = err instanceof ApiError && err.status === 429;
-    const text =
-      params.language === "hi-IN"
-        ? "मैं इसे जाँच नहीं पाया। इस बार पाँच मिनट ले लो।"
-        : params.language === "hinglish"
-          ? "इसे judge नहीं कर पाया... चलो इस बार five minutes ले लो।"
-          : "I couldn't judge that. Five minutes, just this once.";
+    const text = JUDGE_FAILED_LINES[params.language] ?? JUDGE_FAILED_LINES["en-IN"];
     return {
       transcript: params.typedExcuse ?? "",
       verdict: "accept",

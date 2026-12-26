@@ -61,7 +61,7 @@ const HERO_STATES: HeroPreviewState[] = [
     orbColors: ALIBI_ORB_COLORS.listening,
     frameAccent: "sky",
     host: "saaras:v4 · codemix",
-    caption: "Explain your reason in English, Hindi, or Hinglish.",
+    caption: "Explain your reason in 11 Indian languages or Hinglish.",
     dockLeft: "Type fallback",
     dockRight: "Round 1 of 2",
     pulsing: true,
@@ -143,7 +143,7 @@ export function HeroSection() {
             </div>
 
             <p className="hero-meta-line" data-hero-enter="">
-              Chrome MV3 · 5 Sarvam AI models · English, Hindi &amp; Hinglish · Zero audio stored
+              Chrome MV3 · 5 Sarvam AI models · 11 Indian languages + Hinglish · Zero audio stored
             </p>
           </div>
 

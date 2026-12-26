@@ -1,7 +1,21 @@
 import { z } from "zod";
 import { isValidBulbulSpeaker } from "./sarvam/bulbul.js";
+import type { LanguageCode } from "./types.js";
 
-export const languageSchema = z.enum(["en-IN", "hi-IN", "hinglish"]);
+export const languageSchema = z.enum([
+  "en-IN",
+  "hi-IN",
+  "hinglish",
+  "bn-IN",
+  "gu-IN",
+  "kn-IN",
+  "ml-IN",
+  "mr-IN",
+  "od-IN",
+  "pa-IN",
+  "ta-IN",
+  "te-IN",
+]) satisfies z.ZodType<LanguageCode>;
 
 export const voiceSourceSchema = z.enum(["clone", "bulbul"]);
 

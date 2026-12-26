@@ -16,9 +16,9 @@ export function LanguagesSection() {
       <div className="container slide-content">
         <div className="section-header">
           <p className="section-kicker" data-slide-head="">Indian Languages</p>
-          <h2 className="section-title" data-slide-head="">English, Hindi, or Hinglish.</h2>
+          <h2 className="section-title" data-slide-head="">11 Indian languages + Hinglish.</h2>
           <p className="section-sub" data-slide-head="">
-            Saaras v4 listens in codemix mode so you can defend yourself however you naturally speak.
+            Powered by Sarvam AI across speech, synthesis, and replies so you can defend yourself in the language you think in.
           </p>
         </div>
 
@@ -38,7 +38,7 @@ export function LanguagesSection() {
             ))}
           </div>
 
-          <p className={`lang-quote${selectedLang !== "en-IN" ? " devanagari" : ""}`}>
+          <p className={`lang-quote${selectedLang !== "en-IN" ? " indic" : ""}`}>
             “{TELEPROMPTER_PASSAGES[selectedLang]}”
           </p>
 

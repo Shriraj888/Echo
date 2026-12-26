@@ -1,7 +1,49 @@
-export type LanguageCode = "en-IN" | "hi-IN" | "hinglish";
+export type SarvamLanguageCode =
+  | "en-IN"
+  | "hi-IN"
+  | "bn-IN"
+  | "gu-IN"
+  | "kn-IN"
+  | "ml-IN"
+  | "mr-IN"
+  | "od-IN"
+  | "pa-IN"
+  | "ta-IN"
+  | "te-IN";
 
-export function toSpeechLanguageCode(language: LanguageCode): "en-IN" | "hi-IN" {
-  return language === "en-IN" ? "en-IN" : "hi-IN";
+export type LanguageCode = SarvamLanguageCode | "hinglish";
+
+export type LanguageOption = {
+  code: LanguageCode;
+  label: string;
+  nativeLabel: string;
+  shortLabel: string;
+};
+
+export const LANGUAGE_OPTIONS: readonly LanguageOption[] = [
+  { code: "en-IN", label: "English", nativeLabel: "English", shortLabel: "EN" },
+  { code: "hi-IN", label: "Hindi", nativeLabel: "हिन्दी", shortLabel: "HI" },
+  { code: "hinglish", label: "Hinglish", nativeLabel: "Hinglish", shortLabel: "HG" },
+  { code: "bn-IN", label: "Bengali", nativeLabel: "বাংলা", shortLabel: "BN" },
+  { code: "gu-IN", label: "Gujarati", nativeLabel: "ગુજરાતી", shortLabel: "GU" },
+  { code: "kn-IN", label: "Kannada", nativeLabel: "ಕನ್ನಡ", shortLabel: "KN" },
+  { code: "ml-IN", label: "Malayalam", nativeLabel: "മലയാളം", shortLabel: "ML" },
+  { code: "mr-IN", label: "Marathi", nativeLabel: "मराठी", shortLabel: "MR" },
+  { code: "od-IN", label: "Odia", nativeLabel: "ଓଡ଼ିଆ", shortLabel: "OD" },
+  { code: "pa-IN", label: "Punjabi", nativeLabel: "ਪੰਜਾਬੀ", shortLabel: "PA" },
+  { code: "ta-IN", label: "Tamil", nativeLabel: "தமிழ்", shortLabel: "TA" },
+  { code: "te-IN", label: "Telugu", nativeLabel: "తెలుగు", shortLabel: "TE" },
+] as const;
+
+export function isLanguageCode(value?: string): value is LanguageCode {
+  return Boolean(value && LANGUAGE_OPTIONS.some((o) => o.code === value));
+}
+
+export function toSpeechLanguageCode(language: LanguageCode): string {
+  if (language === "hinglish") return "hi-IN";
+  // Browser Web Speech API uses BCP-47 "or-IN" for Odia, whereas Sarvam TTS/IVC uses "od-IN".
+  if (language === "od-IN") return "or-IN";
+  return language;
 }
 
 export type VoiceSource = "clone" | "bulbul";

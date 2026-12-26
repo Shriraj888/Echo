@@ -76,8 +76,19 @@ pre,
   font-variant-numeric: tabular-nums;
 }
 
-.devanagari {
-  font-family: "Noto Sans Devanagari", var(--font);
+.devanagari,
+.indic {
+  font-family:
+    "Noto Sans Devanagari",
+    "Noto Sans Bengali",
+    "Noto Sans Gujarati",
+    "Noto Sans Gurmukhi",
+    "Noto Sans Oriya",
+    "Noto Sans Tamil",
+    "Noto Sans Telugu",
+    "Noto Sans Kannada",
+    "Noto Sans Malayalam",
+    var(--font);
 }
 
 /* Tone text helpers — replaces all pill/tag badges across the site */

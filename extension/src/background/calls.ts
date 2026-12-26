@@ -1,7 +1,7 @@
 import { fetchOpeningApi } from "../lib/api";
 import { CONFIG } from "../lib/config";
 import { getAllStorage, saveActiveCall, saveSession, saveSuspect, setAppState, setStorage } from "../lib/storage";
-import { resolveVoice, type ActiveCall, type SuspectState } from "../lib/types";
+import { resolveVoice, type ActiveCall, type LanguageCode, type SuspectState } from "../lib/types";
 import {
   flushDriftSpan,
   grantGrace,
@@ -9,6 +9,66 @@ import {
   recordExcuse,
   resumeTimerFromCall,
 } from "./session";
+
+const NO_ANSWER_TEXT: Record<LanguageCode, string> = {
+  "en-IN": "No answer. Closing it.",
+  "hi-IN": "कोई जवाब नहीं मिला। टैब बंद कर रहा हूँ।",
+  hinglish: "कोई answer नहीं मिला। ये tab close कर रहा हूँ।",
+  "bn-IN": "কোনো উত্তর নেই। ট্যাব বন্ধ করছি।",
+  "gu-IN": "કોઈ જવાબ નથી. ટેબ બંધ કરું છું.",
+  "kn-IN": "ಉತ್ತರವಿಲ್ಲ. ಟ್ಯಾಬ್ ಮುಚ್ಚುತ್ತಿದೀನಿ.",
+  "ml-IN": "മറുപടിയില്ല. ടാബ് അടയ്ക്കുകയാണ്.",
+  "mr-IN": "उत्तर मिळालं नाही. टॅब बंद करतोय.",
+  "od-IN": "କୌଣସି ଉତ୍ତର ନାହିଁ। ଟ୍ୟାବ୍ ବନ୍ଦ କରୁଛି।",
+  "pa-IN": "ਕੋਈ ਜਵਾਬ ਨਹੀਂ। ਟੈਬ ਬੰਦ ਕਰ ਰਿਹਾ ਹਾਂ।",
+  "ta-IN": "பதில் இல்ல. டேபை மூடுறேன்.",
+  "te-IN": "సమాధానం లేదు. ట్యాబ్ క్లోజ్ చేస్తున్నా.",
+};
+
+const TIME_UP_TEXT: Record<LanguageCode, string> = {
+  "en-IN": "Time's up. Closing it.",
+  "hi-IN": "जवाब देने का समय खत्म हो गया। टैब बंद कर रहा हूँ।",
+  hinglish: "Answer करने का time खत्म हो गया। ये tab close कर रहा हूँ।",
+  "bn-IN": "সময় শেষ। ট্যাব বন্ধ করছি।",
+  "gu-IN": "સમય પૂરો થયો. ટેબ બંધ કરું છું.",
+  "kn-IN": "ಸಮಯ ಮುಗಿಯಿತು. ಟ್ಯಾಬ್ ಮುಚ್ಚುತ್ತಿದೀನಿ.",
+  "ml-IN": "സമയം കഴിഞ്ഞു. ടാബ് അടയ്ക്കുകയാണ്.",
+  "mr-IN": "वेळ संपली. टॅब बंद करतोय.",
+  "od-IN": "ସମୟ ସରିଗଲା। ଟ୍ୟାବ୍ ବନ୍ଦ କରୁଛି।",
+  "pa-IN": "ਸਮਾਂ ਖਤਮ। ਟੈਬ ਬੰਦ ਕਰ ਰਿਹਾ ਹਾਂ।",
+  "ta-IN": "நேரம் முடிஞ்சது. டேபை மூடுறேன்.",
+  "te-IN": "సమయం అయిపోయింది. ట్యాబ్ క్లోజ్ చేస్తున్నా.",
+};
+
+const CALL_CLOSED_TEXT: Record<LanguageCode, string> = {
+  "en-IN": "Call closed. Closing it.",
+  "hi-IN": "कॉल बंद कर दिया। टैब बंद कर रहा हूँ।",
+  hinglish: "Call close कर दिया। ये tab close कर रहा हूँ।",
+  "bn-IN": "কল বন্ধ করা হয়েছে। ট্যাব বন্ধ করছি।",
+  "gu-IN": "કૉલ બંધ કર્યો. ટેબ બંધ કરું છું.",
+  "kn-IN": "ಕರೆ ಮುಚ್ಚಲಾಗಿದೆ. ಟ್ಯಾಬ್ ಮುಚ್ಚುತ್ತಿದೀನಿ.",
+  "ml-IN": "കോൾ അടച്ചു. ടാബ് അടയ്ക്കുകയാണ്.",
+  "mr-IN": "कॉल बंद केला. टॅब बंद करतोय.",
+  "od-IN": "କଲ୍ ବନ୍ଦ କଲ। ଟ୍ୟାବ୍ ବନ୍ଦ କରୁଛି।",
+  "pa-IN": "ਕਾਲ ਬੰਦ ਕੀਤੀ। ਟੈਬ ਬੰਦ ਕਰ ਰਿਹਾ ਹਾਂ।",
+  "ta-IN": "அழைப்பு மூடப்பட்டது. டேபை மூடுறேன்.",
+  "te-IN": "కాల్ క్లోజ్ చేశారు. ట్యాబ్ క్లోజ్ చేస్తున్నా.",
+};
+
+const CALL_DECLINED_TEXT: Record<LanguageCode, string> = {
+  "en-IN": "Call declined. Closing it.",
+  "hi-IN": "कॉल काट दिया। टैब बंद कर रहा हूँ।",
+  hinglish: "Call cut कर दिया। ये tab close कर रहा हूँ।",
+  "bn-IN": "কল কেটে দেওয়া হয়েছে। ট্যাব বন্ধ করছি।",
+  "gu-IN": "કૉલ કાપી નાખ્યો. ટેબ બંધ કરું છું.",
+  "kn-IN": "ಕರೆ ತಿರಸ್ಕರಿಸಲಾಗಿದೆ. ಟ್ಯಾಬ್ ಮುಚ್ಚುತ್ತಿದೀನಿ.",
+  "ml-IN": "കോൾ നിരസിച്ചു. ടാബ് അടയ്ക്കുകയാണ്.",
+  "mr-IN": "कॉल नाकारला. टॅब बंद करतोय.",
+  "od-IN": "କଲ୍ କାଟି ଦିଆଗଲା। ଟ୍ୟାବ୍ ବନ୍ଦ କରୁଛି।",
+  "pa-IN": "ਕਾਲ ਕੱਟ ਦਿੱਤੀ। ਟੈਬ ਬੰਦ ਕਰ ਰਿਹਾ ਹਾਂ।",
+  "ta-IN": "அழைப்பு நிராகரிக்கப்பட்டது. டேபை மூடுறேன்.",
+  "te-IN": "కాల్ కట్ చేశారు. ట్యాబ్ క్లోజ్ చేస్తున్నా.",
+};
 
 function makeCallId(): string {
   return `call-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -125,12 +185,7 @@ export async function handleRingTimeout(): Promise<void> {
     verdict: "reject",
   });
 
-  const rejectText =
-    call.language === "hi-IN"
-      ? "कोई जवाब नहीं मिला। टैब बंद कर रहा हूँ।"
-      : call.language === "hinglish"
-        ? "कोई answer नहीं मिला। ये tab close कर रहा हूँ।"
-        : "No answer. Closing it.";
+  const rejectText = NO_ANSWER_TEXT[call.language] ?? NO_ANSWER_TEXT["en-IN"];
 
   await saveActiveCall({
     ...call,
@@ -165,12 +220,7 @@ export async function handleAnswerTimeout(): Promise<void> {
     verdict: "reject",
   });
 
-  const rejectText =
-    call.language === "hi-IN"
-      ? "जवाब देने का समय खत्म हो गया। टैब बंद कर रहा हूँ।"
-      : call.language === "hinglish"
-        ? "Answer करने का time खत्म हो गया। ये tab close कर रहा हूँ।"
-        : "Time's up. Closing it.";
+  const rejectText = TIME_UP_TEXT[call.language] ?? TIME_UP_TEXT["en-IN"];
 
   await saveActiveCall({
     ...call,
@@ -184,11 +234,7 @@ export async function handleAnswerTimeout(): Promise<void> {
 }
 
 function getCallClosedText(language: ActiveCall["language"]): string {
-  return language === "hi-IN"
-    ? "कॉल बंद कर दिया। टैब बंद कर रहा हूँ।"
-    : language === "hinglish"
-      ? "Call close कर दिया। ये tab close कर रहा हूँ।"
-      : "Call closed. Closing it.";
+  return CALL_CLOSED_TEXT[language] ?? CALL_CLOSED_TEXT["en-IN"];
 }
 
 export async function handleCallWindowClosed(windowId: number): Promise<void> {
@@ -287,12 +333,7 @@ export async function handleCallDeclined(callId: string): Promise<void> {
     verdict: "reject",
   });
 
-  const rejectText =
-    call.language === "hi-IN"
-      ? "कॉल काट दिया। टैब बंद कर रहा हूँ।"
-      : call.language === "hinglish"
-        ? "Call cut कर दिया। ये tab close कर रहा हूँ।"
-        : "Call declined. Closing it.";
+  const rejectText = CALL_DECLINED_TEXT[call.language] ?? CALL_DECLINED_TEXT["en-IN"];
 
   await saveActiveCall({
     ...call,

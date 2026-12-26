@@ -1,4 +1,16 @@
-export type LanguageCode = "en-IN" | "hi-IN" | "hinglish";
+export type LanguageCode =
+  | "en-IN"
+  | "hi-IN"
+  | "hinglish"
+  | "bn-IN"
+  | "gu-IN"
+  | "kn-IN"
+  | "ml-IN"
+  | "mr-IN"
+  | "od-IN"
+  | "pa-IN"
+  | "ta-IN"
+  | "te-IN";
 export type TabLabel = "on_task" | "unsure" | "drifting";
 export type Verdict = "accept" | "probe" | "reject";
 export type CelebrationTier = "locked_in" | "steady" | "tested" | "turbulent";
@@ -86,7 +98,7 @@ export const HOW_IT_WORKS_STEPS = [
   {
     num: "03",
     title: "Defend out loud",
-    desc: "After 20s on a drifting tab, future you rings to hear your excuse in en-IN, hi-IN, or Hinglish.",
+    desc: "After 20s on a drifting tab, future you rings to hear your excuse in 11 Indian languages or Hinglish.",
   },
   {
     num: "04",
@@ -263,35 +275,51 @@ export const TELEPROMPTER_PASSAGES: Record<LanguageCode, string> = {
     "अरे, मैं तीन घंटे बाद से बोल रहा हूँ। एक सीधा सवाल... क्या वो काम सच में पूरा हुआ, या फिर बस एक वीडियो जीत गया? सच बताओ, यह टैब कैसे मदद कर रहा है? वरना एक गहरी साँस लो, इसे बंद करो, और आगे बढ़ो!",
   hinglish:
     "अरे यार, मैं तुम्हारा future self हूँ, three hours आगे से। Quick check... क्या वो task सच में finish हुआ, या फिर एक और video जीत गया? Honestly बताओ, ये tab कैसे help कर रहा है, वरना close करो और focus पे वापस आओ!",
+  "bn-IN":
+    "এই, আমি তিন ঘণ্টা পর থেকে বলছি। একটা সোজা প্রশ্ন... যে কাজটা করার কথা ছিল, সেটা কি সত্যিই শেষ হয়েছে, নাকি আরও একটা ভিডিও জিতে গেল? সত্যি বলো, এই ট্যাবটা কীভাবে সাহায্য করছে? নাহলে একটা লম্বা শ্বাস নাও, বন্ধ করো, আর কাজে ফিরে যাও!",
+  "gu-IN":
+    "અરે, હું ત્રણ કલાક પછીથી બોલું છું. એક સીધો સવાલ... જે કામ કરવાનું નક્કી કર્યું હતું, એ ખરેખર પૂરું થયું, કે પછી ફરી એક વિડિયો જીતી ગયો? સાચું કહે, આ ટેબ કેવી રીતે મદદ કરે છે? નહીં તો ઊંડો શ્વાસ લે, બંધ કર, અને આગળ વધ!",
+  "kn-IN":
+    "ಹೇಯ್, ನಾನು ಮೂರು ಗಂಟೆ ಮುಂದಿನಿಂದ ಮಾತಾಡ್ತಿದೀನಿ. ಒಂದು ನೇರ ಪ್ರಶ್ನೆ... ನೀನು ಅಂದುಕೊಂಡ ಕೆಲಸ ನಿಜವಾಗ್ಲೂ ಮುಗಿದಿದೆಯಾ, ಅಥವಾ ಮತ್ತೆ ಒಂದು ವಿಡಿಯೋ ಗೆಲ್ತಾ? ನಿಜ ಹೇಳು, ಈ ಟ್ಯಾಬ್ ಹೇಗೆ ಸಹಾಯ ಮಾಡ್ತಿದೆ? ಇಲ್ಲ ಅಂದ್ರೆ ದೀರ್ಘ ಉಸಿರು ತಗೋ, ಮುಚ್ಚು, ಮತ್ತು ಮುಂದೆ ಸಾಗು!",
+  "ml-IN":
+    "ഹേയ്, ഞാൻ മൂന്ന് മണിക്കൂർ മുന്നിൽ നിന്ന് സംസാരിക്കുകയാണ്. ഒരു നേരെയുള്ള ചോദ്യം... ചെയ്യാമെന്ന് ഉറപ്പിച്ച ജോലി ശരിക്കും കഴിഞ്ഞോ, അതോ വീണ്ടും ഒരു വീഡിയോ ജയിച്ചോ? സത്യം പറയൂ, ഈ ടാബ് എങ്ങനെയാണ് സഹായിക്കുന്നത്? അല്ലെങ്കിൽ ദീർഘമായി ശ്വാസമെടുത്ത് ഇത് അടച്ച് മുന്നോട്ട് പോകൂ!",
+  "mr-IN":
+    "अरे, मी तीन तासांनंतर बोलतोय. एक थेट प्रश्न... ठरवलेलं काम खरंच पूर्ण झालं का, की पुन्हा एक व्हिडिओ जिंकला? खरं सांग, हा टॅब कशी मदत करतोय? नाहीतर एक दीर्घ श्वास घे, बंद कर, आणि पुढे चल!",
+  "od-IN":
+    "ଆରେ, ମୁଁ ତିନି ଘଣ୍ଟା ପରେ କହୁଛି। ଗୋଟେ ସିଧା ପ୍ରଶ୍ନ... ଯେଉଁ କାମ କରିବାକୁ ଠିକ୍ କରିଥିଲ, ସେଇଟା ସତରେ ସରିଲା କି, ନା ଆଉ ଗୋଟେ ଭିଡିଓ ଜିତିଗଲା? ସତ କହ, ଏହି ଟ୍ୟାବ୍ କେମିତି ସାହାଯ୍ୟ କରୁଛି? ନହେଲେ ଗଭୀର ନିଶ୍ୱାସ ନିଅ, ବନ୍ଦ କର, ଆଉ ଆଗକୁ ବଢ଼!",
+  "pa-IN":
+    "ਓਏ, ਮੈਂ ਤਿੰਨ ਘੰਟੇ ਅੱਗੇ ਤੋਂ ਬੋਲ ਰਿਹਾ ਹਾਂ। ਇੱਕ ਸਿੱਧਾ ਸਵਾਲ... ਜਿਹੜਾ ਕੰਮ ਕਰਨ ਦਾ ਫੈਸਲਾ ਕੀਤਾ ਸੀ, ਉਹ ਸੱਚੀਂ ਪੂਰਾ ਹੋਇਆ, ਜਾਂ ਫੇਰ ਇੱਕ ਹੋਰ ਵੀਡੀਓ ਜਿੱਤ ਗਈ? ਸੱਚ ਦੱਸ, ਇਹ ਟੈਬ ਕਿਵੇਂ ਮਦਦ ਕਰ ਰਿਹਾ ਹੈ? ਨਹੀਂ ਤਾਂ ਡੂੰਘਾ ਸਾਹ ਲੈ, ਬੰਦ ਕਰ, ਤੇ ਅੱਗੇ ਵਧ!",
+  "ta-IN":
+    "ஹேய், நான் மூணு மணி நேரம் கழிச்சு பேசுறேன். ஒரு நேரடியான கேள்வி... நீ திட்டமிட்ட வேலை நிஜமாவே முடிஞ்சுதா, இல்ல மறுபடியும் ஒரு வீடியோ ஜெயிச்சுடுச்சா? உண்மையா சொல்லு, இந்த டேப் எப்படி உதவுது? இல்லனா ஆழமா மூச்சு எடுத்து, இதை மூடிட்டு, முன்னேறிப் போ!",
+  "te-IN":
+    "హేయ్, నేను మూడు గంటల ముందు నుంచి మాట్లాడుతున్నా. ఒక సూటి ప్రశ్న... నువ్వు అనుకున్న పని నిజంగా అయిపోయిందా, లేక మళ్ళీ ఇంకో వీడియో గెలిచిందా? నిజం చెప్పు, ఈ ట్యాబ్ ఎలా సహాయపడుతోంది? లేదంటే లోతుగా ఊపిరి తీసుకుని, మూసేసి, ముందుకు సాగు!",
 };
 
 export const LANGUAGE_DETAILS: Array<{
   code: LanguageCode;
   label: string;
+  nativeLabel: string;
   note: string;
 }> = [
-  {
-    code: "en-IN",
-    label: "English",
-    note: "Natural Indian-English cadence for everyday focus sessions.",
-  },
-  {
-    code: "hi-IN",
-    label: "Hindi",
-    note: "Pure Devanagari script matching Sarvam Voice Cloning requirements.",
-  },
-  {
-    code: "hinglish",
-    label: "Hinglish",
-    note: "Devanagari Hindi mixed with English tech words — avoids romanized Indic errors while sounding natural.",
-  },
+  { code: "en-IN", label: "English", nativeLabel: "English", note: "Natural Indian-English cadence for everyday focus sessions." },
+  { code: "hi-IN", label: "Hindi", nativeLabel: "हिन्दी", note: "Pure Devanagari script matching Sarvam Bulbul v3 & Voice Cloning." },
+  { code: "hinglish", label: "Hinglish", nativeLabel: "Hinglish", note: "Devanagari Hindi mixed with English tech words — avoids romanized Indic errors while sounding natural." },
+  { code: "bn-IN", label: "Bengali", nativeLabel: "বাংলা", note: "Native Bengali script with natural conversational phrasing via Sarvam AI." },
+  { code: "gu-IN", label: "Gujarati", nativeLabel: "ગુજરાતી", note: "Native Gujarati script powered by Sarvam Bulbul v3, 105B, and Saaras v4." },
+  { code: "kn-IN", label: "Kannada", nativeLabel: "ಕನ್ನಡ", note: "Native Kannada script for natural spoken check-ins and verdicts." },
+  { code: "ml-IN", label: "Malayalam", nativeLabel: "മലയാളം", note: "Native Malayalam script across replies, fallbacks, and speech synthesis." },
+  { code: "mr-IN", label: "Marathi", nativeLabel: "मराठी", note: "Devanagari Marathi tuned for casual future-you calls." },
+  { code: "od-IN", label: "Odia", nativeLabel: "ଓଡ଼ିଆ", note: "Native Odia script mapped to Sarvam's od-IN speech code." },
+  { code: "pa-IN", label: "Punjabi", nativeLabel: "ਪੰਜਾਬੀ", note: "Gurmukhi Punjabi with warm, direct accountability lines." },
+  { code: "ta-IN", label: "Tamil", nativeLabel: "தமிழ்", note: "Colloquial Tamil script with expressive spoken cadence." },
+  { code: "te-IN", label: "Telugu", nativeLabel: "తెలుగు", note: "Natural Telugu script for focus check-ins and verdicts." },
 ];
 
 export const SARVAM_PRODUCTS = [
   { name: "Instant Voice Cloning", role: "Clones your voice from a ~15s consented WAV, with one-click deletion." },
-  { name: "Bulbul v3 TTS", role: "8 optional default voices for instant setup with no mic recording." },
+  { name: "Bulbul v3 TTS", role: "8 optional default voices across 11 Indian languages with no mic recording." },
   { name: "Sarvam Prism", role: "Scores tab drift and excuses, and detects repeated rationalizations." },
-  { name: "Saaras v4 STT", role: "Transcribes English, Hindi, and Hinglish excuses via mode=codemix." },
+  { name: "Saaras v4 STT", role: "Transcribes spoken excuses across Indian languages via mode=codemix." },
   { name: "105B Conversations", role: "Writes dynamic openings, sharp follow-up probes, and verdict replies." },
 ] as const;
 

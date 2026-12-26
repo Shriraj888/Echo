@@ -43,7 +43,7 @@ flowchart LR
 
 - **Judges intent, not domains.** A React tutorial on YouTube is on task for a React bug. A gaming montage is not.
 - **Remembers your excuses.** Try the same one twice in a session and Echo calls it out.
-- **Talks like you do.** English, Hindi or Hinglish.
+- **Talks like you do.** 11 Indian languages plus Hinglish.
 - **Ends with a recap** of your calls, drift and verdicts.
 
 Declining a call or letting it ring for 30 s counts as a rejected excuse.
@@ -65,8 +65,17 @@ Declining a call or letting it ring for 30 s counts as a rejected excuse.
 | `en-IN` | "Okay, me again... honestly, what does this have to do with the task?" |
 | `hi-IN` | "फिर से मैं... सच बताना, इसका काम से क्या लेना-देना है?" |
 | `hinglish` | "अरे फिर से मैं... honestly बताओ, इस tab का task से क्या connection है?" |
+| `bn-IN` | "আবার আমি... সত্যি বলো তো, এটার task-এর সাথে কী সম্পর্ক?" |
+| `gu-IN` | "ફરીથી હું... સાચું કહે, આનું task સાથે શું લેવાદેવા છે?" |
+| `kn-IN` | "ಮತ್ತೆ ನಾನೇ... ನಿಜ ಹೇಳು, ಇದಕ್ಕೂ task ಗೂ ಏನು ಸಂಬಂಧ?" |
+| `ml-IN` | "വീണ്ടും ഞാൻ... സത്യം പറയൂ, ഇതിന് task ഉമായി എന്താണ് ബന്ധം?" |
+| `mr-IN` | "पुन्हा मीच... खरं सांग, याचा task शी काय संबंध आहे?" |
+| `od-IN` | "ପୁଣି ମୁଁ... ସତ କହ, ଏହାର task ସହିତ କ'ଣ ସମ୍ପର୍କ ଅଛି?" |
+| `pa-IN` | "ਫੇਰ ਮੈਂ... ਸੱਚ ਦੱਸ, ਇਹਦਾ task ਨਾਲ ਕੀ ਲੈਣਾ-ਦੇਣਾ ਹੈ?" |
+| `ta-IN` | "மறுபடியும் நான்தான்... உண்மையா சொல்லு, இதுக்கும் task க்கும் என்ன சம்பந்தம்?" |
+| `te-IN` | "మళ్ళీ నేనే... నిజం చెప్పు, దీనికి task కి ఏంటి సంబంధం?" |
 
-You can answer in English, Hindi or a mix. Bulbul v3 covers more Indian languages, which Echo does not yet expose.
+All 11 Sarvam Bulbul v3 + Sarvam 105B languages (plus Hinglish) are supported end-to-end across voice cloning, default voices, chat replies, and fallback lines. Saaras v4 transcribes spoken excuses in code-mix mode with auto language detection. (`as-IN` is currently beta-gated on Bulbul v3.)
 
 ## Quick start
 

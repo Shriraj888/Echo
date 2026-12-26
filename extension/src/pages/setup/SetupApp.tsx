@@ -27,6 +27,7 @@ import {
 } from "../../lib/speech-follower";
 import { getProfile, saveProfile } from "../../lib/storage";
 import {
+  LANGUAGE_OPTIONS,
   resolveVoice,
   toSpeechLanguageCode,
   type BulbulVoiceOption,
@@ -68,6 +69,42 @@ const PASSAGES: Record<LanguageCode, string[]> = {
     "अरे यार, मैं तुम्हारा future self हूँ, three hours आगे से। Quick check... क्या वो task सच में finish हुआ, या फिर एक और video जीत गया? Honestly बताओ, ये tab कैसे help कर रहा है, वरना close करो और focus पे वापस आओ!",
     "रुको एक second, खुद से किया promise याद है? पहले main work खत्म करना था, फिर scrolling करनी थी। तो बताओ, अभी यहाँ actually क्या चल रहा है? Solid reason है तो explain करो, वरना tab बंद करो!",
     "ठीक है, दस second के लिए बिल्कुल honest हो जाओ। क्या ये page तुम्हारा goal पूरा करने में help कर रहा है, या बस hard part से बचने का एक smooth excuse है? Answer मुझे पता है... deep breath लो और finish strong!",
+  ],
+  "bn-IN": [
+    "এই, আমি তিন ঘণ্টা পর থেকে বলছি। একটা সোজা প্রশ্ন... যে কাজটা করার কথা ছিল, সেটা কি সত্যিই শেষ হয়েছে, নাকি আরও একটা ভিডিও জিতে গেল? সত্যি বলো, এই ট্যাবটা কীভাবে সাহায্য করছে? নাহলে একটা লম্বা শ্বাস নাও, বন্ধ করো, আর কাজে ফিরে যাও!",
+    "দাঁড়াও, এক সেকেন্ড ভাবো। তুমি নিজেই প্রতিজ্ঞা করেছিলে যে আগে কাজটা শেষ করবে, মনে আছে? তাহলে এখন পরিষ্কার করে বলো, এখানে কী চলছে? জরুরি হলে বোঝাও, নাহলে ট্যাবটা বন্ধ করে মন দাও।",
+  ],
+  "gu-IN": [
+    "અરે, હું ત્રણ કલાક પછીથી બોલું છું. એક સીધો સવાલ... જે કામ કરવાનું નક્કી કર્યું હતું, એ ખરેખર પૂરું થયું, કે પછી ફરી એક વિડિયો જીતી ગયો? સાચું કહે, આ ટેબ કેવી રીતે મદદ કરે છે? નહીં તો ઊંડો શ્વાસ લે, બંધ કર, અને આગળ વધ!",
+    "ઊભો રહે, એક સેકન્ડ વિચાર. તેં પોતાને વચન આપ્યું હતું કે પહેલા કામ પૂરું કરીશ, યાદ છે? તો હવે સ્પષ્ટ કહે, અહીં શું ચાલી રહ્યું છે? જરૂરી હોય તો સમજાવ, નહીં તો ટેબ બંધ કરીને કામ પર પાછો ફર.",
+  ],
+  "kn-IN": [
+    "ಹೇಯ್, ನಾನು ಮೂರು ಗಂಟೆ ಮುಂದಿನಿಂದ ಮಾತಾಡ್ತಿದೀನಿ. ಒಂದು ನೇರ ಪ್ರಶ್ನೆ... ನೀನು ಅಂದುಕೊಂಡ ಕೆಲಸ ನಿಜವಾಗ್ಲೂ ಮುಗಿದಿದೆಯಾ, ಅಥವಾ ಮತ್ತೆ ಒಂದು ವಿಡಿಯೋ ಗೆಲ್ತಾ? ನಿಜ ಹೇಳು, ಈ ಟ್ಯಾಬ್ ಹೇಗೆ ಸಹಾಯ ಮಾಡ್ತಿದೆ? ಇಲ್ಲ ಅಂದ್ರೆ ದೀರ್ಘ ಉಸಿರು ತಗೋ, ಮುಚ್ಚು, ಮತ್ತು ಮುಂದೆ ಸಾಗು!",
+    "ಇರು, ಒಂದು ಸೆಕೆಂಡ್ ಯೋಚಿಸು. ಮೊದಲು ಕೆಲಸ ಮುಗಿಸ್ತೀನಿ ಅಂತ ನೀನೇ ಮಾತು ಕೊಟ್ಟಿದ್ದೆ, ನೆನಪಿದೆಯಾ? ಈಗ ಸ್ಪಷ್ಟವಾಗಿ ಹೇಳು, ಇಲ್ಲಿ ಏನು ನಡೀತಿದೆ? ಅಗತ್ಯವಿದ್ದರೆ ವಿವರಿಸು, ಇಲ್ಲದಿದ್ದರೆ ಟ್ಯಾಬ್ ಮುಚ್ಚಿ ಕೆಲಸಕ್ಕೆ ವಾಪಸ್ ಬಾ.",
+  ],
+  "ml-IN": [
+    "ഹേയ്, ഞാൻ മൂന്ന് മണിക്കൂർ മുന്നിൽ നിന്ന് സംസാരിക്കുകയാണ്. ഒരു നേരെയുള്ള ചോദ്യം... ചെയ്യാമെന്ന് ഉറപ്പിച്ച ജോലി ശരിക്കും കഴിഞ്ഞോ, അതോ വീണ്ടും ഒരു വീഡിയോ ജയിച്ചോ? സത്യം പറയൂ, ഈ ടാബ് എങ്ങനെയാണ് സഹായിക്കുന്നത്? അല്ലെങ്കിൽ ദീർഘമായി ശ്വാസമെടുത്ത് ഇത് അടച്ച് മുന്നോട്ട് പോകൂ!",
+    "നിൽക്കൂ, ഒരു സെക്കൻഡ് ചിന്തിക്കൂ. ആദ്യം ജോലി തീർക്കാമെന്ന് നീ തന്നെയല്ലേ വാക്ക് തന്നത്, ഓർമ്മയുണ്ടോ? ഇപ്പോൾ വ്യക്തമായി പറയൂ, ഇവിടെ എന്താണ് നടക്കുന്നത്? ആവശ്യമുണ്ടെങ്കിൽ വിശദീകരിക്കൂ, ഇല്ലെങ്കിൽ ടാബ് അടച്ച് ജോലിയിലേക്ക് തിരിച്ചു വരൂ.",
+  ],
+  "mr-IN": [
+    "अरे, मी तीन तासांनंतर बोलतोय. एक थेट प्रश्न... ठरवलेलं काम खरंच पूर्ण झालं का, की पुन्हा एक व्हिडिओ जिंकला? खरं सांग, हा टॅब कशी मदत करतोय? नाहीतर एक दीर्घ श्वास घे, बंद कर, आणि पुढे चल!",
+    "थांब, एक सेकंद विचार कर. तू स्वतःलाच वचन दिलं होतंस की आधी काम पूर्ण करशील, आठवतंय का? मग आता स्पष्ट सांग, इथे नेमकं काय सुरू आहे? गरजेचं असेल तर समजावून सांग, नाहीतर टॅब बंद करून कामावर परत ये.",
+  ],
+  "od-IN": [
+    "ଆରେ, ମୁଁ ତିନି ଘଣ୍ଟା ପରେ କହୁଛି। ଗୋଟେ ସିଧା ପ୍ରଶ୍ନ... ଯେଉଁ କାମ କରିବାକୁ ଠିକ୍ କରିଥିଲ, ସେଇଟା ସତରେ ସରିଲା କି, ନା ଆଉ ଗୋଟେ ଭିଡିଓ ଜିତିଗଲା? ସତ କହ, ଏହି ଟ୍ୟାବ୍ କେମିତି ସାହାଯ୍ୟ କରୁଛି? ନହେଲେ ଗଭୀର ନିଶ୍ୱାସ ନିଅ, ବନ୍ଦ କର, ଆଉ ଆଗକୁ ବଢ଼!",
+    "ଟିକେ ରୁହ, ଗୋଟେ ସେକେଣ୍ଡ ଭାବ। ଆଗେ କାମ ସାରିବ ବୋଲି ତୁମେ ନିଜକୁ କଥା ଦେଇଥିଲ, ମନେ ଅଛି? ଏବେ ସଫା ସଫା କହ, ଏଠି କ'ଣ ଚାଲିଛି? ଜରୁରୀ ହେଲେ ବୁଝାଅ, ନହେଲେ ଟ୍ୟାବ୍ ବନ୍ଦ କରି କାମକୁ ଫେରିଆସ।",
+  ],
+  "pa-IN": [
+    "ਓਏ, ਮੈਂ ਤਿੰਨ ਘੰਟੇ ਅੱਗੇ ਤੋਂ ਬੋਲ ਰਿਹਾ ਹਾਂ। ਇੱਕ ਸਿੱਧਾ ਸਵਾਲ... ਜਿਹੜਾ ਕੰਮ ਕਰਨ ਦਾ ਫੈਸਲਾ ਕੀਤਾ ਸੀ, ਉਹ ਸੱਚੀਂ ਪੂਰਾ ਹੋਇਆ, ਜਾਂ ਫੇਰ ਇੱਕ ਹੋਰ ਵੀਡੀਓ ਜਿੱਤ ਗਈ? ਸੱਚ ਦੱਸ, ਇਹ ਟੈਬ ਕਿਵੇਂ ਮਦਦ ਕਰ ਰਿਹਾ ਹੈ? ਨਹੀਂ ਤਾਂ ਡੂੰਘਾ ਸਾਹ ਲੈ, ਬੰਦ ਕਰ, ਤੇ ਅੱਗੇ ਵਧ!",
+    "ਰੁਕ, ਇੱਕ ਸੈਕੰਡ ਸੋਚ। ਤੂੰ ਆਪਣੇ ਆਪ ਨਾਲ ਵਾਅਦਾ ਕੀਤਾ ਸੀ ਕਿ ਪਹਿਲਾਂ ਕੰਮ ਮੁਕਾਏਂਗਾ, ਯਾਦ ਹੈ? ਹੁਣ ਸਾਫ਼ ਦੱਸ, ਇੱਥੇ ਕੀ ਚੱਲ ਰਿਹਾ ਹੈ? ਜ਼ਰੂਰੀ ਹੈ ਤਾਂ ਸਮਝਾ, ਨਹੀਂ ਤਾਂ ਟੈਬ ਬੰਦ ਕਰਕੇ ਕੰਮ 'ਤੇ ਵਾਪਸ ਆ।",
+  ],
+  "ta-IN": [
+    "ஹேய், நான் மூணு மணி நேரம் கழிச்சு பேசுறேன். ஒரு நேரடியான கேள்வி... நீ திட்டமிட்ட வேலை நிஜமாவே முடிஞ்சுதா, இல்ல மறுபடியும் ஒரு வீடியோ ஜெயிச்சுடுச்சா? உண்மையா சொல்லு, இந்த டேப் எப்படி உதவுது? இல்லனா ஆழமா மூச்சு எடுத்து, இதை மூடிட்டு, முன்னேறிப் போ!",
+    "இரு, ஒரு செகண்ட் யோசி. முதல்ல வேலையை முடிக்கிறேன்னு நீயே வாக்கு கொடுத்தியே, ஞாபகம் இருக்கா? இப்ப தெளிவா சொல்லு, இங்க என்ன நடக்குது? அவசியம்னா விளக்கு, இல்லனா டேபை மூடிட்டு வேலைக்கு திரும்பி வா.",
+  ],
+  "te-IN": [
+    "హేయ్, నేను మూడు గంటల ముందు నుంచి మాట్లాడుతున్నా. ఒక సూటి ప్రశ్న... నువ్వు అనుకున్న పని నిజంగా అయిపోయిందా, లేక మళ్ళీ ఇంకో వీడియో గెలిచిందా? నిజం చెప్పు, ఈ ట్యాబ్ ఎలా సహాయపడుతోంది? లేదంటే లోతుగా ఊపిరి తీసుకుని, మూసేసి, ముందుకు సాగు!",
+    "ఆగు, ఒక సెకండ్ ఆలోచించు. ముందు పని పూర్తి చేస్తానని నీకు నువ్వే మాట ఇచ్చుకున్నావు, గుర్తుందా? ఇప్పుడు స్పష్టంగా చెప్పు, ఇక్కడ ఏం జరుగుతోంది? అవసరమైతే వివరించు, లేదంటే ట్యాబ్ మూసేసి పనిలోకి తిరిగి రా.",
   ],
 };
 
@@ -124,6 +161,8 @@ export function SetupApp() {
   const [error, setError] = useState<string | null>(null);
   const [serverStatus, setServerStatus] = useState<"checking" | "ok" | "offline" | "unconfigured">("checking");
 
+  const activeLangOption =
+    LANGUAGE_OPTIONS.find((opt) => opt.code === language) ?? LANGUAGE_OPTIONS[0]!;
   const activePassage = PASSAGES[language][passageIdx % PASSAGES[language].length] ?? PASSAGES[language][0]!;
   const displayWords = useMemo(() => splitDisplayWords(activePassage), [activePassage]);
   // Map each display word to its normalized token index so punctuation/em-dashes stay clean visually.
@@ -1159,7 +1198,7 @@ export function SetupApp() {
 
             <div className="set2-passage-tools">
               <span className="set2-coach-hint">
-                Powered by Sarvam Bulbul v3 · works in English, Hindi, and Hinglish without mic recording.
+                Powered by Sarvam Bulbul v3 · works in 11 Indian languages &amp; Hinglish without mic recording.
               </span>
             </div>
           </section>
@@ -1276,45 +1315,30 @@ export function SetupApp() {
 
             <div className="set2-controls">
               <div className="set2-controls-left">
-                <div
-                  className="pop2-lang pop2-lang-wide"
-                  role="group"
-                  aria-label="Preview and default language"
-                  style={{
-                    ["--seg-count" as string]: 3,
-                    ["--seg-index" as string]:
-                      language === "en-IN" ? 0 : language === "hi-IN" ? 1 : 2,
-                  }}
+                <label
+                  className="pop2-lang-select-wrap pop2-lang-select-wide"
+                  title={`${activeLangOption.label}${activeLangOption.nativeLabel !== activeLangOption.label ? ` · ${activeLangOption.nativeLabel}` : ""}`}
                 >
-                  <span className="pop2-lang-thumb" aria-hidden="true" />
-                  <button
-                    type="button"
-                    className="pop2-lang-btn"
-                    aria-pressed={language === "en-IN"}
-                    onClick={() => switchLanguage("en-IN")}
-                    title="English"
+                  <span className="pop2-lang-select-display" aria-hidden="true">
+                    <span>{activeLangOption.label}</span>
+                    {activeLangOption.nativeLabel !== activeLangOption.label && (
+                      <span className="pop2-lang-select-sub">{activeLangOption.nativeLabel}</span>
+                    )}
+                    <span className="pop2-chevron">▾</span>
+                  </span>
+                  <select
+                    className="pop2-lang-select-native"
+                    aria-label="Preview and default language"
+                    value={language}
+                    onChange={(e) => switchLanguage(e.target.value as LanguageCode)}
                   >
-                    EN
-                  </button>
-                  <button
-                    type="button"
-                    className="pop2-lang-btn"
-                    aria-pressed={language === "hi-IN"}
-                    onClick={() => switchLanguage("hi-IN")}
-                    title="Hindi"
-                  >
-                    HI
-                  </button>
-                  <button
-                    type="button"
-                    className="pop2-lang-btn"
-                    aria-pressed={language === "hinglish"}
-                    onClick={() => switchLanguage("hinglish")}
-                    title="Hinglish"
-                  >
-                    Hinglish
-                  </button>
-                </div>
+                    {LANGUAGE_OPTIONS.map((opt) => (
+                      <option key={opt.code} value={opt.code}>
+                        {opt.nativeLabel !== opt.label ? `${opt.label} · ${opt.nativeLabel}` : opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
 
                 <button
                   type="button"
@@ -1422,48 +1446,32 @@ export function SetupApp() {
 
         <div className="set2-controls">
           <div className="set2-controls-left">
-            <div
-              className="pop2-lang pop2-lang-wide"
-              role="group"
-              aria-label="Language"
-              style={{
-                ["--seg-count" as string]: 3,
-                ["--seg-index" as string]:
-                  language === "en-IN" ? 0 : language === "hi-IN" ? 1 : 2,
-              }}
+            <label
+              className="pop2-lang-select-wrap pop2-lang-select-wide"
+              data-disabled={recording ? "true" : "false"}
+              title={`${activeLangOption.label}${activeLangOption.nativeLabel !== activeLangOption.label ? ` · ${activeLangOption.nativeLabel}` : ""}`}
             >
-              <span className="pop2-lang-thumb" aria-hidden="true" />
-              <button
-                type="button"
-                className="pop2-lang-btn"
-                aria-pressed={language === "en-IN"}
+              <span className="pop2-lang-select-display" aria-hidden="true">
+                <span>{activeLangOption.label}</span>
+                {activeLangOption.nativeLabel !== activeLangOption.label && (
+                  <span className="pop2-lang-select-sub">{activeLangOption.nativeLabel}</span>
+                )}
+                <span className="pop2-chevron">▾</span>
+              </span>
+              <select
+                className="pop2-lang-select-native"
+                aria-label="Language"
                 disabled={recording}
-                onClick={() => switchLanguage("en-IN")}
-                title="English"
+                value={language}
+                onChange={(e) => switchLanguage(e.target.value as LanguageCode)}
               >
-                EN
-              </button>
-              <button
-                type="button"
-                className="pop2-lang-btn"
-                aria-pressed={language === "hi-IN"}
-                disabled={recording}
-                onClick={() => switchLanguage("hi-IN")}
-                title="Hindi"
-              >
-                HI
-              </button>
-              <button
-                type="button"
-                className="pop2-lang-btn"
-                aria-pressed={language === "hinglish"}
-                disabled={recording}
-                onClick={() => switchLanguage("hinglish")}
-                title="Hinglish"
-              >
-                Hinglish
-              </button>
-            </div>
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.nativeLabel !== opt.label ? `${opt.label} · ${opt.nativeLabel}` : opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
 
             <button
               type="button"

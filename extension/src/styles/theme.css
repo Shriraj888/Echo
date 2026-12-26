@@ -2201,6 +2201,88 @@ dialog.alibi-dialog[open]::backdrop {
   color: var(--cream-ink);
 }
 
+/* Compact glassmorphic language selector pill (supports 12 Indian languages) */
+.pop2-lang-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 40px;
+  padding: 0 12px 0 14px;
+  border-radius: var(--radius-pill);
+  background: rgba(7, 25, 38, 0.12);
+  border: 1px solid rgba(7, 25, 38, 0.18);
+  backdrop-filter: blur(12px);
+  color: var(--cream-ink);
+  cursor: pointer;
+  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.pop2-lang-select-wrap:hover:not([data-disabled="true"]) {
+  background: rgba(7, 25, 38, 0.16);
+  border-color: rgba(7, 25, 38, 0.28);
+}
+
+.pop2-lang-select-wrap:focus-within {
+  outline: 2px solid var(--sky, #63a4d8);
+  outline-offset: 2px;
+}
+
+.pop2-lang-select-wrap[data-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pop2-lang-select-wide {
+  min-width: 158px;
+}
+
+.pop2-lang-select-display {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pop2-lang-select-sub {
+  font-weight: 500;
+  opacity: 0.72;
+  max-width: 82px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pop2-lang-select-display .pop2-chevron {
+  margin-left: auto;
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.pop2-lang-select-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 13px;
+  color: #0f172a;
+  background: #ffffff;
+}
+
+.pop2-lang-select-native:disabled {
+  cursor: not-allowed;
+}
+
+.pop2-lang-select-native option {
+  color: #0f172a;
+  background: #ffffff;
+}
+
 .pop2-start-btn {
   flex: 1;
   padding: 11px 18px;

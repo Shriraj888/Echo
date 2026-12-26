@@ -26,13 +26,32 @@ export function isValidBulbulSpeaker(speaker: string): boolean {
 
 export function getPreviewLine(language: LanguageCode, speakerName?: string): string {
   const name = speakerName || "Echo";
-  if (language === "hi-IN") {
-    return `नमस्ते, मैं ${name} हूँ। एक छोटा सवाल — जो काम तय किया था, वो पूरा हुआ क्या?`;
+  switch (language) {
+    case "hi-IN":
+      return `नमस्ते, मैं ${name} हूँ। एक छोटा सवाल — जो काम तय किया था, वो पूरा हुआ क्या?`;
+    case "hinglish":
+      return `अरे, मैं ${name} बोल रहा हूँ, three hours आगे से। Quick check — तुम्हारा task पूरा हुआ या नहीं?`;
+    case "bn-IN":
+      return `নমস্কার, আমি ${name}। একটা ছোট্ট প্রশ্ন — যে কাজটা ঠিক করেছিলে, সেটা কি শেষ হয়েছে?`;
+    case "gu-IN":
+      return `નમસ્તે, હું ${name} છું. એક નાનો સવાલ — જે કામ નક્કી કર્યું હતું, એ પૂરું થયું કે નહીં?`;
+    case "kn-IN":
+      return `ನಮಸ್ಕಾರ, ನಾನು ${name}. ಒಂದು ಸಣ್ಣ ಪ್ರಶ್ನೆ — ನೀನು ಮಾಡ್ಬೇಕಿದ್ದ ಕೆಲಸ ಮುಗಿದಿದೆಯಾ?`;
+    case "ml-IN":
+      return `നമസ്കാരം, ഞാൻ ${name} ആണ്. ഒരു ചെറിയ ചോദ്യം — നീ ചെയ്യാനിരുന്ന ജോലി തീർന്നോ?`;
+    case "mr-IN":
+      return `नमस्कार, मी ${name} बोलतोय. एक छोटा प्रश्न — ठरवलेलं काम पूर्ण झालं का?`;
+    case "od-IN":
+      return `ନମସ୍କାର, ମୁଁ ${name}। ଗୋଟେ ଛୋଟ ପ୍ରଶ୍ନ — ଯେଉଁ କାମ ଠିକ୍ କରିଥିଲ, ସେଇଟା ସରିଲା କି?`;
+    case "pa-IN":
+      return `ਸਤ ਸ੍ਰੀ ਅਕਾਲ, ਮੈਂ ${name} ਹਾਂ। ਇੱਕ ਛੋਟਾ ਸਵਾਲ — ਜਿਹੜਾ ਕੰਮ ਤੈਅ ਕੀਤਾ ਸੀ, ਉਹ ਪੂਰਾ ਹੋਇਆ?`;
+    case "ta-IN":
+      return `வணக்கம், நான் ${name}. ஒரு சின்ன கேள்வி — நீ முடிச்சிடணும்னு நினைச்ச வேலை முடிஞ்சுதா?`;
+    case "te-IN":
+      return `నమస్కారం, నేను ${name}. ఒక చిన్న ప్రశ్న — నువ్వు చేయాల్సిన పని పూర్తయిందా?`;
+    default:
+      return `Hey, it's ${name}, calling from three hours ahead. Quick check — is your task done yet?`;
   }
-  if (language === "hinglish") {
-    return `अरे, मैं ${name} बोल रहा हूँ, three hours आगे से। Quick check — तुम्हारा task पूरा हुआ या नहीं?`;
-  }
-  return `Hey, it's ${name}, calling from three hours ahead. Quick check — is your task done yet?`;
 }
 
 export async function speakWithBulbul(params: {
