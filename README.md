@@ -60,11 +60,11 @@ Echo wires **five Sarvam AI products** into a single end-to-end voice agent loop
 2. **Start a session:** Open the **Echo side panel**, type a concrete task (e.g. `"Fix React login bug"`), pick a duration (25 / 50 / 90 min presets, or any 1–180 min), and choose your language (`en-IN`, `hi-IN`, or `hinglish`).
 3. **Watch:** As you switch tabs (or navigate inside YouTube SPAs and Shorts), Echo sends only `{ host, title, channel? }` to **Sarvam Prism** after a 1.5 s debounce. Results are cached per `host + title + task` for the session.
 4. **Dwell & Ring:** If you stay on a `drifting` tab for **20 s**, a popup call window opens and rings while pre-generating the opening line in your voice.
-5. **Defend yourself:** Click **Answer** and explain out loud (max 29 s) — or type your excuse if your mic is unavailable. **Saaras v4** transcribes your audio and **Sarvam Prism** scores it alongside your previous excuses.
+5. **Defend yourself:** Click **Answer** and explain out loud (max 29 s) — or type your excuse if your mic is unavailable (**90 s** overall answer limit while in `LISTENING`). **Saaras v4** transcribes your audio and **Sarvam Prism** scores it alongside your previous excuses.
 6. **Verdict:**
-   - **`accept`** — 5 minutes of grace for that host.
-   - **`probe`** — Borderline excuse: **105B Conversations** asks one sharp follow-up question, then you get one final reply.
-   - **`reject`** — Visible **10 s countdown**, then the tab closes. Declining, closing the call window, or letting the 30 s ring expire also counts as `reject`.
+   - **`accept`** — 5 minutes of grace for that host. When grace (or the 3 min cooldown) expires, Echo automatically re-checks the active tab even without a tab switch.
+   - **`probe`** — Borderline excuse: **105B Conversations** asks one sharp follow-up question. Round 2 sends both your first answer and the probe question (without adding the first answer to `previous_excuses`) so the follow-up is judged in context.
+   - **`reject`** — Visible **10 s countdown**, then the tab closes. Declining, letting the 30 s ring or 90 s answer limit expire, or closing the call window before `accept` also counts as `reject`: closing the call window reopens it to show the visible 10 s countdown before closing the tab (and closing it during the countdown reopens it and restarts the countdown without recording a second excuse). Using **End session** or **Take a break** closes the call window without penalty.
 7. **Memory & Recap:** Repeated excuses are flagged by Prism (`pRepeated >= 0.70`), called out by name, and rejected. At the end of a session, Echo shows a summary/celebration view with calls made, drift stats, and excuse verdicts.
 
 ---
@@ -117,7 +117,7 @@ any → PAUSED (5 min break, once/session) → WATCHING
 any → IDLE (stop or session ends)
 ```
 
-All durable state lives in `chrome.storage.local` (with `chrome.alarms` for session end, break expiry, ring timeout, and MV3 dwell backup), so the extension survives service worker suspension.
+All durable state lives in `chrome.storage.local` (with `chrome.alarms` for session end, break expiry, ring timeout, 90 s answer timeout, grace expiry, cooldown expiry, and MV3 dwell backup), so the extension survives service worker suspension.
 
 ### Backend API Routes
 
@@ -130,7 +130,7 @@ All durable state lives in `chrome.storage.local` (with `chrome.alarms` for sess
 | `DELETE /api/voice/:id` | — | Delete a cloned voice from Sarvam |
 | `POST /api/classify` | `{ task, tab: { host, title, channel? } }` | Classify active tab via Sarvam Prism |
 | `POST /api/opening` | `{ voiceSource, voiceId \| speaker, language, task, tab, callNumber, history }` | Generate & synthesize call opening line |
-| `POST /api/judge` | multipart `file` (or `typedExcuse`), `task`, `tab`, `history`, `round`, `language`, voice fields | Transcribe, judge excuse, detect repeats, synthesize reply |
+| `POST /api/judge` | multipart `file` (or `typedExcuse`), `task`, `tab`, `history`, `round`, optional `firstExcuse` & `probeQuestion` (round 2), `language`, voice fields | Transcribe, judge excuse (with round-1 context on follow-up), detect repeats, synthesize reply |
 
 ---
 
@@ -160,7 +160,7 @@ The server listens on `http://127.0.0.1:8787` by default.
 | `SARVAM_API_KEY` | *(required)* | Your Sarvam subscription key (kept only in `server/.env`) |
 | `HOST` | `127.0.0.1` | Server bind host |
 | `PORT` | `8787` | Server port |
-| `EXTENSION_ORIGIN` | *(optional)* | Lock CORS to a specific `chrome-extension://<id>` origin |
+| `EXTENSION_ORIGIN` | *(optional)* | Lock allowed browser `Origin` (and CORS) to a specific `chrome-extension://<id>` origin; disallowed origins receive HTTP `403` |
 | `SARVAM_BASE_URL` | `https://api.sarvam.ai` | Sarvam API base URL |
 
 </details>
@@ -189,7 +189,7 @@ cd extension && npm run typecheck
 `eval/` includes a labeled benchmark suite and runner to measure Prism accuracy, false-positive `"drifting"` rate, repeat detection, and latency:
 
 - **`eval/tabs.json`** — **42 tab cases** (`on_task`, `drifting`, and holdout `unsure` cases, including YouTube tutorials vs. entertainment and a prompt-injection title test).
-- **`eval/excuses.json`** — **30 excuse cases** (`accept`, `probe`, `reject`, repeated excuses, and holdout cases).
+- **`eval/excuses.json`** — **34 excuse cases** (`accept`, `probe`, `reject`, repeated excuses, two-round follow-up cases, and holdout cases).
 
 With the server running and `SARVAM_API_KEY` configured in `server/.env`:
 
@@ -212,14 +212,18 @@ Decision thresholds live in one place (`server/src/config.ts`):
 
 ## Guardrails, Privacy & Safety
 
-- **API key isolation:** `SARVAM_API_KEY` lives strictly in `server/.env` — never in the extension, logs, tests, or git.
-- **Minimal context sent:** Only your task text, `hostname`, page `title`, and YouTube `channel` name are sent to the backend. **Full URLs, page body text, form values, and keystrokes are never collected.**
+- **API key isolation:** `SARVAM_API_KEY` lives strictly in `server/.env` — never in the extension, logs, or git.
+- **Origin guard:** The backend rejects requests carrying a disallowed browser `Origin` header with HTTP `403` before any route or upload parsing. Requests without an `Origin` header (e.g., `eval/` or `curl`) are still allowed.
+- **Minimal context sent:** Only your task text, `hostname`, page `title`, and YouTube `channel` name are sent to the backend and **Sarvam** for classification and call replies. **Full URLs, page body text, form values, and keystrokes are never collected.** The listed mail and banking sites below are excluded from classification altogether.
 - **Zero audio retention:** Uploaded audio is held in memory (`multer.memoryStorage()`, 10 MB cap) and never written to disk by Echo.
 - **Explicit voice consent:** Voice cloning is gated by a required consent checkbox (`consent=true` validated server-side with `zod`). **Delete my voice** deletes both the Sarvam clone and local profile.
-- **Protected browsing:** Never runs on incognito tabs, `chrome://` / browser-internal pages, or allowlisted hosts (`github.com`, `stackoverflow.com`, `developer.mozilla.org`, `localhost`, `127.0.0.1`).
-- **Rate limits & fail-open behavior:** At most **1 call per 3 minutes** and **4 calls per session**, one **5 min break** per session, **visible 10 s countdown** before closing any tab, rate-limiting on `/api/*`, 30 s backoff on `429`, and **fail-open** on API errors (no call, no tab close).
-- **Prompt-injection defense:** Page titles and transcripts are passed strictly as JSON data fields, never as system instructions.
-- **Emergency stop:** Always available in the side panel.
+- **Protected browsing:** Never runs on incognito tabs, `chrome://` / browser-internal pages, or allowlisted hosts:
+  - Development: `github.com`, `stackoverflow.com`, `developer.mozilla.org`, `localhost`, `127.0.0.1`
+  - Webmail: `mail.google.com`, `outlook.live.com`, `outlook.office.com`, `outlook.office365.com`, `mail.yahoo.com`, `mail.proton.me`, `mail.zoho.com`
+  - Indian banking / net-banking (legacy and `.bank.in` domains): `onlinesbi.sbi`, `sbi.bank.in`, `hdfcbank.com`, `hdfc.bank.in`, `icicibank.com`, `icici.bank.in`, `axisbank.com`, `axis.bank.in`, `kotak.com`, `kotak.bank.in`, `pnbindia.in`, `pnb.bank.in`, `bankofbaroda.in`, `bankofbaroda.bank.in`, `bobibanking.com`
+- **Rate limits & fail-open behavior:** At most **1 call per 3 minutes** (re-checked via alarm when cooldown or grace ends) and **4 calls per session**, one **5 min break** per session, **90 s** answer timeout (voice or typing), **visible 10 s countdown** before closing any tab (reopened if the call window is closed early), rate-limiting on `/api/*`, 30 s backoff on `429`, and **fail-open** on API errors (no call, no tab close).
+- **Prompt-injection defense:** Page titles, excuses, and transcripts are passed strictly as JSON data fields, never as system instructions.
+- **Emergency stop:** Always available in the side panel (closes any active call window without penalty).
 
 ---
 
@@ -253,11 +257,11 @@ Decision thresholds live in one place (`server/src/config.ts`):
 │   │   ├── lines.ts        # Fallback spoken lines (en-IN, hi-IN, hinglish)
 │   │   └── schemas.ts      # Zod validation schemas
 │   └── .env.example
-├── eval/                   # Labeled tab & excuse datasets + accuracy runner
+├── eval/                   # Labeled tab & excuse benchmark datasets + runner
 │   ├── tabs.json           # 42 labeled tab cases
-│   ├── excuses.json        # 30 labeled excuse cases
-│   └── run.ts
-├── AGENTS.md               # Coding agent rules & hard constraints
+│   ├── excuses.json        # 34 labeled excuse cases (incl. two-round follow-ups)
+│   └── run.ts              # Imports judgeExcuseWithPrism & decideVerdict from server/src
+├── web/                    # Landing page / web app
 └── logo.png
 ```
 
