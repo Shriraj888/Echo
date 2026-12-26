@@ -1,0 +1,96 @@
+import 'package:echo/app/app.dart';
+import 'package:echo/app/app_dependencies.dart';
+import 'package:echo/domain/models/activity_observation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  testWidgets('renders compact bottom navigation layout for Android', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final deps = AppDependencies.phase1Default(
+      platformOverride: ActivityPlatform.android,
+      usePersistentStorage: false,
+    );
+    addTearDown(deps.dispose);
+
+    await tester.pumpWidget(EchoApp(dependencies: deps));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.text('Your own voice, calling you back.'), findsOneWidget);
+
+    await tester.tap(find.text('Focus'));
+    await tester.pumpAndSettle();
+    expect(find.text('What are you working on?'), findsOneWidget);
+
+    await tester.tap(find.text('Voice'));
+    await tester.pumpAndSettle();
+    expect(find.text('Voice & language'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Default Bulbul v3 voices'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Default Bulbul v3 voices'), findsOneWidget);
+
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.text('No session recaps yet'), findsOneWidget);
+
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Android Usage Access (simulated)'), findsOneWidget);
+  });
+
+  testWidgets('renders extended navigation rail layout for Windows desktop', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final deps = AppDependencies.phase1Default(
+      platformOverride: ActivityPlatform.windows,
+      usePersistentStorage: false,
+    );
+    addTearDown(deps.dispose);
+
+    await tester.pumpWidget(EchoApp(dependencies: deps));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Echo'), findsOneWidget);
+
+    await tester.tap(find.text('Focus'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byType(TextField).first,
+      'Review Echo architecture',
+    );
+    await tester.ensureVisible(find.text('Start focus session'));
+    await tester.tap(find.text('Start focus session'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Review Echo architecture'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Phase 1 simulated collector'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Phase 1 simulated collector'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('End session'));
+    await tester.tap(find.text('End session'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Session stopped'), findsOneWidget);
+  });
+}
