@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="./logo.png" alt="Echo logo" width="96" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./logo-dark.png" />
+  <img src="./logo.png" alt="Echo logo" width="96" />
+</picture>
 
 # Echo
 
@@ -13,7 +16,8 @@
 ![Sarvam products](https://img.shields.io/badge/Sarvam%20products-5-6d28d9)
 ![Chrome](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4)
 
-<!-- ADD when ready: **[Live site](URL)** · **[2-minute demo](URL)** -->
+**[Live site](https://echo-hera.vercel.app/)**
+<!-- ADD when ready: **[2-minute demo](URL)** -->
 
 </div>
 
