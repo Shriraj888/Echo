@@ -40,8 +40,8 @@ export const CONFIG = {
   // Request timeouts (ms)
   timeouts: {
     classify: 3500,
-    opening: 12_000,
-    judge: 25_000,
+    opening: 22_000,
+    judge: 45_000,
     voice: 30_000,
     health: 2500,
   },
