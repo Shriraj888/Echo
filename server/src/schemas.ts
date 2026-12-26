@@ -25,7 +25,7 @@ export const tabContextSchema = z.object({
 export const createVoiceBodySchema = z.object({
   language: languageSchema.default("en-IN"),
   consent: z.literal("true", {
-    errorMap: () => ({ message: "Voice cloning consent is required" }),
+    error: "Voice cloning consent is required",
   }),
   name: z.string().trim().min(1).max(100).optional(),
   removeBackgroundNoise: z
@@ -78,14 +78,14 @@ export const openingBodySchema = z
     const source = data.voiceSource ?? (data.speaker && !data.voiceId ? "bulbul" : "clone");
     if (source === "bulbul" && !data.speaker) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["speaker"],
         message: "Bulbul speaker is required when voiceSource is 'bulbul'",
       });
     }
     if (source === "clone" && !data.voiceId) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["voiceId"],
         message: "voiceId is required when voiceSource is 'clone'",
       });
@@ -114,14 +114,14 @@ export const judgeFieldsSchema = z
     const source = data.voiceSource ?? (data.speaker && !data.voiceId ? "bulbul" : "clone");
     if (source === "bulbul" && !data.speaker) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["speaker"],
         message: "Bulbul speaker is required when voiceSource is 'bulbul'",
       });
     }
     if (source === "clone" && !data.voiceId) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["voiceId"],
         message: "voiceId is required when voiceSource is 'clone'",
       });
@@ -130,7 +130,7 @@ export const judgeFieldsSchema = z
 
 export function parseJsonField<T>(
   raw: string,
-  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  schema: z.ZodType<T>,
   fieldName: string
 ): T {
   let parsed: unknown;

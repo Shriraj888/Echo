@@ -93,6 +93,10 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
       "history"
     );
   } catch (err) {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: err.issues[0]?.message ?? "Invalid JSON fields" });
+      return;
+    }
     res.status(400).json({ error: err instanceof Error ? err.message : "Invalid JSON fields" });
     return;
   }
