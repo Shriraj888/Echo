@@ -49,6 +49,8 @@ export async function startSession(params: {
   await chrome.alarms.clear(CONFIG.alarms.breakEnd);
   await chrome.alarms.clear(CONFIG.alarms.dwellRecheck);
   await chrome.alarms.clear(CONFIG.alarms.ringTimeout);
+  await chrome.alarms.clear(CONFIG.alarms.graceEnd);
+  await chrome.alarms.clear(CONFIG.alarms.cooldownEnd);
   await chrome.alarms.create(CONFIG.alarms.sessionEnd, { when: endsAt });
 
   return session;
@@ -305,14 +307,16 @@ export async function resumeFromBreak(): Promise<void> {
 export async function grantGrace(host: string): Promise<void> {
   const state = await getAllStorage();
   if (!state.session) return;
+  const expiry = Date.now() + CONFIG.graceMs;
   const updated: Session = {
     ...state.session,
     grace: {
       ...state.session.grace,
-      [host.toLowerCase()]: Date.now() + CONFIG.graceMs,
+      [host.toLowerCase()]: expiry,
     },
   };
   await saveSession(updated);
+  await chrome.alarms.create(CONFIG.alarms.graceEnd, { when: expiry });
 }
 
 export async function recordExcuse(params: {

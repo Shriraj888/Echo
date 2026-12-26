@@ -56,6 +56,7 @@ export async function initiateCall(suspect: SuspectState): Promise<ActiveCall | 
   await pauseTimerForCall();
   await setAppState("RINGING");
   await chrome.alarms.create(CONFIG.alarms.ringTimeout, { when: call.ringDeadlineAt });
+  await chrome.alarms.create(CONFIG.alarms.cooldownEnd, { when: now + CONFIG.cooldownMs });
 
   // Open the incoming call popup window
   try {
@@ -74,6 +75,7 @@ export async function initiateCall(suspect: SuspectState): Promise<ActiveCall | 
     }
   } catch {
     await chrome.alarms.clear(CONFIG.alarms.ringTimeout);
+    await chrome.alarms.clear(CONFIG.alarms.cooldownEnd);
     await saveActiveCall(null);
     await resumeTimerFromCall();
     const rolledBack = (await getAllStorage()).session;

@@ -393,7 +393,7 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
 });
 
 chrome.windows.onRemoved.addListener((windowId) => {
-  void handleCallWindowClosed(windowId);
+  void handleCallWindowClosed(windowId).then(() => scheduleEvaluation());
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
@@ -405,6 +405,11 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     void fireDwellIfStillSuspect();
   } else if (alarm.name === CONFIG.alarms.ringTimeout) {
     void handleRingTimeout();
+  } else if (
+    alarm.name === CONFIG.alarms.graceEnd ||
+    alarm.name === CONFIG.alarms.cooldownEnd
+  ) {
+    scheduleEvaluation();
   }
 });
 
@@ -479,11 +484,13 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
       }
       case "CALL_FINISH_ACCEPT": {
         await finishAcceptCall(message.callId);
+        scheduleEvaluation();
         sendResponse({ ok: true });
         return;
       }
       case "CALL_EXECUTE_REJECT": {
         await executeRejectClose(message.callId);
+        scheduleEvaluation();
         sendResponse({ ok: true });
         return;
       }

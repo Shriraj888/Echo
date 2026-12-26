@@ -51,5 +51,7 @@ export const CONFIG = {
     dwellRecheck: "alibi:dwell-recheck",
     breakEnd: "alibi:break-end",
     ringTimeout: "alibi:ring-timeout",
+    graceEnd: "alibi:grace-end",
+    cooldownEnd: "alibi:cooldown-end",
   },
 } as const;
