@@ -13,18 +13,22 @@ const app = express();
 // Security: disable Express signature header
 app.disable("x-powered-by");
 
-// CORS: allow Chrome extension origins (or configured EXTENSION_ORIGIN) and localhost
+// CORS & Origin guard: reject disallowed browser origins before any route or upload parsing.
+// Requests with no Origin header (e.g. eval runner, curl) are allowed.
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  const allowOrigin =
-    origin &&
-    (CONFIG.extensionOrigin
+  if (origin) {
+    const allowOrigin = CONFIG.extensionOrigin
       ? origin === CONFIG.extensionOrigin
       : origin.startsWith("chrome-extension://") ||
         origin.startsWith("http://localhost:") ||
-        origin.startsWith("http://127.0.0.1:"));
+        origin.startsWith("http://127.0.0.1:");
 
-  if (allowOrigin) {
+    if (!allowOrigin) {
+      res.status(403).json({ error: "Origin not allowed" });
+      return;
+    }
+
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS");
