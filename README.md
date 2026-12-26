@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./logo-dark.png" />
-  <img src="./logo.png" alt="Echo logo" width="96" />
+  <img src="./logo.png" alt="Echo logo" width="180" />
 </picture>
 
 # Echo
