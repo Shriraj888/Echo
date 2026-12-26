@@ -534,8 +534,8 @@ export function CallApp() {
     <main className="call-shell" data-phase={call.phase}>
       <header className="call-header">
         <div className="brand-row" style={{ marginBottom: 2 }}>
-          <span className="brand-mark" style={{ width: 26, height: 26 }}>
-            <AlibiMark size={26} />
+          <span className="brand-mark" style={{ width: 34, height: 34 }}>
+            <AlibiMark size={34} />
           </span>
           <span className="brand-word" style={{ fontSize: 15 }}>Echo</span>
         </div>

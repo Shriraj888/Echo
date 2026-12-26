@@ -99,8 +99,8 @@ export function PopupApp() {
   if (!state) {
     return (
       <div className="pop2-shell" style={{ alignItems: "center", justifyContent: "center" }}>
-        <span className="brand-mark" style={{ width: 38, height: 38, borderRadius: 10 }}>
-          <AlibiMark size={38} />
+        <span className="brand-mark" style={{ width: 52, height: 52 }}>
+          <AlibiMark size={52} />
         </span>
       </div>
     );
@@ -267,7 +267,7 @@ export function PopupApp() {
       <header className="pop2-top">
         <div className="brand-row">
           <span className="brand-mark">
-            <AlibiMark size={28} />
+            <AlibiMark size={40} />
           </span>
           <span className="brand-word">Echo</span>
         </div>

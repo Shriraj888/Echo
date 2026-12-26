@@ -919,7 +919,7 @@ export function SetupApp() {
       <header className="set2-top stagger-item" style={{ ["--i" as string]: 0 }}>
         <div className="brand-row">
           <span className="brand-mark">
-            <AlibiMark size={28} />
+            <AlibiMark size={40} />
           </span>
           <span className="brand-word">Echo</span>
         </div>
