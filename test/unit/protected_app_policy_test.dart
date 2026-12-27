@@ -98,4 +98,55 @@ void main() {
     expect(restored.protectedAppRequests.single.packageName, 'com.example.bank');
     expect(restored.protectedAppRequests.single.status, ProtectedAppStatus.approved);
   });
+
+  test('blocks displayName spoofing, invisible chars, browsers, and forged isBuiltIn', () {
+    // Windows built-ins exclude Bitwarden/TaskMgr, never ApplicationFrameHost.
+    expect(policy.isProtected('bitwarden.exe', const []), isTrue);
+    expect(policy.isProtected('taskmgr.exe', const []), isTrue);
+    expect(policy.isProtected('applicationframehost.exe', const []), isFalse);
+
+    // Disguising chrome.exe or an unknown app with "Mail"/"Bank" displayName fails.
+    final fakeChrome = policy.evaluateRequest(
+      packageName: 'chrome.exe',
+      displayName: 'Chrome Mail',
+      reason: 'Need work mail during focus sessions.',
+      requestedAt: now,
+      isSessionActive: false,
+    );
+    expect(fakeChrome.status, ProtectedAppStatus.rejected);
+    expect(policy.isProtected('chrome.exe', [fakeChrome]), isFalse);
+
+    final disguised = policy.evaluateRequest(
+      packageName: 'com.example.tool',
+      displayName: 'My Bank Pay Mail',
+      reason: 'Definitely a legitimate reason here.',
+      requestedAt: now,
+      isSessionActive: false,
+    );
+    expect(disguised.status, ProtectedAppStatus.pending);
+    expect(disguised.isExcluded, isFalse);
+
+    // Zero-width characters cannot bypass the entertainment blocklist.
+    final sneakyInsta = policy.evaluateRequest(
+      packageName: 'com.insta\u200Bgram.android',
+      displayName: 'Insta',
+      reason: 'Checking messages for work.',
+      requestedAt: now,
+      isSessionActive: false,
+    );
+    expect(sneakyInsta.status, ProtectedAppStatus.rejected);
+
+    // Persisted `isBuiltIn: true` is stripped on load.
+    final forged = ProtectedAppRequest.tryFromJson({
+      'packageName': 'steam.exe',
+      'displayName': 'Steam',
+      'reason': 'forged',
+      'status': 'rejected',
+      'requestedAt': now.toIso8601String(),
+      'isBuiltIn': true,
+    });
+    expect(forged, isNotNull);
+    expect(forged!.isBuiltIn, isFalse);
+    expect(policy.isProtected('steam.exe', [forged]), isFalse);
+  });
 }

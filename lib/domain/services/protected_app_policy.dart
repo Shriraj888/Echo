@@ -58,6 +58,80 @@ final class ProtectedAppPolicy {
       requestedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       isBuiltIn: true,
     ),
+    // Windows system & security essentials (ApplicationFrameHost.exe is
+    // intentionally NOT excluded because it hosts Store entertainment apps).
+    ProtectedAppRequest(
+      packageName: 'systemsettings.exe',
+      displayName: 'Windows Settings',
+      reason: 'System settings and permission controls must stay accessible.',
+      status: ProtectedAppStatus.approved,
+      requestedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      isBuiltIn: true,
+    ),
+    ProtectedAppRequest(
+      packageName: 'taskmgr.exe',
+      displayName: 'Task Manager',
+      reason: 'Task Manager is a system override and safety control.',
+      status: ProtectedAppStatus.approved,
+      requestedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      isBuiltIn: true,
+    ),
+    ProtectedAppRequest(
+      packageName: 'lockapp.exe',
+      displayName: 'Windows Lock Screen',
+      reason: 'Lock screen must never be interrupted.',
+      status: ProtectedAppStatus.approved,
+      requestedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      isBuiltIn: true,
+    ),
+    ProtectedAppRequest(
+      packageName: 'credentialuibroker.exe',
+      displayName: 'Windows Security',
+      reason: 'Windows sign-in and security prompts are sensitive.',
+      status: ProtectedAppStatus.approved,
+      requestedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      isBuiltIn: true,
+    ),
+    ProtectedAppRequest(
+      packageName: 'shellexperiencehost.exe',
+      displayName: 'Windows Shell',
+      reason: 'Core OS shell UI must stay accessible.',
+      status: ProtectedAppStatus.approved,
+      requestedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      isBuiltIn: true,
+    ),
+    ProtectedAppRequest(
+      packageName: 'searchhost.exe',
+      displayName: 'Windows Search',
+      reason: 'System launcher UI must stay accessible.',
+      status: ProtectedAppStatus.approved,
+      requestedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      isBuiltIn: true,
+    ),
+    ProtectedAppRequest(
+      packageName: 'bitwarden.exe',
+      displayName: 'Bitwarden',
+      reason: 'Password managers are sensitive security tools.',
+      status: ProtectedAppStatus.approved,
+      requestedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      isBuiltIn: true,
+    ),
+    ProtectedAppRequest(
+      packageName: '1password.exe',
+      displayName: '1Password',
+      reason: 'Password managers are sensitive security tools.',
+      status: ProtectedAppStatus.approved,
+      requestedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      isBuiltIn: true,
+    ),
+    ProtectedAppRequest(
+      packageName: 'keepassxc.exe',
+      displayName: 'KeePassXC',
+      reason: 'Password managers are sensitive security tools.',
+      status: ProtectedAppStatus.approved,
+      requestedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      isBuiltIn: true,
+    ),
   ];
 
   static const Set<String> _blockedEntertainmentPackages = {
@@ -73,6 +147,27 @@ final class ProtectedAppPolicy {
     'in.startv.hotstar',
     'com.amazon.avod.thirdpartyclient',
     'com.twitch.android.app',
+    'com.google.android.youtube',
+    // Windows browsers, games launchers, and entertainment/social clients.
+    'chrome.exe',
+    'msedge.exe',
+    'brave.exe',
+    'firefox.exe',
+    'opera.exe',
+    'vivaldi.exe',
+    'arc.exe',
+    'discord.exe',
+    'spotify.exe',
+    'steam.exe',
+    'epicgameslauncher.exe',
+    'riotclientservices.exe',
+    'netflix.exe',
+    'telegram.exe',
+    'whatsapp.exe',
+    'com.android.chrome',
+    'org.mozilla.firefox',
+    'com.microsoft.emmx',
+    'com.brave.browser',
   };
 
   static const List<String> _sensitiveTokens = [
@@ -111,18 +206,34 @@ final class ProtectedAppPolicy {
     'reels',
   ];
 
+  static final RegExp _invisibleChars = RegExp(
+    r'[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]',
+  );
+
+  static String _normalizeToken(String raw) =>
+      raw.replaceAll(_invisibleChars, '').trim().toLowerCase();
+
+  static bool _hasWordToken(String normalizedIdentifier, String token) {
+    return RegExp(
+      '(^|[^a-z0-9])${RegExp.escape(token)}([^a-z0-9]|\$)',
+    ).hasMatch(normalizedIdentifier);
+  }
+
   /// Returns `true` when [packageName] matches a built-in essential or an
   /// **approved** user request (pending/rejected requests stay monitored).
   bool isProtected(
     String packageName,
     List<ProtectedAppRequest> userRequests,
   ) {
-    final normalized = packageName.trim().toLowerCase();
+    final normalized = _normalizeToken(packageName);
+    if (normalized.isEmpty) return false;
     for (final entry in builtInEssentials) {
-      if (entry.packageName.toLowerCase() == normalized) return true;
+      if (_normalizeToken(entry.packageName) == normalized) return true;
     }
     for (final req in userRequests) {
-      if (req.packageName.trim().toLowerCase() == normalized && req.isExcluded) {
+      if (_normalizeToken(req.packageName) == normalized &&
+          req.status == ProtectedAppStatus.approved &&
+          !_blockedEntertainmentPackages.contains(normalized)) {
         return true;
       }
     }
@@ -131,8 +242,9 @@ final class ProtectedAppPolicy {
 
   /// Evaluates a new user request locally.
   ///
-  /// In Phase 3, ambiguous `pending` requests can also be reviewed through the
-  /// backend policy endpoint.
+  /// Uses only the canonical identifier (never user-supplied display names) for
+  /// sensitive auto-approval so entertainment apps or browsers cannot be
+  /// disguised with labels like `"Chrome Mail"`.
   ProtectedAppRequest evaluateRequest({
     required String packageName,
     required String displayName,
@@ -140,13 +252,16 @@ final class ProtectedAppPolicy {
     required DateTime requestedAt,
     required bool isSessionActive,
   }) {
-    final pkg = packageName.trim();
-    final lowerPkg = pkg.toLowerCase();
-    final name = displayName.trim().isEmpty ? pkg : displayName.trim();
-    final trimmedReason = reason.trim();
+    final pkg = packageName.replaceAll(_invisibleChars, '').trim();
+    final lowerPkg = _normalizeToken(pkg);
+    final name = displayName.replaceAll(_invisibleChars, '').trim().isEmpty
+        ? pkg
+        : displayName.replaceAll(_invisibleChars, '').trim();
+    final lowerName = _normalizeToken(name);
+    final trimmedReason = reason.replaceAll(_invisibleChars, '').trim();
 
     if (builtInEssentials.any(
-      (e) => e.packageName.toLowerCase() == lowerPkg,
+      (e) => _normalizeToken(e.packageName) == lowerPkg,
     )) {
       return ProtectedAppRequest(
         packageName: pkg,
@@ -158,9 +273,11 @@ final class ProtectedAppPolicy {
       );
     }
 
-    final haystack = '$lowerPkg ${name.toLowerCase()}';
+    final blockedHaystack = '$lowerPkg $lowerName';
     if (_blockedEntertainmentPackages.contains(lowerPkg) ||
-        _entertainmentTokens.any(haystack.contains)) {
+        _entertainmentTokens.any(
+          (tok) => _hasWordToken(blockedHaystack, tok) || lowerPkg.contains(tok),
+        )) {
       return ProtectedAppRequest(
         packageName: pkg,
         displayName: name,
@@ -168,7 +285,7 @@ final class ProtectedAppPolicy {
         status: ProtectedAppStatus.rejected,
         requestedAt: requestedAt,
         decisionNote:
-            'Social and entertainment apps stay monitored. If you genuinely need it for a task, explain it during Echo’s check-in.',
+            'Browsers, social, gaming, and entertainment apps stay monitored. If you genuinely need one for a task, explain it during Echo’s check-in.',
       );
     }
 
@@ -196,7 +313,9 @@ final class ProtectedAppPolicy {
       );
     }
 
-    if (_sensitiveTokens.any(haystack.contains)) {
+    // Check only the package/executable identifier with word boundaries —
+    // never trust user-editable displayName text for auto-approval.
+    if (_sensitiveTokens.any((tok) => _hasWordToken(lowerPkg, tok))) {
       return ProtectedAppRequest(
         packageName: pkg,
         displayName: name,

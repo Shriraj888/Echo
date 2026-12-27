@@ -120,26 +120,34 @@ final class TabContextDto {
     required this.host,
     this.title = '',
     this.channel,
+    this.windowTitle,
   });
 
   final String host;
   final String title;
   final String? channel;
+  final String? windowTitle;
 
   factory TabContextDto.fromObservation(ActivityObservation observation) {
-    final host = _truncate(observation.identifier.trim(), 255);
+    final host = sanitizeAndTruncate(observation.identifier, 255);
+    final sanitizedWindowTitle = sanitizeAndTruncate(
+      observation.title ?? '',
+      256,
+    );
     final rawTitle = observation.kind == ActivityKind.application
         ? observation.displayName
         : (observation.title ?? '');
-    final title = _truncate(rawTitle.trim(), 500);
-    final rawChannel = observation.channel?.trim();
-    final channel = (rawChannel != null && rawChannel.isNotEmpty)
-        ? _truncate(rawChannel, 200)
-        : null;
+    final title = sanitizeAndTruncate(rawTitle, 256);
+    final rawChannel = sanitizeAndTruncate(observation.channel ?? '', 200);
     return TabContextDto(
       host: host.isEmpty ? 'unknown' : host,
       title: title,
-      channel: channel,
+      channel: rawChannel.isEmpty ? null : rawChannel,
+      windowTitle:
+          (observation.kind == ActivityKind.application &&
+              sanitizedWindowTitle.isNotEmpty)
+          ? sanitizedWindowTitle
+          : null,
     );
   }
 
@@ -147,10 +155,30 @@ final class TabContextDto {
     'host': host,
     'title': title,
     if (channel != null) 'channel': channel,
+    if (windowTitle != null) 'windowTitle': windowTitle,
   };
 
-  static String _truncate(String value, int maxLength) {
-    if (value.length <= maxLength) return value;
-    return value.substring(0, maxLength);
+  /// Strips ASCII control/bidi override characters and truncates without
+  /// splitting surrogate pairs while staying within [maxUtf16Units] so JS/Zod
+  /// `.max(...)` checks never reject emoji-heavy titles or excuses.
+  static String sanitizeAndTruncate(String value, int maxUtf16Units) {
+    final cleaned = value
+        .replaceAll(
+          RegExp(r'[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]'),
+          ' ',
+        )
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (cleaned.isEmpty) return '';
+    if (cleaned.length <= maxUtf16Units) return cleaned;
+    final out = StringBuffer();
+    var units = 0;
+    for (final rune in cleaned.runes) {
+      final cost = rune > 0xFFFF ? 2 : 1;
+      if (units + cost > maxUtf16Units) break;
+      out.writeCharCode(rune);
+      units += cost;
+    }
+    return out.toString().trim();
   }
 }

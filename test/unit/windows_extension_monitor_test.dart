@@ -122,9 +122,22 @@ void main() {
     expect(monitor.isExtensionConnected, isTrue);
 
     monitor.queueCloseTab(received.single);
-    final statusResp = await sendRequest(
+    // Health check without includeCommands=1 must NOT drain queued commands.
+    final plainStatusResp = await sendRequest(
       method: 'GET',
       path: '/bridge/status',
+      token: 'test-token-123456',
+      origin: 'chrome-extension://abcdef',
+    );
+    expect(plainStatusResp.statusCode, HttpStatus.ok);
+    final plainDecoded =
+        jsonDecode(await utf8.decoder.bind(plainStatusResp).join()) as Map;
+    expect(plainDecoded['commands'] as List, isEmpty);
+
+    // Polling with includeCommands=1 returns commands until explicitly acked.
+    final statusResp = await sendRequest(
+      method: 'GET',
+      path: '/bridge/status?includeCommands=1',
       token: 'test-token-123456',
       origin: 'chrome-extension://abcdef',
     );
@@ -133,8 +146,31 @@ void main() {
     expect(decoded['sessionActive'], isTrue);
     final commands = decoded['commands'] as List;
     expect(commands, hasLength(1));
-    expect((commands.single as Map)['type'], 'close_tab');
-    expect((commands.single as Map)['tabId'], 42);
+    final cmd = commands.single as Map;
+    expect(cmd['type'], 'close_tab');
+    expect(cmd['tabId'], 42);
+    expect(cmd['expectedHost'], 'www.youtube.com');
+    final commandId = cmd['commandId'] as String;
+
+    final ackResp = await sendRequest(
+      method: 'POST',
+      path: '/bridge/ack',
+      token: 'test-token-123456',
+      origin: 'chrome-extension://abcdef',
+      body: {'commandIds': [commandId]},
+    );
+    expect(ackResp.statusCode, HttpStatus.ok);
+    await ackResp.drain<void>();
+
+    final afterAckResp = await sendRequest(
+      method: 'GET',
+      path: '/bridge/status?includeCommands=1',
+      token: 'test-token-123456',
+      origin: 'chrome-extension://abcdef',
+    );
+    final afterAck =
+        jsonDecode(await utf8.decoder.bind(afterAckResp).join()) as Map;
+    expect(afterAck['commands'] as List, isEmpty);
   });
 
   test('rejects malformed observation schema and non-chrome source', () async {
@@ -149,5 +185,67 @@ void main() {
     );
     expect(resp.statusCode, HttpStatus.badRequest);
     await resp.drain<void>();
+
+    // Spoofed application kind or incognito flag must be rejected with 400.
+    final spoofedKind = Map<String, Object?>.from(samplePayload)
+      ..['kind'] = 'application';
+    final kindResp = await sendRequest(
+      method: 'POST',
+      path: '/bridge/event',
+      token: 'test-token-123456',
+      body: spoofedKind,
+    );
+    expect(kindResp.statusCode, HttpStatus.badRequest);
+    await kindResp.drain<void>();
+
+    final spoofedIncognito = Map<String, Object?>.from(samplePayload)
+      ..['isIncognito'] = true;
+    final incResp = await sendRequest(
+      method: 'POST',
+      path: '/bridge/event',
+      token: 'test-token-123456',
+      body: spoofedIncognito,
+    );
+    expect(incResp.statusCode, HttpStatus.badRequest);
+    await incResp.drain<void>();
+  });
+
+  test('supports POST /bridge/session/start handoff and includes close_tab metadata', () async {
+    String? receivedTask;
+    int? receivedDuration;
+    monitor.setSessionStartHandler(({
+      required String task,
+      required int durationMinutes,
+      required String language,
+    }) async {
+      receivedTask = task;
+      receivedDuration = durationMinutes;
+      await monitor.startMonitoring(const MonitoringOptions(sessionId: 's_handoff'));
+      return (ok: true, sessionId: 's_handoff', error: null);
+    });
+
+    final startResp = await sendRequest(
+      method: 'POST',
+      path: '/bridge/session/start',
+      token: 'test-token-123456',
+      origin: 'chrome-extension://abcdef',
+      body: {'task': 'Finish Echo Slice 1', 'durationMin': 30, 'language': 'en-IN'},
+    );
+    expect(startResp.statusCode, HttpStatus.ok);
+    final startJson = jsonDecode(await utf8.decoder.bind(startResp).join()) as Map;
+    expect(startJson['sessionId'], 's_handoff');
+    expect(startJson['mode'], 'bridge');
+    expect(receivedTask, 'Finish Echo Slice 1');
+    expect(receivedDuration, 30);
+
+    // Duplicate handoff while active returns 409 Conflict.
+    final dupResp = await sendRequest(
+      method: 'POST',
+      path: '/bridge/session/start',
+      token: 'test-token-123456',
+      body: {'task': 'Second', 'durationMin': 25, 'language': 'en-IN'},
+    );
+    expect(dupResp.statusCode, HttpStatus.conflict);
+    await dupResp.drain<void>();
   });
 }

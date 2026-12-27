@@ -96,7 +96,9 @@ final class ProtectedAppRequest {
       requestedAt:
           requestedAt ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       decisionNote: json['decisionNote'] as String?,
-      isBuiltIn: json['isBuiltIn'] == true,
+      // Never trust persisted `isBuiltIn: true` from plaintext local storage;
+      // real built-in essentials are hardcoded in ProtectedAppPolicy.
+      isBuiltIn: false,
     );
   }
 }

@@ -3,11 +3,35 @@
 #include <windows.h>
 #include <mmsystem.h>
 
+#include <cstring>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+
+constexpr size_t kMaxWavBytes = 10 * 1024 * 1024;
+
+bool IsValidWavBuffer(const std::vector<uint8_t>& bytes) {
+  if (bytes.size() < 44 || bytes.size() > kMaxWavBytes) return false;
+  if (std::memcmp(bytes.data(), "RIFF", 4) != 0 ||
+      std::memcmp(bytes.data() + 8, "WAVE", 4) != 0 ||
+      std::memcmp(bytes.data() + 12, "fmt ", 4) != 0) {
+    return false;
+  }
+  uint32_t riff_size = 0;
+  std::memcpy(&riff_size, bytes.data() + 4, sizeof(uint32_t));
+  if (riff_size < 36 || static_cast<size_t>(riff_size) > bytes.size() - 8) {
+    return false;
+  }
+  uint16_t audio_format = 0;
+  std::memcpy(&audio_format, bytes.data() + 20, sizeof(uint16_t));
+  return audio_format == 1;  // WAVE_FORMAT_PCM only
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -53,7 +77,7 @@ bool FlutterWindow::OnCreate() {
             return;
           }
           const auto* bytes = std::get_if<std::vector<uint8_t>>(&it->second);
-          if (!bytes || bytes->empty()) {
+          if (!bytes || !IsValidWavBuffer(*bytes)) {
             result->Success(flutter::EncodableValue(false));
             return;
           }
@@ -62,6 +86,9 @@ bool FlutterWindow::OnCreate() {
           const BOOL ok = PlaySoundW(
               reinterpret_cast<LPCWSTR>(active_wav_buffer_.data()), nullptr,
               SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+          if (!ok) {
+            active_wav_buffer_.clear();
+          }
           result->Success(flutter::EncodableValue(ok == TRUE));
           return;
         }
@@ -71,8 +98,71 @@ bool FlutterWindow::OnCreate() {
           result->Success(flutter::EncodableValue(true));
           return;
         }
+        if (call.method_name() == "getMicPermissionStatus") {
+          result->Success(
+              flutter::EncodableValue(audio_recorder_.GetMicPermissionStatus()));
+          return;
+        }
+        if (call.method_name() == "requestMicPermission") {
+          result->Success(
+              flutter::EncodableValue(audio_recorder_.RequestMicPermission()));
+          return;
+        }
+        if (call.method_name() == "startRecording") {
+          DWORD max_ms = AudioRecorder::kHardMaxDurationMs;
+          if (const auto* args =
+                  std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto it = args->find(flutter::EncodableValue("maxDurationMs"));
+            if (it != args->end()) {
+              if (const auto* v = std::get_if<int32_t>(&it->second)) {
+                max_ms = (*v <= 0) ? 1000 : static_cast<DWORD>(*v);
+              } else if (const auto* v64 = std::get_if<int64_t>(&it->second)) {
+                max_ms = (*v64 <= 0)
+                             ? 1000
+                             : ((*v64 > AudioRecorder::kHardMaxDurationMs)
+                                    ? AudioRecorder::kHardMaxDurationMs
+                                    : static_cast<DWORD>(*v64));
+              }
+            }
+          }
+          // Stop any active playback before opening the mic (avoids capturing
+          // Echo's own voice or Bluetooth A2DP->HFP overlap glitches).
+          PlaySoundW(nullptr, nullptr, 0);
+          active_wav_buffer_.clear();
+          result->Success(
+              flutter::EncodableValue(audio_recorder_.StartRecording(max_ms)));
+          return;
+        }
+        if (call.method_name() == "stopRecording") {
+          auto captured = audio_recorder_.StopRecording();
+          if (!captured.has_value() || captured->wav_bytes.empty()) {
+            result->Success(flutter::EncodableValue());
+            return;
+          }
+          result->Success(flutter::EncodableValue(captured->wav_bytes));
+          return;
+        }
+        if (call.method_name() == "cancelRecording") {
+          audio_recorder_.CancelRecording();
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
+        if (call.method_name() == "isRecording") {
+          result->Success(
+              flutter::EncodableValue(audio_recorder_.IsRecording()));
+          return;
+        }
+        if (call.method_name() == "wasLastCaptureSilent") {
+          result->Success(flutter::EncodableValue(
+              audio_recorder_.WasLastCaptureSilent()));
+          return;
+        }
         result->NotImplemented();
       });
+
+  window_monitor_ = std::make_unique<WindowMonitor>(
+      GetHandle(), flutter_controller_->engine());
+  window_monitor_->RegisterChannels();
 
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
@@ -89,6 +179,13 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (destroyed_) return;
+  destroyed_ = true;
+  audio_recorder_.CancelRecording();
+  if (window_monitor_) {
+    window_monitor_->UnregisterChannels();
+    window_monitor_.reset();
+  }
   PlaySoundW(nullptr, nullptr, 0);
   active_wav_buffer_.clear();
   audio_channel_ = nullptr;
@@ -113,9 +210,16 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   }
 
+  if (window_monitor_ &&
+      window_monitor_->HandleWindowMessage(message, wparam, lparam)) {
+    return 0;
+  }
+
   switch (message) {
     case WM_FONTCHANGE:
-      flutter_controller_->engine()->ReloadSystemFonts();
+      if (flutter_controller_ && flutter_controller_->engine()) {
+        flutter_controller_->engine()->ReloadSystemFonts();
+      }
       break;
   }
 

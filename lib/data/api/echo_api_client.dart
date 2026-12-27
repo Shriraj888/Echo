@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../core/errors/echo_error.dart';
@@ -21,18 +21,21 @@ import 'echo_api_models.dart';
 final class EchoApiClient {
   EchoApiClient({
     required this._baseUrlProvider,
+    this._apiTokenProvider,
     http.Client? httpClient,
     this.healthTimeout = const Duration(seconds: 5),
     this.defaultTimeout = const Duration(seconds: 10),
     this.synthesisTimeout = const Duration(seconds: 20),
     this.judgeTimeout = const Duration(seconds: 25),
     this.maxUploadBytes = 10 * 1024 * 1024,
+    this.maxResponseBytes = 16 * 1024 * 1024,
   }) : _httpClient = httpClient ?? http.Client(),
        _ownsClient = httpClient == null;
 
   static final RegExp _voiceIdPattern = RegExp(r'^[a-zA-Z0-9_-]{3,128}$');
 
   final String Function() _baseUrlProvider;
+  final String? Function()? _apiTokenProvider;
   final http.Client _httpClient;
   final bool _ownsClient;
 
@@ -41,6 +44,7 @@ final class EchoApiClient {
   final Duration synthesisTimeout;
   final Duration judgeTimeout;
   final int maxUploadBytes;
+  final int maxResponseBytes;
 
   Uri _endpoint(String path) {
     final rawBase = _baseUrlProvider().trim();
@@ -63,7 +67,23 @@ final class EchoApiClient {
         message: 'Backend base URL must be a valid http:// or https:// URL.',
       );
     }
+    final isLoopback =
+        parsed.host == '127.0.0.1' ||
+        parsed.host == 'localhost' ||
+        parsed.host == '::1';
+    if (kReleaseMode && parsed.scheme != 'https' && !isLoopback) {
+      throw const EchoError(
+        code: EchoErrorCode.validationError,
+        message: 'Release builds require HTTPS for non-loopback backend URLs.',
+      );
+    }
     return parsed;
+  }
+
+  Map<String, String> _authHeaders([Map<String, String> base = const {}]) {
+    final token = _apiTokenProvider?.call()?.trim();
+    if (token == null || token.isEmpty) return base;
+    return {...base, 'Authorization': 'Bearer $token'};
   }
 
   /// `GET /api/health` (retries once on transient failure).
@@ -141,6 +161,7 @@ final class EchoApiClient {
 
     final uri = _endpoint('/api/voice');
     final request = http.MultipartRequest('POST', uri)
+      ..headers.addAll(_authHeaders())
       ..fields['consent'] = 'true'
       ..fields['language'] = language.apiCode
       ..fields['removeBackgroundNoise'] = removeBackgroundNoise.toString();
@@ -173,7 +194,7 @@ final class EchoApiClient {
 
     final uri = _endpoint('/api/voice/$trimmed');
     final response = await _sendRequest(
-      () => _httpClient.delete(uri),
+      () => _httpClient.delete(uri, headers: _authHeaders()),
       timeout: defaultTimeout,
     );
     if (response.statusCode == 204 ||
@@ -228,7 +249,15 @@ final class EchoApiClient {
       'tab': tab.toJson(),
       'task': _truncate(task.trim().isEmpty ? 'your task' : task.trim(), 300),
       'callNumber': callNumber.clamp(1, 100),
-      'history': [for (final item in boundedHistory) item.toJson()],
+      'history': [
+        for (final item in boundedHistory)
+          {
+            'at': item.at.millisecondsSinceEpoch,
+            'text': _truncate(item.text, 1000),
+            'host': _truncate(item.hostOrIdentifier, 255),
+            'verdict': item.verdict.wireValue,
+          },
+      ],
     };
     final json = await _postJson(
       '/api/opening',
@@ -249,13 +278,20 @@ final class EchoApiClient {
     int round = 1,
     String? typedExcuse,
     Uint8List? audioBytes,
-    String filename = 'excuse.webm',
+    String filename = 'excuse.wav',
     String? firstExcuse,
     String? probeQuestion,
     bool emptyRetry = false,
   }) async {
+    final trimmedTask = task.trim();
+    if (trimmedTask.isEmpty) {
+      throw const EchoError(
+        code: EchoErrorCode.validationError,
+        message: 'Task description is required for excuse evaluation.',
+      );
+    }
     final trimmedTyped = typedExcuse?.trim() ?? '';
-    if (trimmedTyped.isEmpty && audioBytes == null) {
+    if (trimmedTyped.isEmpty && (audioBytes == null || audioBytes.isEmpty)) {
       throw const EchoError(
         code: EchoErrorCode.validationError,
         message: 'Either an audio recording or a typed excuse is required.',
@@ -272,15 +308,23 @@ final class EchoApiClient {
     final boundedHistory = history.length > 50
         ? history.sublist(history.length - 50)
         : history;
+    final sanitizedHistory = [
+      for (final item in boundedHistory)
+        {
+          'at': item.at.millisecondsSinceEpoch,
+          'text': _truncate(item.text, 1000),
+          'host': _truncate(item.hostOrIdentifier, 255),
+          'verdict': item.verdict.wireValue,
+        },
+    ];
     final tab = TabContextDto.fromObservation(activity);
 
     final uri = _endpoint('/api/judge');
     final request = http.MultipartRequest('POST', uri)
-      ..fields['task'] = _truncate(task.trim(), 300)
+      ..headers.addAll(_authHeaders())
+      ..fields['task'] = _truncate(trimmedTask, 300)
       ..fields['tab'] = jsonEncode(tab.toJson())
-      ..fields['history'] = jsonEncode([
-        for (final item in boundedHistory) item.toJson(),
-      ])
+      ..fields['history'] = jsonEncode(sanitizedHistory)
       ..fields['round'] = '$safeRound'
       ..fields['language'] = language.apiCode
       ..fields['emptyRetry'] = emptyRetry.toString();
@@ -348,7 +392,7 @@ final class EchoApiClient {
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
         final response = await _sendRequest(
-          () => _httpClient.get(uri),
+          () => _httpClient.get(uri, headers: _authHeaders()),
           timeout: timeout,
         );
         if (response.statusCode == 200) {
@@ -384,7 +428,7 @@ final class EchoApiClient {
     final response = await _sendRequest(
       () => _httpClient.post(
         uri,
-        headers: const {'Content-Type': 'application/json'},
+        headers: _authHeaders(const {'Content-Type': 'application/json'}),
         body: jsonEncode(body),
       ),
       timeout: timeout,
@@ -400,8 +444,13 @@ final class EchoApiClient {
     required Duration timeout,
   }) async {
     try {
+      final deadline = DateTime.now().add(timeout);
       final streamed = await _httpClient.send(request).timeout(timeout);
-      return await http.Response.fromStream(streamed).timeout(timeout);
+      final remaining = deadline.difference(DateTime.now());
+      if (remaining <= Duration.zero) {
+        throw TimeoutException('Multipart request timed out.');
+      }
+      return await http.Response.fromStream(streamed).timeout(remaining);
     } on TimeoutException {
       throw const EchoError(
         code: EchoErrorCode.providerTimeout,
@@ -439,6 +488,12 @@ final class EchoApiClient {
   }
 
   Map<String, Object?> _decodeJsonBytes(Uint8List bytes) {
+    if (bytes.length > maxResponseBytes) {
+      throw const EchoError(
+        code: EchoErrorCode.internalError,
+        message: 'Backend response exceeded the safety size limit.',
+      );
+    }
     if (bytes.isEmpty) return const {};
     final rawBody = utf8.decode(bytes, allowMalformed: true);
     if (rawBody.trim().isEmpty) return const {};
@@ -490,11 +545,17 @@ final class EchoApiClient {
         code: EchoErrorCode.validationError,
         message: serverMessage ?? 'Audio upload exceeds the 10 MB limit.',
       ),
-      429 => EchoError(
-        code: EchoErrorCode.rateLimited,
-        message: serverMessage ?? 'Rate limited. Please wait and try again.',
-        retryable: true,
-      ),
+      429 => () {
+        final retryAfter = response.headers['retry-after'];
+        final seconds = retryAfter != null ? int.tryParse(retryAfter.trim()) : null;
+        return EchoError(
+          code: EchoErrorCode.rateLimited,
+          message: seconds != null && seconds > 0
+              ? 'Rate limited. Please wait ${seconds}s and try again.'
+              : (serverMessage ?? 'Rate limited. Please wait and try again.'),
+          retryable: true,
+        );
+      }(),
       502 || 503 => EchoError(
         code: EchoErrorCode.providerUnavailable,
         message: serverMessage ?? 'Echo AI provider is temporarily unavailable.',
@@ -508,10 +569,8 @@ final class EchoApiClient {
     };
   }
 
-  static String _truncate(String value, int maxLength) {
-    if (value.length <= maxLength) return value;
-    return value.substring(0, maxLength);
-  }
+  static String _truncate(String value, int maxLength) =>
+      TabContextDto.sanitizeAndTruncate(value, maxLength);
 
   void dispose() {
     if (_ownsClient) {

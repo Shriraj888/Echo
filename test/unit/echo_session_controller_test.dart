@@ -371,7 +371,12 @@ void main() {
     controller.answerCall();
     judge.errorToThrow = Exception('timeout');
     await controller.submitExcuse('Checking something');
-    expect(controller.state, SessionState.grace);
+    // Judge fail-open must NOT grant 5m grace, consume call cap, or pollute history.
+    expect(controller.state, SessionState.watching);
+    expect(controller.session!.graceRecords, isEmpty);
+    expect(controller.session!.previousExcuses, isEmpty);
+    expect(controller.session!.callCount, 0);
+    expect(controller.session!.warningMessage, isNotNull);
     expect(triggeredInterventions, isEmpty);
   });
 
@@ -530,5 +535,164 @@ void main() {
     await controller.submitAudioExcuse(wav);
     expect(judge.lastEmptyRetry, isTrue);
     expect(controller.state, SessionState.grace);
+  });
+
+  test('pause is ignored during active calls and closing countdown', () async {
+    expect(await controller.startSession(config), isTrue);
+
+    classifier.nextResult = const ClassificationResult(
+      label: ClassificationLabel.drifting,
+      pDrift: 0.92,
+    );
+    monitor.emitSample(identifier: 'com.instagram.android', displayName: 'Instagram');
+    await scheduler.elapse(const Duration(seconds: 22));
+    expect(controller.state, SessionState.ringing);
+    expect(controller.session!.callCount, 1);
+
+    await controller.pause();
+    expect(controller.state, SessionState.ringing);
+    expect(controller.session!.counters.pauseCount, 0);
+
+    controller.answerCall();
+    judge.nextVerdict = const ExcuseVerdict(
+      transcript: 'Just bored',
+      verdict: Verdict.reject,
+      repeated: false,
+      replyText: 'Stay focused.',
+    );
+    await controller.submitExcuse('Just bored');
+    expect(controller.state, SessionState.closing);
+
+    await controller.pause();
+    expect(controller.state, SessionState.closing);
+  });
+
+  test('ending a session while paused credits elapsed paused duration', () async {
+    expect(await controller.startSession(config), isTrue);
+    await controller.pause();
+    await scheduler.elapse(const Duration(minutes: 3));
+    await controller.endSession();
+    expect(controller.lastRecap!.totalPausedDuration, const Duration(minutes: 3));
+  });
+
+  test('website and browser grace keys are scoped by channel or title', () {
+    final t0 = DateTime.utc(2026, 12, 27, 10, 0, 0);
+    final tutorial = ActivityObservation(
+      eventId: 'e1',
+      observedAt: t0,
+      platform: ActivityPlatform.windows,
+      kind: ActivityKind.website,
+      identifier: 'youtube.com',
+      displayName: 'youtube.com',
+      title: 'Flutter BLoC Course',
+      channel: 'Flutter Official',
+      source: ActivitySource.chromeExtension,
+      granularity: ActivityGranularity.tab,
+    );
+    final shorts = tutorial.copyWith(
+      eventId: 'e2',
+      title: 'Funny Cat Shorts',
+      channel: 'Random Memes',
+    );
+    expect(tutorial.graceKey, isNot(shorts.graceKey));
+
+    final bareChrome = ActivityObservation(
+      eventId: 'e3',
+      observedAt: t0,
+      platform: ActivityPlatform.windows,
+      kind: ActivityKind.application,
+      identifier: 'chrome.exe',
+      displayName: 'Google Chrome',
+      source: ActivitySource.win32Window,
+      granularity: ActivityGranularity.application,
+    );
+    expect(bareChrome.isBlanketBrowserGraceBlocked, isTrue);
+
+    // Unread notification counter prefixes must not change classificationKey.
+    final discord1 = bareChrome.copyWith(
+      eventId: 'e4',
+      identifier: 'discord.exe',
+      displayName: 'Discord',
+      title: '(1) Discord',
+    );
+    final discord2 = discord1.copyWith(eventId: 'e5', title: '(4) Discord');
+    expect(discord1.classificationKey, discord2.classificationKey);
+  });
+
+  test('sticky dwell preserves elapsed time across brief alt-tabs', () async {
+    expect(await controller.startSession(config), isTrue);
+
+    classifier.nextResult = const ClassificationResult(
+      label: ClassificationLabel.drifting,
+      pDrift: 0.92,
+    );
+    monitor.emitSample(identifier: 'com.game', displayName: 'Game');
+    await scheduler.elapse(const Duration(milliseconds: 1600));
+    expect(controller.state, SessionState.suspect);
+
+    // Stay on drifting app for 15s, briefly flash away for 1s, then return.
+    await scheduler.elapse(const Duration(seconds: 15));
+    monitor.emitSample(identifier: 'com.editor', displayName: 'Editor');
+    await scheduler.elapse(const Duration(seconds: 1));
+    monitor.emitSample(identifier: 'com.game', displayName: 'Game');
+    // Only ~5s remain (plus 1.5s debounce), NOT a fresh 20s dwell.
+    await scheduler.elapse(const Duration(seconds: 8));
+    expect(controller.state, SessionState.ringing);
+  });
+
+  test('classification cache expires after TTL and second empty retry rejects', () async {
+    expect(await controller.startSession(config), isTrue);
+
+    classifier.nextResult = const ClassificationResult(
+      label: ClassificationLabel.onTask,
+      pDrift: 0.05,
+    );
+    monitor.emitSample(identifier: 'com.app.docs', displayName: 'Docs');
+    await scheduler.elapse(const Duration(seconds: 2));
+    expect(classifier.callCount, 1);
+
+    // After 3m (> 2m TTL), re-entering the same app calls classifier again.
+    await scheduler.elapse(const Duration(minutes: 3));
+    monitor.emitSample(identifier: 'com.app.other', displayName: 'Other');
+    await scheduler.elapse(const Duration(seconds: 2));
+    monitor.emitSample(identifier: 'com.app.docs', displayName: 'Docs');
+    await scheduler.elapse(const Duration(seconds: 2));
+    expect(classifier.callCount, 3);
+
+    // Two consecutive needsRepeat results reject into closing instead of looping.
+    classifier.nextResult = const ClassificationResult(
+      label: ClassificationLabel.drifting,
+      pDrift: 0.95,
+    );
+    monitor.emitSample(identifier: 'com.game', displayName: 'Game');
+    await scheduler.elapse(const Duration(seconds: 22));
+    controller.answerCall();
+    final wav = Uint8List.fromList(List<int>.filled(64, 1));
+    judge.nextVerdict = const ExcuseVerdict(
+      transcript: '',
+      verdict: Verdict.probe,
+      repeated: false,
+      needsRepeat: true,
+      replyText: 'Say again?',
+    );
+    await controller.submitAudioExcuse(wav);
+    expect(controller.state, SessionState.probing);
+    await controller.submitAudioExcuse(wav);
+    expect(controller.state, SessionState.closing);
+  });
+
+  test('answer timeout on round 1 or 2 enforces closing and cooldown', () async {
+    expect(await controller.startSession(config), isTrue);
+    classifier.nextResult = const ClassificationResult(
+      label: ClassificationLabel.drifting,
+      pDrift: 0.95,
+    );
+    monitor.emitSample(identifier: 'com.game', displayName: 'Game');
+    await scheduler.elapse(const Duration(seconds: 22));
+    controller.answerCall();
+    await scheduler.elapse(const Duration(seconds: 91));
+    expect(controller.state, SessionState.closing);
+    expect(controller.session!.cooldownUntil, isNotNull);
+    expect(controller.session!.previousExcuses.last.text, '(no answer)');
   });
 }

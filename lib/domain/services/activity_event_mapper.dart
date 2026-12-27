@@ -28,12 +28,13 @@ final class ActivityEventMapper {
 
   final List<String> _seenOrder = <String>[];
   final Set<String> _seenIds = <String>{};
-  DateTime? _latestObservedAt;
+  final Map<ActivitySource, DateTime> _latestObservedAtBySource =
+      <ActivitySource, DateTime>{};
 
   void reset() {
     _seenOrder.clear();
     _seenIds.clear();
-    _latestObservedAt = null;
+    _latestObservedAtBySource.clear();
   }
 
   /// Validates and deduplicates an observation.
@@ -53,7 +54,9 @@ final class ActivityEventMapper {
       return const MappedObservation.rejected(ObservationDisposition.invalid);
     }
 
-    if (raw.observedAt.isAfter(now.add(maxFutureSkew))) {
+    final nowUtc = now.toUtc();
+    final observedUtc = raw.observedAt.toUtc();
+    if (observedUtc.isAfter(nowUtc.add(maxFutureSkew))) {
       return const MappedObservation.rejected(ObservationDisposition.invalid);
     }
 
@@ -62,12 +65,15 @@ final class ActivityEventMapper {
       return const MappedObservation.rejected(ObservationDisposition.invalid);
     }
 
-    if (_seenIds.contains(eventId)) {
+    final namespacedEventId = '${raw.source.name}:$eventId';
+    if (_seenIds.contains(namespacedEventId)) {
       return const MappedObservation.rejected(ObservationDisposition.duplicate);
     }
 
-    if (_latestObservedAt != null &&
-        raw.observedAt.isBefore(_latestObservedAt!)) {
+    // Track watermarks independently per collector so delayed HTTP bridge
+    // events never get dropped behind newer Win32 events.
+    final latestForSource = _latestObservedAtBySource[raw.source];
+    if (latestForSource != null && observedUtc.isBefore(latestForSource)) {
       return const MappedObservation.rejected(
         ObservationDisposition.outOfOrder,
       );
@@ -78,7 +84,7 @@ final class ActivityEventMapper {
 
     final normalized = ActivityObservation(
       eventId: eventId,
-      observedAt: raw.observedAt,
+      observedAt: observedUtc,
       platform: raw.platform,
       kind: raw.kind,
       identifier: identifier,
@@ -94,34 +100,36 @@ final class ActivityEventMapper {
       collectorVersion: raw.collectorVersion,
     );
 
-    _recordSeenId(eventId);
-    _latestObservedAt = raw.observedAt;
+    _recordSeenId(namespacedEventId);
+    // Clamp watermark advancement to `now` so a slightly future-skewed event
+    // can never poison and drop subsequent real observations.
+    final clampedWatermark = observedUtc.isAfter(nowUtc) ? nowUtc : observedUtc;
+    if (latestForSource == null || clampedWatermark.isAfter(latestForSource)) {
+      _latestObservedAtBySource[raw.source] = clampedWatermark;
+    }
     return MappedObservation.accepted(normalized);
   }
 
-  /// Parses a raw platform map payload (used later by Android/Windows adapters)
-  /// into an [ActivityObservation] without fabricating missing fields.
+  /// Parses a raw platform map payload into an [ActivityObservation] without
+  /// fabricating missing fields or throwing on mismatched JSON field types.
   static ActivityObservation? fromPlatformMap(Map<String, Object?> map) {
-    final eventId = (map['eventId'] as String?)?.trim();
-    final observedAtRaw = map['observedAt'] as String?;
-    final platformRaw = map['platform'] as String?;
-    final kindRaw = map['kind'] as String?;
-    final identifier = (map['identifier'] as String?)?.trim();
-    final displayName = (map['displayName'] as String?)?.trim();
-    final sourceRaw = map['source'] as String?;
-    final granularityRaw = map['granularity'] as String?;
+    final eventId = _asTrimmedString(map['eventId']);
+    final observedAtRaw = _asTrimmedString(map['observedAt']);
+    final platformRaw = _asTrimmedString(map['platform']);
+    final kindRaw = _asTrimmedString(map['kind']);
+    final identifier = _asTrimmedString(map['identifier']);
+    final displayName = _asTrimmedString(map['displayName']);
+    final sourceRaw = _asTrimmedString(map['source']);
+    final granularityRaw = _asTrimmedString(map['granularity']);
 
     if (eventId == null ||
-        eventId.isEmpty ||
         observedAtRaw == null ||
         identifier == null ||
-        identifier.isEmpty ||
-        displayName == null ||
-        displayName.isEmpty) {
+        displayName == null) {
       return null;
     }
 
-    final observedAt = DateTime.tryParse(observedAtRaw);
+    final observedAt = DateTime.tryParse(observedAtRaw)?.toUtc();
     if (observedAt == null) return null;
 
     final platform = switch (platformRaw) {
@@ -137,6 +145,7 @@ final class ActivityEventMapper {
     final source = switch (sourceRaw) {
       'usage_stats' || 'usageStats' => ActivitySource.usageStats,
       'chrome_extension' || 'chromeExtension' => ActivitySource.chromeExtension,
+      'win32_window' || 'win32Window' => ActivitySource.win32Window,
       _ => null,
     };
     final granularity = switch (granularityRaw) {
@@ -160,16 +169,31 @@ final class ActivityEventMapper {
       kind: kind,
       identifier: identifier,
       displayName: displayName,
-      title: _nullIfBlank(map['title'] as String?),
-      channel: _nullIfBlank(map['channel'] as String?),
+      title: _asTrimmedString(map['title']),
+      channel: _asTrimmedString(map['channel']),
       source: source,
       granularity: granularity,
-      confidence: (map['confidence'] as num?)?.toDouble(),
-      isProtected: map['isProtected'] as bool?,
-      isForeground: map['isForeground'] as bool?,
-      isIncognito: map['isIncognito'] as bool?,
-      collectorVersion: _nullIfBlank(map['collectorVersion'] as String?),
+      confidence: _asDouble(map['confidence']),
+      isProtected: _asBool(map['isProtected']),
+      isForeground: _asBool(map['isForeground']),
+      isIncognito: _asBool(map['isIncognito']),
+      collectorVersion: _asTrimmedString(map['collectorVersion']),
     );
+  }
+
+  static String? _asTrimmedString(Object? value) {
+    if (value is! String) return null;
+    return _nullIfBlank(value);
+  }
+
+  static double? _asDouble(Object? value) {
+    if (value is num) return value.toDouble();
+    return null;
+  }
+
+  static bool? _asBool(Object? value) {
+    if (value is bool) return value;
+    return null;
   }
 
   void _recordSeenId(String eventId) {

@@ -56,7 +56,7 @@ class SettingsScreen extends StatelessWidget {
                 title: usageTitle,
                 subtitle: isAndroid
                     ? 'Observes foreground app transitions only while a focus session is active.'
-                    : 'Planned local bridge to the existing MV3 extension (Phase 5).',
+                    : 'Tracks foreground Windows apps (Win32) and Chrome tabs via the authenticated loopback bridge while a session is active.',
                 status: app.monitoringPermission,
                 actionLabel: app.monitoringPermission.allowsMonitoring
                     ? 'Refresh'
@@ -73,8 +73,8 @@ class SettingsScreen extends StatelessWidget {
               _ReadinessRow(
                 title: 'Microphone',
                 subtitle: deps.microphoneRecorder.isSupported
-                    ? 'Optional — used only when recording spoken excuses or a voice-clone sample. Typed explanations always remain available.'
-                    : 'Optional — desktop mic capture arrives later; typed explanations remain available.',
+                    ? 'Optional — used only when recording spoken excuses or a voice-clone sample (in memory only). Typed explanations always remain available.'
+                    : 'Optional — microphone capture is unavailable on this device; typed explanations remain available.',
                 status: app.micPermission,
                 actionLabel: !deps.microphoneRecorder.isSupported
                     ? null
@@ -499,6 +499,11 @@ class _WindowsBridgeCard extends StatelessWidget {
                 onPressed: () => app.refreshPermissionStatus(),
                 icon: const Icon(Icons.refresh_rounded, size: 18),
                 label: const Text('Refresh status'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => app.rotateWindowsBridgeToken(),
+                icon: const Icon(Icons.key_rounded, size: 18),
+                label: const Text('Rotate token'),
               ),
             ],
           ),

@@ -85,14 +85,15 @@ final class ExcuseVerdict {
         ? json['reply']! as Map<String, Object?>
         : const <String, Object?>{};
     final parsedVerdict = Verdict.tryParse(json['verdict'] as String?);
-    if (parsedVerdict == null) {
+    if (parsedVerdict == null || json['fallback'] == true) {
       return ExcuseVerdict.failOpen(
         transcript: json['transcript'] as String? ?? '',
         replyText:
             (reply['text'] as String?) ??
-            'Received an unexpected reply. Staying open for now.',
+            'Could not verify that explanation right now.',
       );
     }
+    final rawGrace = (json['graceSeconds'] as num?)?.toInt();
     return ExcuseVerdict(
       transcript: json['transcript'] as String? ?? '',
       verdict: parsedVerdict,
@@ -101,7 +102,7 @@ final class ExcuseVerdict {
       replyText: (reply['text'] as String?) ?? '',
       audioB64: (reply['audioB64'] as String?) ?? '',
       audioFallback: reply['fallback'] == true,
-      graceSeconds: (json['graceSeconds'] as num?)?.toInt(),
+      graceSeconds: (rawGrace != null && rawGrace > 0) ? rawGrace : null,
       debug: json['debug'] is Map<String, Object?>
           ? ExcuseDebugScores.fromJson(json['debug']! as Map<String, Object?>)
           : null,

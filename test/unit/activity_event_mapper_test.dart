@@ -161,5 +161,75 @@ void main() {
       );
       expect(app.classificationKey, isNot(tab.classificationKey));
     });
+
+    test('tracks watermarks independently per source and clamps future skew', () {
+      final mapper = ActivityEventMapper();
+      final win32Newer = sample(
+        eventId: '1',
+        observedAt: baseTime.add(const Duration(seconds: 10)),
+        platform: ActivityPlatform.windows,
+        source: ActivitySource.win32Window,
+      );
+      final chromeOlder = sample(
+        eventId: '1',
+        observedAt: baseTime.add(const Duration(seconds: 2)),
+        platform: ActivityPlatform.windows,
+        kind: ActivityKind.website,
+        identifier: 'example.com',
+        source: ActivitySource.chromeExtension,
+        granularity: ActivityGranularity.tab,
+      );
+      expect(
+        mapper.accept(win32Newer, now: baseTime.add(const Duration(seconds: 10))).isAccepted,
+        isTrue,
+      );
+      // Same eventId from a different source and earlier timestamp is accepted.
+      expect(
+        mapper.accept(chromeOlder, now: baseTime.add(const Duration(seconds: 10))).isAccepted,
+        isTrue,
+      );
+
+      // Slightly future-skewed event must not poison subsequent events at `now`.
+      final skewed = sample(
+        eventId: 'skew',
+        observedAt: baseTime.add(const Duration(seconds: 100)),
+        platform: ActivityPlatform.windows,
+        source: ActivitySource.win32Window,
+      );
+      expect(
+        mapper.accept(skewed, now: baseTime.add(const Duration(seconds: 15))).isAccepted,
+        isTrue,
+      );
+      final normalAtNow = sample(
+        eventId: 'real',
+        observedAt: baseTime.add(const Duration(seconds: 15)),
+        platform: ActivityPlatform.windows,
+        source: ActivitySource.win32Window,
+      );
+      expect(
+        mapper.accept(normalAtNow, now: baseTime.add(const Duration(seconds: 15))).isAccepted,
+        isTrue,
+      );
+    });
+
+    test('handles win32_window source and mismatched JSON types without throwing', () {
+      final win32 = ActivityEventMapper.fromPlatformMap({
+        'eventId': 'win32_1',
+        'observedAt': '2026-12-26T10:00:05.000Z',
+        'platform': 'windows',
+        'kind': 'application',
+        'identifier': 'discord.exe',
+        'displayName': 'Discord',
+        'title': '#general',
+        'source': 'win32_window',
+        'granularity': 'application',
+        'confidence': 'bad-type',
+        'isProtected': 'yes',
+      });
+      expect(win32, isNotNull);
+      expect(win32!.source, ActivitySource.win32Window);
+      expect(win32.confidence, isNull);
+      expect(win32.isProtected, isNull);
+    });
   });
 }

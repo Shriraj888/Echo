@@ -27,7 +27,9 @@ import '../../platform/fake/no_op_audio_player_gateway.dart';
 import '../../platform/fake/no_op_microphone_recorder.dart';
 import '../../platform/fake/no_op_notification_gateway.dart';
 import '../../platform/fake/no_op_overlay_gateway.dart';
-import '../../platform/windows/windows_extension_monitor.dart';
+import '../../platform/windows/windows_bridge_controller.dart';
+import '../../platform/windows/windows_hybrid_monitor.dart';
+import '../../platform/windows/windows_microphone_recorder.dart';
 
 /// Top-level adaptive navigation destinations (`docs/06_UI_UX_SPECIFICATION.md`).
 enum EchoDestination { home, focus, voice, history, settings }
@@ -125,21 +127,33 @@ final class AppController extends ChangeNotifier {
   List<ProtectedAppRequest> get builtInProtectedApps =>
       ProtectedAppPolicy.builtInEssentials;
 
-  String? get windowsBridgeUrl => activityMonitor is WindowsExtensionMonitor
-      ? (activityMonitor as WindowsExtensionMonitor).bridgeUrl
+  String? get windowsBridgeUrl => activityMonitor is WindowsBridgeController
+      ? (activityMonitor as WindowsBridgeController).bridgeUrl
       : null;
 
-  String? get windowsBridgeToken => activityMonitor is WindowsExtensionMonitor
-      ? (activityMonitor as WindowsExtensionMonitor).authToken
+  String? get windowsBridgeToken => activityMonitor is WindowsBridgeController
+      ? (activityMonitor as WindowsBridgeController).authToken
       : null;
 
   bool get isWindowsExtensionConnected =>
-      activityMonitor is WindowsExtensionMonitor &&
-      (activityMonitor as WindowsExtensionMonitor).isExtensionConnected;
+      activityMonitor is WindowsBridgeController &&
+      (activityMonitor as WindowsBridgeController).isExtensionConnected;
 
-  String? get windowsBridgeError => activityMonitor is WindowsExtensionMonitor
-      ? (activityMonitor as WindowsExtensionMonitor).lastError
+  String? get windowsBridgeError => activityMonitor is WindowsBridgeController
+      ? (activityMonitor as WindowsBridgeController).lastError
       : null;
+
+  void refreshBridgeUi() {
+    notifyListeners();
+  }
+
+  Future<String?> rotateWindowsBridgeToken() async {
+    final monitor = activityMonitor;
+    if (monitor is! WindowsBridgeController) return null;
+    final next = await (monitor as WindowsBridgeController).rotateAuthToken();
+    notifyListeners();
+    return next;
+  }
 
   Future<void> initialize() async {
     _settings = await settingsStore.load();
@@ -194,7 +208,7 @@ final class AppController extends ChangeNotifier {
     _voiceCloneMessage = null;
     if (!microphoneRecorder.isSupported) {
       _voiceCloneMessage =
-          'Microphone capture is currently available on Android; desktop mic arrives later.';
+          'Microphone capture is not available on this device.';
       notifyListeners();
       return false;
     }
@@ -225,9 +239,14 @@ final class AppController extends ChangeNotifier {
     final bytes = await microphoneRecorder.stopRecording();
     _recordingVoiceSample = false;
     if (bytes != null && bytes.length > 44) {
-      _voiceSampleBytes = bytes;
-      _voiceCloneMessage =
-          'Sample ready (${(bytes.length / 1024).round()} KB in memory, never saved to disk).';
+      final silent =
+          microphoneRecorder is WindowsMicrophoneRecorder &&
+          await (microphoneRecorder as WindowsMicrophoneRecorder)
+              .wasLastCaptureSilent();
+      _voiceSampleBytes = silent ? null : bytes;
+      _voiceCloneMessage = silent
+          ? 'Only silence was captured. Check Windows microphone privacy/mute settings and try again.'
+          : 'Sample ready (${(bytes.length / 1024).round()} KB in memory, never saved to disk).';
     } else {
       _voiceCloneMessage = 'No audio captured — try speaking clearly closer to the mic.';
     }
@@ -321,6 +340,9 @@ final class AppController extends ChangeNotifier {
     if (monitor is AndroidActivityMonitor) {
       return monitor.getInstalledApps();
     }
+    if (monitor is WindowsHybridMonitor) {
+      return monitor.nativeMonitor.listRunningApps();
+    }
     return const [];
   }
 
@@ -405,8 +427,19 @@ final class AppController extends ChangeNotifier {
   }
 
   Future<void> updateBackendBaseUrl(String rawUrl) async {
+    if (sessionController.state.isActive) {
+      _backendError =
+          'End the active focus session before changing the backend URL.';
+      notifyListeners();
+      return;
+    }
     final trimmed = rawUrl.trim();
-    if (trimmed.isEmpty) {
+    final parsed = Uri.tryParse(trimmed);
+    if (trimmed.isEmpty ||
+        parsed == null ||
+        !parsed.hasScheme ||
+        (parsed.scheme != 'http' && parsed.scheme != 'https') ||
+        parsed.host.isEmpty) {
       _backendError = 'Enter a valid http:// or https:// backend URL.';
       notifyListeners();
       return;
@@ -417,6 +450,12 @@ final class AppController extends ChangeNotifier {
   }
 
   Future<void> updateUseLiveBackend(bool enabled) async {
+    if (sessionController.state.isActive) {
+      _backendError =
+          'End the active focus session before switching live/mock mode.';
+      notifyListeners();
+      return;
+    }
     _backendError = null;
     await _saveSettings(_settings.copyWith(useLiveBackend: enabled));
     if (enabled) {
@@ -460,6 +499,12 @@ final class AppController extends ChangeNotifier {
   }
 
   Future<VoicePreviewResult?> previewDefaultVoice(String speaker) async {
+    if (sessionController.state.isInCall ||
+        sessionController.state == SessionState.closing) {
+      _backendError = 'Finish the active check-in before previewing voices.';
+      notifyListeners();
+      return null;
+    }
     final client = apiClient;
     if (client == null) {
       _backendError = 'Backend client is not configured.';
@@ -527,6 +572,9 @@ final class AppController extends ChangeNotifier {
   }
 
   Future<void> clearAllLocalData() async {
+    if (sessionController.state.isActive) {
+      await sessionController.endSession();
+    }
     await sessionStore.clearRecaps();
     await sessionStore.clearActiveSession();
     await settingsStore.clear();

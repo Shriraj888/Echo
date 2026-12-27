@@ -658,8 +658,8 @@ class _InteractionCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 pending.type == InterventionType.tabClose
-                    ? 'Windows extension will close "${pending.activity.displayName}" unless you pause or stop.'
-                    : 'Echo checked in about ${pending.activity.displayName} and kept this modal open. Echo never force-closes Android apps.',
+                    ? 'Windows extension will close "${pending.activity.displayName}" unless you tap Emergency stop.'
+                    : 'Echo checked in about ${pending.activity.displayName} and kept this modal open. Echo never force-closes third-party apps.',
                 style: textTheme.bodyMedium?.copyWith(
                   color: scheme.onErrorContainer,
                 ),
@@ -781,10 +781,20 @@ class _ListeningCardState extends State<_ListeningCard> {
   int _elapsedSeconds = 0;
   Timer? _recordTimer;
   String? _micStatus;
+  MicrophoneRecorder? _recorderRef;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _recorderRef = EchoScope.of(context).microphoneRecorder;
+  }
 
   @override
   void dispose() {
     _recordTimer?.cancel();
+    if (_recording && _recorderRef != null) {
+      unawaited(_recorderRef!.cancelRecording());
+    }
     super.dispose();
   }
 

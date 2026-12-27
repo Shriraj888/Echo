@@ -10,7 +10,9 @@
 #include <memory>
 #include <vector>
 
+#include "audio_recorder.h"
 #include "win32_window.h"
+#include "window_monitor.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -37,6 +39,11 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       audio_channel_;
   std::vector<uint8_t> active_wav_buffer_;
+
+  // Event-driven native Win32 foreground window monitor.
+  std::unique_ptr<WindowMonitor> window_monitor_;
+  AudioRecorder audio_recorder_;
+  bool destroyed_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -643,6 +643,9 @@ final class Session {
     'lastTransitionAt': lastTransitionAt.toUtc().toIso8601String(),
     'callCount': callCount,
     'breakUsed': breakUsed,
+    'isOnBreak': isOnBreak,
+    'breakEndsAt': breakEndsAt?.toUtc().toIso8601String(),
+    'hadActivePenalty': state.isInCall || state == SessionState.closing,
     'cooldownUntil': cooldownUntil?.toUtc().toIso8601String(),
     'lastProcessedEventId': lastProcessedEventId,
     'lastProcessedAt': lastProcessedAt?.toUtc().toIso8601String(),
@@ -676,16 +679,16 @@ final class Session {
 
     final voiceRaw = json['voiceProfile'];
     final language = LanguageMode.fromApiCode(json['languageMode'] as String?);
-    final voiceProfile = voiceRaw is Map<String, Object?>
-        ? VoiceProfile.fromJson(voiceRaw)
+    final voiceProfile = voiceRaw is Map
+        ? VoiceProfile.fromJson(Map<String, Object?>.from(voiceRaw))
         : VoiceProfile.defaultFallback.copyWith(language: language);
 
     final graceList = <GraceRecord>[];
     final rawGrace = json['graceRecords'];
     if (rawGrace is List) {
       for (final item in rawGrace) {
-        if (item is Map<String, Object?>) {
-          final parsed = GraceRecord.fromJson(item);
+        if (item is Map) {
+          final parsed = GraceRecord.fromJson(Map<String, Object?>.from(item));
           if (parsed.graceKey.isNotEmpty) graceList.add(parsed);
         }
       }
@@ -695,25 +698,31 @@ final class Session {
     final rawExcuses = json['previousExcuses'];
     if (rawExcuses is List) {
       for (final item in rawExcuses) {
-        if (item is Map<String, Object?>) {
-          final parsed = ExcuseHistoryItem.tryFromJson(item);
+        if (item is Map) {
+          final parsed = ExcuseHistoryItem.tryFromJson(
+            Map<String, Object?>.from(item),
+          );
           if (parsed != null) excuses.add(parsed);
         }
       }
     }
 
     final countersRaw = json['counters'];
-    final counters = countersRaw is Map<String, Object?>
-        ? SessionCounters.fromJson(countersRaw)
+    final counters = countersRaw is Map
+        ? SessionCounters.fromJson(Map<String, Object?>.from(countersRaw))
         : const SessionCounters();
+    final plannedMs = (json['plannedDurationMs'] as num?)?.toInt() ?? 0;
+    if (plannedMs <= 0) return null;
+    final hadPenalty =
+        json['hadActivePenalty'] == true ||
+        rawState.isInCall ||
+        rawState == SessionState.closing;
 
     return Session(
       sessionId: sessionId,
       taskDescription: taskDescription,
       startedAt: startedAt,
-      plannedDuration: Duration(
-        milliseconds: (json['plannedDurationMs'] as num?)?.toInt() ?? 0,
-      ),
+      plannedDuration: Duration(milliseconds: plannedMs),
       endsAt: endsAt,
       languageMode: language,
       voiceProfile: voiceProfile,
@@ -721,13 +730,20 @@ final class Session {
       lastTransitionAt: lastTransitionAt,
       callCount: (json['callCount'] as num?)?.toInt() ?? 0,
       breakUsed: json['breakUsed'] == true,
-      cooldownUntil: DateTime.tryParse(
-        (json['cooldownUntil'] as String?) ?? '',
-      ),
+      isOnBreak: json['isOnBreak'] == true,
+      breakEndsAt: DateTime.tryParse((json['breakEndsAt'] as String?) ?? ''),
+      cooldownUntil:
+          DateTime.tryParse((json['cooldownUntil'] as String?) ?? '') ??
+          (hadPenalty
+              ? lastTransitionAt.add(const Duration(minutes: 1))
+              : null),
       lastProcessedEventId: json['lastProcessedEventId'] as String?,
       lastProcessedAt: DateTime.tryParse(
         (json['lastProcessedAt'] as String?) ?? '',
       ),
+      warningMessage: hadPenalty
+          ? 'Echo restarted during an active check-in. Monitoring will resume cleanly when you continue.'
+          : null,
       interruptionReason: json['interruptionReason'] as String?,
       interruptedAt: DateTime.tryParse(
         (json['interruptedAt'] as String?) ?? '',

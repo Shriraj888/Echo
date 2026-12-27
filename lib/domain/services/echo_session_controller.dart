@@ -35,6 +35,7 @@ final class EchoSessionController extends ChangeNotifier {
     this._isAppExcluded,
     this._onPromptActive,
     this._onPromptCleared,
+    this._onStopAudio,
   }) : _policy = SessionPolicy(defaults: defaults),
        _mapper = ActivityEventMapper(defaults: defaults),
        _recapBuilder = const SessionRecapBuilder();
@@ -54,6 +55,7 @@ final class EchoSessionController extends ChangeNotifier {
   final bool Function(ActivityObservation observation)? _isAppExcluded;
   final void Function(ActiveInteraction interaction)? _onPromptActive;
   final VoidCallback? _onPromptCleared;
+  final VoidCallback? _onStopAudio;
 
   Session? _session;
   SessionRecap? _lastRecap;
@@ -71,16 +73,28 @@ final class EchoSessionController extends ChangeNotifier {
   ScheduledTimer? _rejectTapResetTimer;
 
   String? _dwellKey;
+  String? _stickyDriftKey;
+  DateTime? _stickyDriftStartedAt;
+  DateTime? _lastLeftDriftAt;
   DateTime? _pausedAt;
   bool _judgeInFlight = false;
+  bool _openingInFlight = false;
+  bool _breakStarting = false;
+  ActivityObservation? _latestForegroundObservation;
   int _rejectCloseTapCount = 0;
   int _sessionCounter = 0;
   int _interactionCounter = 0;
   int _asyncEpoch = 0;
   bool _disposed = false;
 
-  final Map<String, ClassificationResult> _classificationCache =
-      <String, ClassificationResult>{};
+  static const int _maxCacheEntries = 256;
+  static const Duration _onTaskCacheTtl = Duration(minutes: 2);
+  static const Duration _driftingCacheTtl = Duration(minutes: 1);
+  static const Duration _stickySwitchGrace = Duration(seconds: 3);
+
+  final Map<String, ({ClassificationResult result, DateTime cachedAt})>
+  _classificationCache =
+      <String, ({ClassificationResult result, DateTime cachedAt})>{};
 
   Session? get session => _session;
   SessionState get state => _session?.state ?? SessionState.idle;
@@ -136,6 +150,12 @@ final class EchoSessionController extends ChangeNotifier {
     _classificationCache.clear();
     _cancelAllTimers();
     _judgeInFlight = false;
+    _openingInFlight = false;
+    _breakStarting = false;
+    _latestForegroundObservation = null;
+    _stickyDriftKey = null;
+    _stickyDriftStartedAt = null;
+    _lastLeftDriftAt = null;
     _pausedAt = null;
     _asyncEpoch++;
     final epoch = _asyncEpoch;
@@ -194,21 +214,40 @@ final class EchoSessionController extends ChangeNotifier {
   }
 
   /// Pauses evaluation and timers without penalizing the user.
+  ///
+  /// Refused during active calls, closing countdowns, or `interrupted` state so
+  /// pausing cannot be abused to cancel accountability checks or burn the
+  /// session call cap. Use [endSession] or [emergencyStop] to exit immediately.
   Future<void> pause() async {
     final current = _session;
     if (current == null || !current.state.isActive) return;
-    if (current.state == SessionState.paused) return;
+    if (current.state == SessionState.paused ||
+        current.state == SessionState.interrupted ||
+        current.state.isInCall ||
+        current.state == SessionState.closing) {
+      return;
+    }
 
-    _asyncEpoch++;
+    final epoch = ++_asyncEpoch;
     _judgeInFlight = false;
+    _openingInFlight = false;
+    _stickyDriftKey = null;
+    _stickyDriftStartedAt = null;
+    _lastLeftDriftAt = null;
     _cancelActivityAndCallTimers();
     _sessionTimer?.cancel();
     _sessionTimer = null;
     _pausedAt = _clock.now();
     _onPromptCleared?.call();
+    _onStopAudio?.call();
 
     await _stopMonitoringQuietly();
-    if (_disposed || _session == null) return;
+    if (_disposed ||
+        epoch != _asyncEpoch ||
+        _session == null ||
+        !_session!.state.isActive) {
+      return;
+    }
 
     _updateSession(
       current.copyWith(
@@ -230,19 +269,40 @@ final class EchoSessionController extends ChangeNotifier {
   /// Uses the session's single break allowance (5 min default).
   Future<bool> takeBreak() async {
     final current = _session;
-    if (current == null || !_policy.canTakeBreak(current)) return false;
+    if (current == null ||
+        _breakStarting ||
+        !_policy.canTakeBreak(current) ||
+        current.state.isInCall ||
+        current.state == SessionState.closing ||
+        current.state == SessionState.interrupted) {
+      return false;
+    }
 
+    _breakStarting = true;
     final now = _clock.now();
-    _asyncEpoch++;
+    final epoch = ++_asyncEpoch;
     _judgeInFlight = false;
+    _openingInFlight = false;
+    _stickyDriftKey = null;
+    _stickyDriftStartedAt = null;
+    _lastLeftDriftAt = null;
     _cancelActivityAndCallTimers();
     _sessionTimer?.cancel();
     _sessionTimer = null;
     _pausedAt = now;
     _onPromptCleared?.call();
+    _onStopAudio?.call();
 
+    // Wait for monitoring teardown BEFORE entering paused so a fast Resume
+    // can never be killed by a late stopMonitoring() call.
     await _stopMonitoringQuietly();
-    if (_disposed || _session == null) return false;
+    _breakStarting = false;
+    if (_disposed ||
+        epoch != _asyncEpoch ||
+        _session == null ||
+        !_session!.state.isActive) {
+      return false;
+    }
 
     final breakEndsAt = now.add(defaults.breakDuration);
     _updateSession(
@@ -367,6 +427,7 @@ final class EchoSessionController extends ChangeNotifier {
     );
     _transitionTo(SessionState.watching, reason: 'user_resume');
     _scheduleSessionCompletion(remaining);
+    _scheduleCurrentActivityRecheck();
     return true;
   }
 
@@ -376,14 +437,24 @@ final class EchoSessionController extends ChangeNotifier {
     if (current == null || !current.state.isActive) return;
     if (current.state == SessionState.interrupted) return;
 
-    _asyncEpoch++;
+    final epoch = ++_asyncEpoch;
     _judgeInFlight = false;
+    _openingInFlight = false;
+    _stickyDriftKey = null;
+    _stickyDriftStartedAt = null;
+    _lastLeftDriftAt = null;
     _cancelActivityAndCallTimers();
     _sessionTimer?.cancel();
     _sessionTimer = null;
     _onPromptCleared?.call();
+    _onStopAudio?.call();
     await _stopMonitoringQuietly();
-    if (_disposed || _session == null) return;
+    if (_disposed ||
+        epoch != _asyncEpoch ||
+        _session == null ||
+        !_session!.state.isActive) {
+      return;
+    }
 
     final now = _clock.now();
     _updateSession(
@@ -411,6 +482,7 @@ final class EchoSessionController extends ChangeNotifier {
     _ringTimer?.cancel();
     _ringTimer = null;
     _onPromptCleared?.call();
+    _onStopAudio?.call();
 
     final answerEndsAt = _clock.now().add(defaults.answerTimeout);
     _updateSession(
@@ -495,6 +567,7 @@ final class EchoSessionController extends ChangeNotifier {
       SessionState.watching,
       reason: 'rejected_modal_dismissed_after_taps',
     );
+    _scheduleCurrentActivityRecheck();
   }
 
   /// Submits a typed (or already-transcribed) excuse for judgement.
@@ -548,6 +621,7 @@ final class EchoSessionController extends ChangeNotifier {
 
     _answerTimer?.cancel();
     _answerTimer = null;
+    _onStopAudio?.call();
     _judgeInFlight = true;
     final epoch = ++_asyncEpoch;
     final interactionId = interaction.interactionId;
@@ -646,13 +720,6 @@ final class EchoSessionController extends ChangeNotifier {
     final current = _session;
     if (current == null || !current.state.isActive) return;
 
-    // Ignore activity events while paused, interrupted, or inside a call/countdown.
-    if (current.state != SessionState.watching &&
-        current.state != SessionState.suspect &&
-        current.state != SessionState.grace) {
-      return;
-    }
-
     final mapped = _mapper.accept(raw, now: _clock.now());
     if (!mapped.isAccepted) return;
     final rawAccepted = mapped.observation!;
@@ -660,6 +727,18 @@ final class EchoSessionController extends ChangeNotifier {
         (!rawAccepted.isExcluded && (_isAppExcluded?.call(rawAccepted) ?? false))
         ? rawAccepted.copyWith(isProtected: true)
         : rawAccepted;
+
+    // Track the live foreground window even during calls/closing so returning
+    // to `watching` re-evaluates what is actually on screen (never re-calling
+    // on an already-closed game or tab).
+    _latestForegroundObservation = observation;
+
+    // Ignore state transitions while paused, interrupted, or inside a call/countdown.
+    if (current.state != SessionState.watching &&
+        current.state != SessionState.suspect &&
+        current.state != SessionState.grace) {
+      return;
+    }
 
     final now = _clock.now();
     final sameActivity =
@@ -676,6 +755,9 @@ final class EchoSessionController extends ChangeNotifier {
 
     if (observation.isExcluded) {
       _cancelDwellAndDebounce();
+      if (_stickyDriftKey != null && _lastLeftDriftAt == null) {
+        _lastLeftDriftAt = now;
+      }
       if (_session!.state != SessionState.watching) {
         _updateSession(_session!.copyWith(clearSuspectUntil: true));
         _transitionTo(SessionState.watching, reason: 'protected_activity');
@@ -688,6 +770,9 @@ final class EchoSessionController extends ChangeNotifier {
     // Active grace covers this app/host without triggering classifier requests.
     if (_session!.activeGraceFor(observation, now) != null) {
       _cancelDwellAndDebounce();
+      _stickyDriftKey = null;
+      _stickyDriftStartedAt = null;
+      _lastLeftDriftAt = null;
       if (_session!.state != SessionState.grace) {
         _transitionTo(SessionState.grace, reason: 'active_grace');
       } else {
@@ -701,14 +786,22 @@ final class EchoSessionController extends ChangeNotifier {
       _transitionTo(SessionState.watching, reason: 'left_graced_activity');
     }
 
-    // Staying on the same drifting activity preserves its running dwell timer.
+    // Staying on the same drifting activity (or while opening is in-flight)
+    // preserves its running dwell timer.
+    if (_openingInFlight) {
+      _notify();
+      return;
+    }
     if (_session!.state == SessionState.suspect && sameActivity) {
+      _lastLeftDriftAt = null;
       _notify();
       return;
     }
 
-    // Activity changed: cancel any prior dwell/debounce and re-classify after debounce.
+    // Activity changed: record when we left the drifting window so brief
+    // <3s alt-tabs back to the same drifting target keep their elapsed budget.
     if (_session!.state == SessionState.suspect && !sameActivity) {
+      _lastLeftDriftAt = now;
       _dwellTimer?.cancel();
       _dwellTimer = null;
       _dwellKey = null;
@@ -723,6 +816,59 @@ final class EchoSessionController extends ChangeNotifier {
     _notify();
   }
 
+  /// Clears active dwell checks cleanly when the OS locks or sleeps.
+  void notifySystemLocked(bool locked) {
+    final current = _session;
+    if (current == null || !current.state.isActive) return;
+    if (locked) {
+      _cancelDwellAndDebounce();
+      _stickyDriftKey = null;
+      _stickyDriftStartedAt = null;
+      _lastLeftDriftAt = null;
+      if (current.state == SessionState.suspect) {
+        _updateSession(current.copyWith(clearSuspectUntil: true));
+        _transitionTo(SessionState.watching, reason: 'system_locked');
+      }
+    } else if (current.state == SessionState.watching) {
+      _scheduleCurrentActivityRecheck();
+    }
+  }
+
+  void _scheduleCurrentActivityRecheck() {
+    final live = _session;
+    if (live == null || live.state != SessionState.watching) return;
+    final latest = _latestForegroundObservation ?? live.currentActivity;
+    if (latest == null || latest.isExcluded) return;
+    if (live.activeGraceFor(latest, _clock.now()) != null) return;
+    _debounceTimer?.cancel();
+    _debounceTimer = _scheduler.schedule(
+      defaults.activityDebounce,
+      () => unawaited(_classifyObservation(latest)),
+    );
+  }
+
+  ClassificationResult? _lookupCache(String cacheKey, DateTime now) {
+    final entry = _classificationCache.remove(cacheKey);
+    if (entry == null) return null;
+    final ttl = entry.result.label == ClassificationLabel.drifting
+        ? _driftingCacheTtl
+        : _onTaskCacheTtl;
+    if (now.difference(entry.cachedAt) > ttl) {
+      return null;
+    }
+    // Re-insert at tail for LRU ordering.
+    _classificationCache[cacheKey] = entry;
+    return entry.result;
+  }
+
+  void _storeCache(String cacheKey, ClassificationResult result, DateTime now) {
+    _classificationCache.remove(cacheKey);
+    while (_classificationCache.length >= _maxCacheEntries) {
+      _classificationCache.remove(_classificationCache.keys.first);
+    }
+    _classificationCache[cacheKey] = (result: result, cachedAt: now);
+  }
+
   Future<void> _classifyObservation(ActivityObservation observation) async {
     final current = _session;
     if (current == null ||
@@ -731,10 +877,11 @@ final class EchoSessionController extends ChangeNotifier {
       return;
     }
 
+    final lookupNow = _clock.now();
     final cacheKey =
         '${current.taskDescription.toLowerCase()}::${observation.classificationKey}';
     ClassificationResult result;
-    final cached = _classificationCache[cacheKey];
+    final cached = _lookupCache(cacheKey, lookupNow);
     if (cached != null) {
       result = cached;
     } else {
@@ -745,7 +892,7 @@ final class EchoSessionController extends ChangeNotifier {
           activity: observation,
         );
         if (!result.fallback) {
-          _classificationCache[cacheKey] = result;
+          _storeCache(cacheKey, result, _clock.now());
         }
       } catch (_) {
         // Fail open: network/provider errors never trigger drift or close anything.
@@ -773,11 +920,22 @@ final class EchoSessionController extends ChangeNotifier {
 
     final live = _session!;
     final now = _clock.now();
+    if (kDebugMode) {
+      debugPrint(
+        '[echo-classify] ${observation.source.name} ${observation.identifier} '
+        '("${observation.displayName}" | "${observation.title ?? ""}") '
+        '-> ${result.label.wireValue} pDrift=${result.pDrift.toStringAsFixed(3)} '
+        'cached=${cached != null} fallback=${result.fallback}',
+      );
+    }
     switch (result.label) {
       case ClassificationLabel.onTask:
         _dwellTimer?.cancel();
         _dwellTimer = null;
         _dwellKey = null;
+        if (_stickyDriftKey != null && _lastLeftDriftAt == null) {
+          _lastLeftDriftAt = now;
+        }
         _updateSession(
           live.copyWith(
             clearSuspectUntil: true,
@@ -796,6 +954,9 @@ final class EchoSessionController extends ChangeNotifier {
         _dwellTimer?.cancel();
         _dwellTimer = null;
         _dwellKey = null;
+        if (_stickyDriftKey != null && _lastLeftDriftAt == null) {
+          _lastLeftDriftAt = now;
+        }
         _updateSession(
           live.copyWith(
             clearSuspectUntil: true,
@@ -815,8 +976,20 @@ final class EchoSessionController extends ChangeNotifier {
           driftingCount: live.counters.driftingCount + 1,
         );
         if (!_policy.canInitiateDriftCheck(live, observation, now)) {
-          _updateSession(live.copyWith(counters: updatedCounters));
-          _notify();
+          _dwellTimer?.cancel();
+          _dwellTimer = null;
+          _dwellKey = null;
+          _updateSession(
+            live.copyWith(clearSuspectUntil: true, counters: updatedCounters),
+          );
+          if (live.state == SessionState.suspect) {
+            _transitionTo(
+              SessionState.watching,
+              reason: 'drift_suppressed_by_policy',
+            );
+          } else {
+            _notify();
+          }
           return;
         }
         if (live.state == SessionState.suspect &&
@@ -825,8 +998,29 @@ final class EchoSessionController extends ChangeNotifier {
           _notify();
           return;
         }
+        // Sticky dwell budget: returning to the same drifting activity within
+        // 3s (accounting for debounce) preserves elapsed dwell time instead of
+        // restarting from 0s.
+        final effectiveArrival = now.subtract(defaults.activityDebounce);
+        final withinStickyWindow =
+            _stickyDriftKey == observation.classificationKey &&
+            _stickyDriftStartedAt != null &&
+            (_lastLeftDriftAt == null ||
+                effectiveArrival.difference(_lastLeftDriftAt!) <=
+                    _stickySwitchGrace);
+        final elapsed = withinStickyWindow
+            ? now.difference(_stickyDriftStartedAt!)
+            : Duration.zero;
+        final remainingDwell = elapsed >= defaults.driftingDwell
+            ? Duration.zero
+            : defaults.driftingDwell - elapsed;
+        _stickyDriftKey = observation.classificationKey;
+        _stickyDriftStartedAt = withinStickyWindow
+            ? _stickyDriftStartedAt
+            : now;
+        _lastLeftDriftAt = null;
         _dwellKey = observation.classificationKey;
-        final suspectUntil = now.add(defaults.driftingDwell);
+        final suspectUntil = now.add(remainingDwell);
         _updateSession(
           live.copyWith(
             suspectUntil: suspectUntil,
@@ -836,7 +1030,7 @@ final class EchoSessionController extends ChangeNotifier {
         );
         _transitionTo(SessionState.suspect, reason: 'classified_drifting');
         _dwellTimer?.cancel();
-        _dwellTimer = _scheduler.schedule(defaults.driftingDwell, () {
+        _dwellTimer = _scheduler.schedule(remainingDwell, () {
           unawaited(_triggerCall(observation));
         });
     }
@@ -857,6 +1051,7 @@ final class EchoSessionController extends ChangeNotifier {
     final interactionId = 'int_${now.millisecondsSinceEpoch}_$_interactionCounter';
     final callNumber = current.callCount + 1;
     final epoch = _asyncEpoch;
+    _openingInFlight = true;
 
     String opening;
     try {
@@ -871,10 +1066,17 @@ final class EchoSessionController extends ChangeNotifier {
     } catch (_) {
       opening =
           "Quick check-in: you switched to ${observation.displayName} during '${current.taskDescription}'. What's up?";
+    } finally {
+      if (epoch == _asyncEpoch) {
+        _openingInFlight = false;
+      }
     }
 
     if (_disposed || epoch != _asyncEpoch || _session == null) return;
     if (_session!.state != SessionState.suspect) return;
+    _stickyDriftKey = null;
+    _stickyDriftStartedAt = null;
+    _lastLeftDriftAt = null;
 
     final live = _session!;
     final ringEndsAt = _clock.now().add(defaults.ringTimeout);
@@ -918,6 +1120,25 @@ final class EchoSessionController extends ChangeNotifier {
     final now = _clock.now();
 
     if (result.needsRepeat) {
+      // Allow at most one empty-transcript retry per call so silence cannot
+      // stretch the call window indefinitely.
+      if (interaction.needsRepeat) {
+        _updateSession(
+          current.copyWith(
+            cooldownUntil: now.add(defaults.callCooldown),
+            clearActiveInteraction: true,
+            lastVerdict: result,
+            counters: current.counters.copyWith(
+              rejectedCount: current.counters.rejectedCount + 1,
+            ),
+          ),
+        );
+        _startClosingCountdown(
+          interaction.activity,
+          reason: 'empty_transcript_rejected',
+        );
+        return;
+      }
       final updated = interaction.copyWith(
         lastVerdict: result,
         needsRepeat: true,
@@ -940,21 +1161,68 @@ final class EchoSessionController extends ChangeNotifier {
 
     switch (result.verdict) {
       case Verdict.accept:
-        final graceDuration = result.graceSeconds != null
-            ? Duration(seconds: result.graceSeconds!)
+        // Never grant 5-minute grace, consume the call cap, increment
+        // acceptedCount, or record unjudged text in repeat history when the
+        // judge failed open due to an outage, timeout, 429, or 400 error.
+        if (result.isFailOpen) {
+          final refundedCalls = (current.callCount - 1).clamp(
+            0,
+            defaults.maxCallsPerSession,
+          );
+          _updateSession(
+            current.copyWith(
+              callCount: refundedCalls,
+              cooldownUntil: now.add(const Duration(seconds: 30)),
+              clearActiveInteraction: true,
+              lastVerdict: result,
+              warningMessage: result.replyText,
+            ),
+          );
+          _transitionTo(SessionState.watching, reason: 'judge_fail_open');
+          _scheduleCurrentActivityRecheck();
+          return;
+        }
+        final requestedGrace = result.graceSeconds != null
+            ? Duration(seconds: result.graceSeconds!.clamp(30, 600))
             : defaults.acceptedGrace;
+        // Never grant a full 5-minute blanket pass to bare browser processes
+        // when no tab/window title was available.
+        final graceDuration = interaction.activity.isBlanketBrowserGraceBlocked
+            ? (requestedGrace > const Duration(seconds: 60)
+                  ? const Duration(seconds: 60)
+                  : requestedGrace)
+            : requestedGrace;
         final grace = GraceRecord(
           graceKey: interaction.activity.graceKey,
           displayName: interaction.activity.displayName,
           grantedAt: now,
           expiresAt: now.add(graceDuration),
         );
+        final acceptBaseHistory =
+            (interaction.round == 2 &&
+                (interaction.firstExcuse?.trim().isNotEmpty ?? false))
+            ? _appendExcuse(
+                current.previousExcuses,
+                ExcuseHistoryItem(
+                  at: now,
+                  text: _sanitizeHistoryText(interaction.firstExcuse!, 1000),
+                  hostOrIdentifier: _sanitizeHistoryText(
+                    interaction.activity.identifier,
+                    255,
+                  ),
+                  verdict: Verdict.probe,
+                ),
+              )
+            : current.previousExcuses;
         final history = _appendExcuse(
-          current.previousExcuses,
+          acceptBaseHistory,
           ExcuseHistoryItem(
             at: now,
-            text: transcript,
-            hostOrIdentifier: interaction.activity.identifier,
+            text: _sanitizeHistoryText(transcript, 1000),
+            hostOrIdentifier: _sanitizeHistoryText(
+              interaction.activity.identifier,
+              255,
+            ),
             verdict: Verdict.accept,
           ),
         );
@@ -965,25 +1233,25 @@ final class EchoSessionController extends ChangeNotifier {
             cooldownUntil: now.add(defaults.callCooldown),
             clearActiveInteraction: true,
             lastVerdict: result,
-            warningMessage: result.isFailOpen ? result.replyText : null,
-            clearWarningMessage: !result.isFailOpen,
+            clearWarningMessage: true,
             counters: current.counters.copyWith(
               acceptedCount: current.counters.acceptedCount + 1,
             ),
           ),
         );
-        _transitionTo(
-          SessionState.grace,
-          reason: result.isFailOpen ? 'judge_fail_open' : 'excuse_accepted',
-        );
+        _transitionTo(SessionState.grace, reason: 'excuse_accepted');
         _graceTimer?.cancel();
         _graceTimer = _scheduler.schedule(graceDuration, () {
           final live = _session;
           if (_disposed || live == null || live.state != SessionState.grace) {
             return;
           }
-          _transitionTo(SessionState.watching, reason: 'grace_expired');
           final latest = live.currentActivity;
+          if (latest != null &&
+              live.activeGraceFor(latest, _clock.now()) != null) {
+            return;
+          }
+          _transitionTo(SessionState.watching, reason: 'grace_expired');
           if (latest != null && !latest.isExcluded) {
             _debounceTimer?.cancel();
             _debounceTimer = _scheduler.schedule(
@@ -996,6 +1264,20 @@ final class EchoSessionController extends ChangeNotifier {
       case Verdict.probe:
         // Only one follow-up turn is allowed (`docs/04_SESSION_ENGINE.md`).
         if (interaction.round >= 2) {
+          final history = (interaction.firstExcuse?.trim().isNotEmpty ?? false)
+              ? _appendExcuse(
+                  current.previousExcuses,
+                  ExcuseHistoryItem(
+                    at: now,
+                    text: _sanitizeHistoryText(interaction.firstExcuse!, 1000),
+                    hostOrIdentifier: _sanitizeHistoryText(
+                      interaction.activity.identifier,
+                      255,
+                    ),
+                    verdict: Verdict.probe,
+                  ),
+                )
+              : current.previousExcuses;
           final failOpen = ExcuseVerdict.failOpen(
             transcript: transcript,
             replyText:
@@ -1003,6 +1285,7 @@ final class EchoSessionController extends ChangeNotifier {
           );
           _updateSession(
             current.copyWith(
+              previousExcuses: history,
               cooldownUntil: now.add(defaults.callCooldown),
               clearActiveInteraction: true,
               lastVerdict: failOpen,
@@ -1010,6 +1293,7 @@ final class EchoSessionController extends ChangeNotifier {
             ),
           );
           _transitionTo(SessionState.watching, reason: 'probe_limit_fail_open');
+          _scheduleCurrentActivityRecheck();
           return;
         }
         // Borderline first response is NOT recorded in repeat history yet.
@@ -1033,12 +1317,31 @@ final class EchoSessionController extends ChangeNotifier {
         _scheduleAnswerTimeout();
 
       case Verdict.reject:
+        final baseHistory =
+            (interaction.round == 2 &&
+                (interaction.firstExcuse?.trim().isNotEmpty ?? false))
+            ? _appendExcuse(
+                current.previousExcuses,
+                ExcuseHistoryItem(
+                  at: now,
+                  text: _sanitizeHistoryText(interaction.firstExcuse!, 1000),
+                  hostOrIdentifier: _sanitizeHistoryText(
+                    interaction.activity.identifier,
+                    255,
+                  ),
+                  verdict: Verdict.probe,
+                ),
+              )
+            : current.previousExcuses;
         final history = _appendExcuse(
-          current.previousExcuses,
+          baseHistory,
           ExcuseHistoryItem(
             at: now,
-            text: transcript,
-            hostOrIdentifier: interaction.activity.identifier,
+            text: _sanitizeHistoryText(transcript, 1000),
+            hostOrIdentifier: _sanitizeHistoryText(
+              interaction.activity.identifier,
+              255,
+            ),
             verdict: Verdict.reject,
           ),
         );
@@ -1089,6 +1392,8 @@ final class EchoSessionController extends ChangeNotifier {
     );
     _updateSession(
       current.copyWith(
+        cooldownUntil: current.cooldownUntil ??
+            _clock.now().add(defaults.callCooldown),
         clearRingEndsAt: true,
         clearAnswerEndsAt: true,
         clearActiveInteraction: true,
@@ -1098,8 +1403,8 @@ final class EchoSessionController extends ChangeNotifier {
     _transitionTo(SessionState.closing, reason: reason);
 
     // On Windows tabClose, auto-trigger after the visible 10s countdown.
-    // On Android reminder, keep the rejected modal open until the user taps
-    // the small `×` 3 consecutive times (or uses Emergency stop / End session).
+    // On Android/Win32 reminder, keep the rejected modal open until the user
+    // taps the small `×` 3 consecutive times (or uses Emergency stop / End).
     if (interventionType == InterventionType.tabClose) {
       _closingTimer = _scheduler.schedule(defaults.rejectionCountdown, () {
         final live = _session;
@@ -1112,6 +1417,7 @@ final class EchoSessionController extends ChangeNotifier {
         }
         _updateSession(live.copyWith(clearPendingIntervention: true));
         _transitionTo(SessionState.watching, reason: 'intervention_completed');
+        _scheduleCurrentActivityRecheck();
       });
     }
   }
@@ -1125,22 +1431,49 @@ final class EchoSessionController extends ChangeNotifier {
           live.state != SessionState.probing) {
         return;
       }
-      final activity = live.activeInteraction?.activity ?? live.currentActivity;
-      // Fail safely on Android (non-destructive reminder) if probe/answer times out.
-      if (activity != null &&
-          _policy.interventionFor(activity) == InterventionType.tabClose &&
-          live.activeInteraction?.round == 1) {
+      final now = _clock.now();
+      final interaction = live.activeInteraction;
+      final activity = interaction?.activity ?? live.currentActivity;
+      final recordedText =
+          (interaction?.firstExcuse?.trim().isNotEmpty ?? false)
+          ? _sanitizeHistoryText(interaction!.firstExcuse!, 1000)
+          : '(no answer)';
+      final history = activity != null
+          ? _appendExcuse(
+              live.previousExcuses,
+              ExcuseHistoryItem(
+                at: now,
+                text: recordedText,
+                hostOrIdentifier: _sanitizeHistoryText(
+                  activity.identifier,
+                  255,
+                ),
+                verdict: Verdict.reject,
+              ),
+            )
+          : live.previousExcuses;
+      _updateSession(
+        live.copyWith(
+          previousExcuses: history,
+          cooldownUntil: now.add(defaults.callCooldown),
+          counters: live.counters.copyWith(
+            rejectedCount: live.counters.rejectedCount + 1,
+          ),
+        ),
+      );
+      if (activity != null) {
         _startClosingCountdown(activity, reason: 'answer_timeout');
       } else {
         _updateSession(
-          live.copyWith(
+          _session!.copyWith(
             clearAnswerEndsAt: true,
             clearActiveInteraction: true,
             warningMessage:
                 'Answer window timed out. Returning to your focus session.',
           ),
         );
-        _transitionTo(SessionState.watching, reason: 'answer_timeout_safe');
+        _transitionTo(SessionState.watching, reason: 'answer_timeout');
+        _scheduleCurrentActivityRecheck();
       }
     });
   }
@@ -1170,19 +1503,21 @@ final class EchoSessionController extends ChangeNotifier {
     _asyncEpoch++;
     _judgeInFlight = false;
     _cancelAllTimers();
-    _pausedAt = null;
 
     final endedAt = _clock.now();
+    final pauseStart = _pausedAt;
+    _pausedAt = null;
     var finalCounters = current.counters;
-    if (current.state == SessionState.paused && _pausedAt != null) {
-      final pauseDelta = endedAt.isAfter(_pausedAt!)
-          ? endedAt.difference(_pausedAt!)
+    if (current.state == SessionState.paused && pauseStart != null) {
+      final pauseDelta = endedAt.isAfter(pauseStart)
+          ? endedAt.difference(pauseStart)
           : Duration.zero;
       finalCounters = finalCounters.copyWith(
         totalPausedDuration: finalCounters.totalPausedDuration + pauseDelta,
       );
     }
     _onPromptCleared?.call();
+    _onStopAudio?.call();
 
     final finishedSession = current.copyWith(
       state: terminalState,
@@ -1222,6 +1557,18 @@ final class EchoSessionController extends ChangeNotifier {
     }
   }
 
+  static String _sanitizeHistoryText(String raw, int maxRunes) {
+    final cleaned = raw
+        .replaceAll(
+          RegExp(r'[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]'),
+          ' ',
+        )
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (cleaned.runes.length <= maxRunes) return cleaned;
+    return String.fromCharCodes(cleaned.runes.take(maxRunes)).trim();
+  }
+
   List<ExcuseHistoryItem> _appendExcuse(
     List<ExcuseHistoryItem> existing,
     ExcuseHistoryItem item,
@@ -1240,6 +1587,11 @@ final class EchoSessionController extends ChangeNotifier {
   }) {
     final current = _session;
     if (current == null) return;
+    if (kDebugMode) {
+      debugPrint(
+        '[echo-state] ${(fromState ?? current.state).name} -> ${nextState.name} ($reason)',
+      );
+    }
     final now = _clock.now();
     final event = SessionEventRecord(
       timestamp: now,

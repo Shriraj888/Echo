@@ -22,6 +22,7 @@ import '../domain/interfaces/overlay_gateway.dart';
 import '../domain/interfaces/session_store.dart';
 import '../domain/interfaces/settings_store.dart';
 import '../domain/models/activity_observation.dart';
+import '../domain/models/language_mode.dart';
 import '../domain/models/session.dart';
 import '../domain/services/echo_session_controller.dart';
 import '../domain/services/protected_app_policy.dart';
@@ -32,7 +33,12 @@ import '../platform/fake/no_op_microphone_recorder.dart';
 import '../platform/fake/no_op_notification_gateway.dart';
 import '../platform/fake/no_op_overlay_gateway.dart';
 import '../platform/windows/windows_audio_player_gateway.dart';
+import '../platform/windows/windows_bridge_controller.dart';
 import '../platform/windows/windows_extension_monitor.dart';
+import '../platform/windows/windows_hybrid_monitor.dart';
+import '../platform/windows/windows_microphone_recorder.dart';
+import '../platform/windows/windows_native_window_monitor.dart';
+import '../platform/windows/windows_overlay_gateway.dart';
 import '../presentation/state/app_controller.dart';
 
 /// Composition root assembling shared services and platform-boundary adapters.
@@ -114,11 +120,34 @@ final class AppDependencies {
       client: apiClient,
       onError: (err) => appController.recordBackendError(err),
     );
+    String? pendingOpeningAudioB64;
+    String? pendingOpeningForTask;
+    String? lastVerdictInteractionId;
     final liveJudge = EchoApiExcuseJudge(
       client: apiClient,
       onError: (err) => appController.recordBackendError(err),
-      onOpeningAudio: (b64) => unawaited(audioPlayer.playWavBase64(b64)),
-      onVerdictAudio: (b64) => unawaited(audioPlayer.playWavBase64(b64)),
+      onOpeningAudio: (b64) {
+        // `_triggerCall` calls generateOpening() while state is still
+        // `suspect`, then transitions to `ringing`. Buffer and play right on
+        // entering `ringing` so live opening TTS is never dropped.
+        final s = sessionController.state;
+        if (s == SessionState.ringing) {
+          unawaited(audioPlayer.playWavBase64(b64));
+        } else if (s == SessionState.suspect) {
+          pendingOpeningAudioB64 = b64;
+          pendingOpeningForTask = sessionController.session?.sessionId;
+        }
+      },
+      onVerdictAudio: (b64) {
+        final s = sessionController.state;
+        final curId = sessionController.session?.activeInteraction?.interactionId;
+        if ((s.isInCall || s == SessionState.closing || s == SessionState.grace) &&
+            (lastVerdictInteractionId == null ||
+                curId == null ||
+                curId == lastVerdictInteractionId)) {
+          unawaited(audioPlayer.playWavBase64(b64));
+        }
+      },
     );
     final classifier = HybridActivityClassifier(
       useLive: () => appController.settings.useLiveBackend,
@@ -152,15 +181,37 @@ final class AppDependencies {
       audioPlayer = androidMonitor;
       micRecorder = androidMonitor;
     } else if (useWindowsNative) {
-      final windowsMonitor = WindowsExtensionMonitor(
+      final extensionMonitor = WindowsExtensionMonitor(
         sessionStateProvider: () => sessionController.state.name,
       );
-      unawaited(windowsMonitor.startServer());
-      monitor = windowsMonitor;
-      notifications = const NoOpNotificationGateway();
-      overlay = const NoOpOverlayGateway();
+      final nativeMonitor = WindowsNativeWindowMonitor();
+      final hybridMonitor = WindowsHybridMonitor(
+        nativeMonitor: nativeMonitor,
+        extensionMonitor: extensionMonitor,
+        scheduler: scheduler,
+      );
+      hybridMonitor.onLockStateChanged = (locked) {
+        sessionController.notifySystemLocked(locked);
+      };
+      hybridMonitor.attach();
+      unawaited(() async {
+        final initialToken = extensionMonitor.authToken;
+        final persisted = await nativeMonitor.loadOrCreateBridgeToken();
+        // Do not overwrite if user rotated the token while disk load ran.
+        if (persisted != null &&
+            persisted.length >= 32 &&
+            extensionMonitor.authToken == initialToken) {
+          extensionMonitor.setAuthToken(persisted);
+        }
+        await extensionMonitor.startServer();
+        appController.refreshBridgeUi();
+      }());
+      monitor = hybridMonitor;
+      const windowsOverlay = WindowsOverlayGateway();
+      notifications = windowsOverlay;
+      overlay = windowsOverlay;
       audioPlayer = const WindowsAudioPlayerGateway();
-      micRecorder = const NoOpMicrophoneRecorder();
+      micRecorder = const WindowsMicrophoneRecorder();
     } else {
       monitor = FakeActivityMonitor(platform: platform, clock: clock);
       notifications = const NoOpNotificationGateway();
@@ -206,10 +257,15 @@ final class AppDependencies {
       onPromptCleared: () {
         unawaited(notifications.cancelPromptNotification());
       },
+      onStopAudio: () {
+        unawaited(audioPlayer.stop());
+      },
       onInterventionTriggered: (PendingIntervention intervention) {
         if (intervention.type == InterventionType.tabClose &&
-            monitor is WindowsExtensionMonitor) {
-          monitor.queueCloseTab(intervention.activity);
+            monitor is WindowsBridgeController) {
+          (monitor as WindowsBridgeController).queueCloseTab(
+            intervention.activity,
+          );
         }
         final message = intervention.type == InterventionType.tabClose
             ? 'Countdown finished: closing "${intervention.activity.displayName}" via Chrome extension.'
@@ -218,13 +274,54 @@ final class AppDependencies {
       },
     );
 
+    if (monitor is WindowsBridgeController) {
+      (monitor as WindowsBridgeController).setSessionStartHandler(({
+        required String task,
+        required int durationMinutes,
+        required String language,
+      }) async {
+        final mode = LanguageMode.fromApiCode(language);
+        final ok = await sessionController.startSession(
+          SessionConfig(
+            taskDescription: task,
+            plannedDuration: Duration(minutes: durationMinutes),
+            languageMode: mode,
+            voiceProfile: appController.settings.voiceProfile,
+          ),
+        );
+        return (
+          ok: ok,
+          sessionId: ok ? sessionController.session?.sessionId : null,
+          error: ok ? null : sessionController.startError,
+        );
+      });
+    }
+
     // Coordinate native Android call-style overlay (falling back to a
     // high-priority notification when overlay permission is not granted).
     String? lastOverlaySignature;
     bool overlayCurrentlyVisible = false;
+    int overlaySeq = 0;
+    Timer? graceDismissTimer;
     sessionController.addListener(() {
       final session = sessionController.session;
       final state = sessionController.state;
+      if (state == SessionState.ringing && pendingOpeningAudioB64 != null) {
+        final audio = pendingOpeningAudioB64!;
+        final expectedSession = pendingOpeningForTask;
+        pendingOpeningAudioB64 = null;
+        pendingOpeningForTask = null;
+        if (expectedSession == null || session?.sessionId == expectedSession) {
+          unawaited(audioPlayer.playWavBase64(audio));
+        }
+      } else if (state != SessionState.suspect &&
+          state != SessionState.ringing) {
+        pendingOpeningAudioB64 = null;
+        pendingOpeningForTask = null;
+      }
+      if (session?.activeInteraction != null) {
+        lastVerdictInteractionId = session!.activeInteraction!.interactionId;
+      }
       final showable =
           session != null &&
           (state == SessionState.ringing ||
@@ -235,13 +332,35 @@ final class AppDependencies {
               (state == SessionState.grace && overlayCurrentlyVisible));
 
       if (!showable) {
+        graceDismissTimer?.cancel();
+        graceDismissTimer = null;
         if (lastOverlaySignature != null || overlayCurrentlyVisible) {
+          overlaySeq++;
           lastOverlaySignature = null;
           overlayCurrentlyVisible = false;
           unawaited(overlay.dismissOverlay());
           unawaited(audioPlayer.stop());
+          unawaited(audioPlayer.setCallAudioFocus(false));
         }
         return;
+      }
+
+      if (state == SessionState.grace) {
+        graceDismissTimer ??= Timer(const Duration(seconds: 3), () {
+          graceDismissTimer = null;
+          if (sessionController.state == SessionState.grace &&
+              overlayCurrentlyVisible) {
+            overlaySeq++;
+            lastOverlaySignature = null;
+            overlayCurrentlyVisible = false;
+            unawaited(overlay.dismissOverlay());
+            // Do NOT stop audioPlayer here so >3s acceptance TTS finishes cleanly.
+            unawaited(audioPlayer.setCallAudioFocus(false));
+          }
+        });
+      } else {
+        graceDismissTimer?.cancel();
+        graceDismissTimer = null;
       }
 
       final interaction = session.activeInteraction;
@@ -257,12 +376,23 @@ final class AppDependencies {
         SessionState.grace =>
           session.lastVerdict?.replyText ?? 'Excuse accepted — grace active.',
         SessionState.closing =>
-          session.lastVerdict?.replyText ??
-              'No good reason found. Tap × 3 consecutive times to close.',
+          session.pendingIntervention?.type == InterventionType.tabClose
+              ? (session.lastVerdict?.replyText ??
+                    'No good reason found. Closing tab shortly unless you tap Emergency stop.')
+              : (session.lastVerdict?.replyText ??
+                    'No good reason found. Tap × 3 consecutive times to close.'),
         _ => '',
       };
+      final activityLabel =
+          interaction?.activity.displayName ??
+          session.pendingIntervention?.activity.displayName ??
+          session.currentActivity?.displayName ??
+          '';
+      final requiredTaps = state == SessionState.closing
+          ? sessionController.defaults.rejectCloseTapsRequired
+          : 1;
       final signature =
-          '${state.name}|${interaction?.interactionId ?? ''}|${interaction?.round ?? 0}|$message';
+          '${session.sessionId}|${state.name}|${interaction?.interactionId ?? ''}|${interaction?.round ?? 0}|$activityLabel|${session.pendingIntervention?.type.name ?? ''}|$requiredTaps|$message';
       if (signature == lastOverlaySignature) return;
       lastOverlaySignature = signature;
 
@@ -275,24 +405,24 @@ final class AppDependencies {
           state == SessionState.closing;
       unawaited(audioPlayer.setCallAudioFocus(holdFocus));
 
-      final activityLabel =
-          interaction?.activity.displayName ??
-          session.pendingIntervention?.activity.displayName ??
-          session.currentActivity?.displayName ??
-          '';
       final payload = OverlayPayload(
         state: state.name,
         voiceName: session.voiceProfile.displayName,
         task: session.taskDescription,
         activityLabel: activityLabel,
         message: message,
-        requiredCloseTaps: state == SessionState.closing
-            ? SessionDefaults.baseline.rejectCloseTapsRequired
-            : 1,
+        requiredCloseTaps: requiredTaps,
       );
 
+      final mySeq = ++overlaySeq;
+      if (defaultTargetPlatform == TargetPlatform.windows &&
+          (state == SessionState.ringing || state == SessionState.closing)) {
+        appController.selectDestination(EchoDestination.focus);
+      }
       unawaited(() async {
         final shown = await overlay.showOverlay(payload);
+        // Ignore stale async results if state changed or session stopped.
+        if (mySeq != overlaySeq) return;
         overlayCurrentlyVisible = shown;
         if (shown) {
           await notifications.cancelPromptNotification();
@@ -345,8 +475,8 @@ final class AppDependencies {
         await (activityMonitor as FakeActivityMonitor).dispose();
       } else if (activityMonitor is AndroidActivityMonitor) {
         await (activityMonitor as AndroidActivityMonitor).dispose();
-      } else if (activityMonitor is WindowsExtensionMonitor) {
-        await (activityMonitor as WindowsExtensionMonitor).dispose();
+      } else if (activityMonitor is WindowsBridgeController) {
+        await (activityMonitor as WindowsBridgeController).dispose();
       }
     }
   }

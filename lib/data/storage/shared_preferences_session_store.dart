@@ -22,23 +22,38 @@ final class SharedPreferencesSessionStore implements SessionStore {
   SharedPreferences? _prefs;
   final int maxRecaps;
   final bool Function()? _shouldPersistRecaps;
+  Future<void> _writeChain = Future<void>.value();
 
   Future<SharedPreferences> _instance() async {
     return _prefs ??= await SharedPreferences.getInstance();
   }
 
+  /// Serializes read-modify-write and clear calls so a late `saveActiveSession`
+  /// can never resurrect a session that `clearActiveSession` already cleared.
+  Future<void> _enqueue(Future<void> Function() action) {
+    final next = _writeChain.then((_) => action(), onError: (_) => action());
+    _writeChain = next.catchError((_) {});
+    return next;
+  }
+
   @override
-  Future<void> saveActiveSession(Session session) async {
-    final prefs = await _instance();
-    if (!session.state.isActive) {
-      await prefs.remove(activeSessionKey);
-      return;
-    }
-    await prefs.setString(activeSessionKey, jsonEncode(session.toRecoveryJson()));
+  Future<void> saveActiveSession(Session session) {
+    return _enqueue(() async {
+      final prefs = await _instance();
+      if (!session.state.isActive) {
+        await prefs.remove(activeSessionKey);
+        return;
+      }
+      await prefs.setString(
+        activeSessionKey,
+        jsonEncode(session.toRecoveryJson()),
+      );
+    });
   }
 
   @override
   Future<Session?> loadActiveSession() async {
+    await _writeChain;
     final prefs = await _instance();
     final raw = prefs.getString(activeSessionKey);
     if (raw == null || raw.isEmpty) return null;
@@ -55,31 +70,42 @@ final class SharedPreferencesSessionStore implements SessionStore {
   }
 
   @override
-  Future<void> clearActiveSession() async {
-    final prefs = await _instance();
-    await prefs.remove(activeSessionKey);
+  Future<void> clearActiveSession() {
+    return _enqueue(() async {
+      final prefs = await _instance();
+      await prefs.remove(activeSessionKey);
+    });
   }
 
   @override
-  Future<void> saveRecap(SessionRecap recap) async {
-    if (_shouldPersistRecaps != null && !_shouldPersistRecaps()) {
-      return;
-    }
-    final prefs = await _instance();
-    final existing = await loadRecaps();
-    final updated = [recap, ...existing];
-    final bounded = updated.length > maxRecaps
-        ? updated.sublist(0, maxRecaps)
-        : updated;
-    await prefs.setString(
-      recapsKey,
-      jsonEncode([for (final item in bounded) item.toJson()]),
-    );
+  Future<void> saveRecap(SessionRecap recap) {
+    return _enqueue(() async {
+      if (_shouldPersistRecaps != null && !_shouldPersistRecaps()) {
+        return;
+      }
+      final prefs = await _instance();
+      final existing = await _loadRecapsUnlocked(prefs);
+      final updated = [recap, ...existing];
+      final bounded = updated.length > maxRecaps
+          ? updated.sublist(0, maxRecaps)
+          : updated;
+      await prefs.setString(
+        recapsKey,
+        jsonEncode([for (final item in bounded) item.toJson()]),
+      );
+    });
   }
 
   @override
   Future<List<SessionRecap>> loadRecaps() async {
+    await _writeChain;
     final prefs = await _instance();
+    return _loadRecapsUnlocked(prefs);
+  }
+
+  Future<List<SessionRecap>> _loadRecapsUnlocked(
+    SharedPreferences prefs,
+  ) async {
     final raw = prefs.getString(recapsKey);
     if (raw == null || raw.isEmpty) return const [];
 
@@ -102,8 +128,10 @@ final class SharedPreferencesSessionStore implements SessionStore {
   }
 
   @override
-  Future<void> clearRecaps() async {
-    final prefs = await _instance();
-    await prefs.remove(recapsKey);
+  Future<void> clearRecaps() {
+    return _enqueue(() async {
+      final prefs = await _instance();
+      await prefs.remove(recapsKey);
+    });
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 /// Operating-system family that emitted an activity observation.
 enum ActivityPlatform { android, windows }
 
@@ -5,7 +7,7 @@ enum ActivityPlatform { android, windows }
 enum ActivityKind { application, website }
 
 /// Native collector that produced an observation.
-enum ActivitySource { usageStats, chromeExtension }
+enum ActivitySource { usageStats, chromeExtension, win32Window }
 
 /// Evidence granularity carried alongside observations so decisions never
 /// pretend app-level and tab-level signals contain equivalent detail.
@@ -58,19 +60,82 @@ final class ActivityObservation {
 
   /// Stable key for per-session classification caching and dwell tracking.
   ///
-  /// Includes granularity so app-level and tab-level classifications are never
-  /// conflated.
+  /// Uses JSON encoding to avoid delimiter collisions and strips leading `(N) `
+  /// unread badges so notification churn cannot poison caches or reset dwell.
   String get classificationKey {
     final id = identifier.trim().toLowerCase();
-    final pageTitle = (title ?? '').trim().toLowerCase();
+    final pageTitle = (title ?? '')
+        .trim()
+        .toLowerCase()
+        .replaceFirst(RegExp(r'^\(\d+\)\s*'), '');
     final chan = (channel ?? '').trim().toLowerCase();
-    return '${granularity.name}:$id|$pageTitle|$chan';
+    return jsonEncode([granularity.name, id, pageTitle, chan]);
   }
 
-  /// Key used for grace records (app package on Android, host on Windows).
+  static const Set<String> _browserIdentifiers = {
+    'chrome.exe',
+    'msedge.exe',
+    'brave.exe',
+    'firefox.exe',
+    'opera.exe',
+    'vivaldi.exe',
+    'arc.exe',
+    'com.android.chrome',
+    'org.mozilla.firefox',
+    'com.microsoft.emmx',
+    'com.brave.browser',
+  };
+
+  static const Set<String> _multiPurposeAppIdentifiers = {
+    'discord.exe',
+    'slack.exe',
+    'teams.exe',
+    'ms-teams.exe',
+    'telegram.exe',
+    'whatsapp.exe',
+  };
+
+  /// True when [identifier] is a general-purpose web browser whose bare
+  /// app-level signal should never receive blanket multi-minute grace.
+  bool get isBrowserIdentifier =>
+      _browserIdentifiers.contains(identifier.trim().toLowerCase());
+
+  /// True when granting an app-wide grace record would unmonitor unrelated tabs
+  /// or sites (for example, bare `chrome.exe` with no window title).
+  bool get isBlanketBrowserGraceBlocked =>
+      kind == ActivityKind.application &&
+      isBrowserIdentifier &&
+      (title == null || title!.trim().isEmpty);
+
+  /// Key used for grace records.
+  ///
+  /// Scopes browser tabs/sites and multi-purpose apps to their normalized
+  /// channel or title when available so one accepted excuse never unlocks an
+  /// entire browser or video platform.
   String get graceKey {
     final id = identifier.trim().toLowerCase();
-    return kind == ActivityKind.application ? 'app:$id' : 'web:$id';
+    final chan = _normalizeGraceToken(channel);
+    final pageTitle = _normalizeGraceToken(title);
+    if (kind == ActivityKind.website) {
+      if (chan.isNotEmpty) return 'web:$id|chan:$chan';
+      if (pageTitle.isNotEmpty) return 'web:$id|t:$pageTitle';
+      return 'web:$id';
+    }
+    if ((isBrowserIdentifier || _multiPurposeAppIdentifiers.contains(id)) &&
+        pageTitle.isNotEmpty) {
+      return 'app:$id|t:$pageTitle';
+    }
+    return 'app:$id';
+  }
+
+  static String _normalizeGraceToken(String? raw) {
+    if (raw == null) return '';
+    final stripped = raw
+        .trim()
+        .toLowerCase()
+        .replaceFirst(RegExp(r'^\(\d+\)\s*'), '');
+    if (stripped.isEmpty) return '';
+    return stripped.length > 80 ? stripped.substring(0, 80) : stripped;
   }
 
   /// User-facing label preferring display name or page title over raw IDs.
@@ -132,6 +197,7 @@ final class ActivityObservation {
     'source': switch (source) {
       ActivitySource.usageStats => 'usage_stats',
       ActivitySource.chromeExtension => 'chrome_extension',
+      ActivitySource.win32Window => 'win32_window',
     },
     'granularity': granularity.name,
     'confidence': confidence,
