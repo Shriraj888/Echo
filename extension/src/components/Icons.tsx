@@ -1,6 +1,6 @@
 type IconProps = { size?: number; className?: string };
 
-export function AlibiMark({ size = 28 }: IconProps) {
+export function EchoMark({ size = 28 }: IconProps) {
   const src =
     typeof chrome !== "undefined" && chrome.runtime?.getURL
       ? chrome.runtime.getURL("icons/logo.png")

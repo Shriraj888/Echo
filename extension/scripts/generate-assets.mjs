@@ -172,7 +172,7 @@ async function main() {
     "Optional pre-recorded fallback WAV clips for offline/API-failure playback.\n" +
       "Supported filenames: opening1.wav, opening2.wav, accept.wav, reject.wav, repeat.wav, fallbackProbe.wav\n"
   );
-  console.log("[alibi-extension] generated icons and ring.wav in extension/public/");
+  console.log("[echo-extension] generated icons and ring.wav in extension/public/");
 }
 
 main().catch((err) => {

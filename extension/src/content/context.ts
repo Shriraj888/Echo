@@ -62,7 +62,7 @@ function readContext(): TabContext {
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message && message.type === "ALIBI_GET_CONTEXT") {
+  if (message && message.type === "ECHO_GET_CONTEXT") {
     sendResponse(readContext());
     return false;
   }

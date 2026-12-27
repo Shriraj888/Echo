@@ -37,7 +37,7 @@ type ExcuseCase = {
   holdout?: boolean;
 };
 
-const API_BASE = process.env.ALIBI_SERVER_URL || "http://localhost:8787";
+const API_BASE = process.env.ECHO_SERVER_URL || "http://localhost:8787";
 
 async function evalTab(tc: TabCase): Promise<{ label: string; pDrift: number; ms: number }> {
   const start = Date.now();

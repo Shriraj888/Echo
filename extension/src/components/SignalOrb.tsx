@@ -27,7 +27,7 @@ const RATES: Record<SignalOrbPhase, number> = {
 };
 
 /** Atmospheric sky, sea-glass, and dusk-coral palettes matched to the horizon mesh. */
-export const ALIBI_ORB_COLORS = {
+export const ECHO_ORB_COLORS = {
   default: { color: "#097fe8", highlight: "#a8dcff" },
   listening: { color: "#158ae8", highlight: "#c4ebff" },
   thinking: { color: "#1c5e91", highlight: "#99cbe8" },
@@ -197,8 +197,8 @@ export function SignalOrb({
   state = "thinking",
   level,
   size = 204,
-  color = ALIBI_ORB_COLORS.default.color,
-  highlight = ALIBI_ORB_COLORS.default.highlight,
+  color = ECHO_ORB_COLORS.default.color,
+  highlight = ECHO_ORB_COLORS.default.highlight,
   speed = 1,
   intensity = 1,
   sensitivity = 1,

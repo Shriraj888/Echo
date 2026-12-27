@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertIcon,
-  AlibiMark,
+  EchoMark,
   CheckIcon,
   MicIcon,
   PlayIcon,
   ShieldIcon,
   StopIcon,
 } from "../../components/Icons";
-import { ALIBI_ORB_COLORS, SignalOrb, type SignalOrbPhase } from "../../components/SignalOrb";
+import { ECHO_ORB_COLORS, SignalOrb, type SignalOrbPhase } from "../../components/SignalOrb";
 import {
   ApiError,
   checkHealth,
@@ -833,7 +833,7 @@ export function SetupApp() {
 
   let orbState: SignalOrbPhase = "idle";
   let orbLevel: number | undefined;
-  let orbColors: { color: string; highlight: string } = ALIBI_ORB_COLORS.default;
+  let orbColors: { color: string; highlight: string } = ECHO_ORB_COLORS.default;
   let orbIntensity = 1;
   let orbSensitivity = 1;
   let orbLabel = consent ? "Ready when you are" : "Confirm consent above";
@@ -851,19 +851,19 @@ export function SetupApp() {
   if (voiceMode === "bulbul") {
     if (saving) {
       orbState = "thinking";
-      orbColors = ALIBI_ORB_COLORS.thinking;
+      orbColors = ECHO_ORB_COLORS.thinking;
       orbLabel = "Saving voice…";
       orbTone = "active";
     } else if (loadingPreviewSpeaker) {
       orbState = "thinking";
-      orbColors = ALIBI_ORB_COLORS.thinking;
+      orbColors = ECHO_ORB_COLORS.thinking;
       const loadingName =
         defaultVoices.find((v) => v.id === loadingPreviewSpeaker)?.name ?? "voice";
       orbLabel = `Loading ${loadingName}…`;
       orbTone = "active";
     } else if (previewingSpeaker) {
       orbState = "speaking";
-      orbColors = ALIBI_ORB_COLORS.speaking;
+      orbColors = ECHO_ORB_COLORS.speaking;
       orbIntensity = 1.06;
       const playingName =
         defaultVoices.find((v) => v.id === previewingSpeaker)?.name ?? "voice";
@@ -871,7 +871,7 @@ export function SetupApp() {
       orbTone = "active";
     } else {
       orbState = "idle";
-      orbColors = defaultVoiceAlreadySaved ? ALIBI_ORB_COLORS.accept : ALIBI_ORB_COLORS.default;
+      orbColors = defaultVoiceAlreadySaved ? ECHO_ORB_COLORS.accept : ECHO_ORB_COLORS.default;
       orbIntensity = defaultVoiceAlreadySaved ? 1.08 : 1;
       orbLabel = defaultVoiceAlreadySaved
         ? `${selectedBulbulVoice?.name ?? "Bulbul"} saved — ready to use`
@@ -880,24 +880,24 @@ export function SetupApp() {
     }
   } else if (saving) {
     orbState = "thinking";
-    orbColors = ALIBI_ORB_COLORS.thinking;
+    orbColors = ECHO_ORB_COLORS.thinking;
     orbLabel = "Cloning voice…";
     orbTone = "active";
   } else if (finishing) {
     orbState = "thinking";
-    orbColors = ALIBI_ORB_COLORS.thinking;
+    orbColors = ECHO_ORB_COLORS.thinking;
     orbLabel = "Wrapping up…";
     orbTone = "active";
   } else if (previewPlaying) {
     orbState = "speaking";
-    orbColors = ALIBI_ORB_COLORS.speaking;
+    orbColors = ECHO_ORB_COLORS.speaking;
     orbIntensity = 1.06;
     orbLabel = "Playing preview";
     orbTone = "active";
   } else if (recording) {
     orbState = "listening";
     orbLevel = Math.min(1, level / 100);
-    orbColors = ALIBI_ORB_COLORS.listening;
+    orbColors = ECHO_ORB_COLORS.listening;
     orbIntensity = 1.05;
     orbSensitivity = 1.25;
     if (timeWarning) {
@@ -913,14 +913,14 @@ export function SetupApp() {
   } else if (micReady && !completed) {
     orbState = "listening";
     orbLevel = Math.min(1, level / 100);
-    orbColors = ALIBI_ORB_COLORS.listening;
+    orbColors = ECHO_ORB_COLORS.listening;
     orbIntensity = 1.02;
     orbSensitivity = 1.25;
     orbLabel = consent ? "Mic live — press Start" : "Check consent to start";
     orbTone = consent ? "active" : "idle";
   } else if (completed) {
     orbState = "idle";
-    orbColors = saved ? ALIBI_ORB_COLORS.accept : ALIBI_ORB_COLORS.default;
+    orbColors = saved ? ECHO_ORB_COLORS.accept : ECHO_ORB_COLORS.default;
     orbIntensity = 1.08;
     orbLabel = saved ? "Saved — ready to use" : "Preview, then save";
     orbTone = saved ? "saved" : "idle";
@@ -958,7 +958,7 @@ export function SetupApp() {
       <header className="set2-top stagger-item" style={{ ["--i" as string]: 0 }}>
         <div className="brand-row">
           <span className="brand-mark">
-            <AlibiMark size={40} />
+            <EchoMark size={40} />
           </span>
           <span className="brand-word">Echo</span>
         </div>

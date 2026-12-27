@@ -1,0 +1,12 @@
+{
+  "name": "echo",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "setup": "node -e \"const fs=require('fs');if(!fs.existsSync('server/.env')){fs.copyFileSync('server/.env.example','server/.env');console.log('Created server/.env - add your SARVAM_API_KEY before running npm run dev.')}\" && npm --prefix server install && npm --prefix extension install && npm --prefix extension run build",
+    "dev": "npm --prefix server run dev",
+    "build": "npm --prefix server run build && npm --prefix extension run build",
+    "typecheck": "npm --prefix server run typecheck && npm --prefix extension run typecheck",
+    "test": "npm --prefix server test"
+  }
+}

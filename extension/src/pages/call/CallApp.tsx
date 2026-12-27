@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertIcon,
-  AlibiMark,
+  EchoMark,
   CheckIcon,
   CoffeeIcon,
   GlobeIcon,
@@ -10,7 +10,7 @@ import {
   PhoneIcon,
   PhoneOffIcon,
 } from "../../components/Icons";
-import { ALIBI_ORB_COLORS, SignalOrb, type SignalOrbPhase } from "../../components/SignalOrb";
+import { ECHO_ORB_COLORS, SignalOrb, type SignalOrbPhase } from "../../components/SignalOrb";
 import { judgeExcuseApi } from "../../lib/api";
 import { CONFIG } from "../../lib/config";
 import { getAllStorage } from "../../lib/storage";
@@ -467,7 +467,7 @@ export function CallApp() {
 
   let orbState: SignalOrbPhase = "idle";
   let orbLevel: number | undefined;
-  let orbColors: { color: string; highlight: string } = ALIBI_ORB_COLORS.default;
+  let orbColors: { color: string; highlight: string } = ECHO_ORB_COLORS.default;
   let orbIntensity = 1;
   let orbSensitivity = 1;
   let orbLabel = "Call idle";
@@ -478,7 +478,7 @@ export function CallApp() {
   if (call.phase === "RINGING") {
     orbState = "listening";
     orbLevel = 0.24;
-    orbColors = ALIBI_ORB_COLORS.listening;
+    orbColors = ECHO_ORB_COLORS.listening;
     orbIntensity = 1.04;
     orbLabel = "Incoming call from future you";
     phaseBadgeClass = "badge";
@@ -486,7 +486,7 @@ export function CallApp() {
     frameAccent = "marigold";
   } else if (call.phase === "SPEAKING") {
     orbState = "speaking";
-    orbColors = ALIBI_ORB_COLORS.speaking;
+    orbColors = ECHO_ORB_COLORS.speaking;
     orbIntensity = 1.05;
     orbLabel = "Future you is speaking";
     phaseBadgeClass = "badge";
@@ -495,7 +495,7 @@ export function CallApp() {
   } else if (call.phase === "LISTENING") {
     orbState = "listening";
     orbLevel = typeMode ? 0.14 : Math.min(1, level / 100);
-    orbColors = ALIBI_ORB_COLORS.listening;
+    orbColors = ECHO_ORB_COLORS.listening;
     orbIntensity = 1.04;
     orbSensitivity = 1.3;
     orbLabel = typeMode ? "Waiting for your typed excuse" : "Listening to your excuse";
@@ -504,14 +504,14 @@ export function CallApp() {
     frameAccent = "marigold";
   } else if (call.phase === "JUDGING") {
     orbState = "thinking";
-    orbColors = ALIBI_ORB_COLORS.thinking;
+    orbColors = ECHO_ORB_COLORS.thinking;
     orbLabel = "Thinking about your excuse";
     phaseBadgeClass = "badge badge-muted";
     phaseBadgeText = "Thinking";
     frameAccent = "mocha";
   } else if (call.phase === "ACCEPT") {
     orbState = audioPlaying ? "speaking" : "idle";
-    orbColors = ALIBI_ORB_COLORS.accept;
+    orbColors = ECHO_ORB_COLORS.accept;
     orbIntensity = 1.04;
     orbLabel = "Five minutes granted";
     phaseBadgeClass = "badge badge-mocha";
@@ -519,7 +519,7 @@ export function CallApp() {
     frameAccent = "mocha";
   } else if (call.phase === "REJECT") {
     orbState = audioPlaying ? "speaking" : "idle";
-    orbColors = ALIBI_ORB_COLORS.reject;
+    orbColors = ECHO_ORB_COLORS.reject;
     orbIntensity = audioPlaying ? 1.02 : 0.94;
     orbLabel = "Closing drifting tab";
     phaseBadgeClass = "badge badge-coral";
@@ -535,7 +535,7 @@ export function CallApp() {
       <header className="call-header">
         <div className="brand-row" style={{ marginBottom: 2 }}>
           <span className="brand-mark" style={{ width: 34, height: 34 }}>
-            <AlibiMark size={34} />
+            <EchoMark size={34} />
           </span>
           <span className="brand-word" style={{ fontSize: 15 }}>Echo</span>
         </div>

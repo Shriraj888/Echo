@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { NAV_LINKS } from "../data/echoData";
-import { AlibiMark, MenuIcon } from "./Icons";
+import { EchoMark, MenuIcon } from "./Icons";
 
 export function Navbar() {
   const stickyRef = useRef<HTMLDivElement | null>(null);
@@ -114,7 +114,7 @@ export function Navbar() {
           <div ref={innerRef} className="header-inner">
             <a href="#top" className="brand-row">
               <span className="brand-mark">
-                <AlibiMark size={30} />
+                <EchoMark size={30} />
               </span>
               <span className="brand-word">Echo</span>
             </a>

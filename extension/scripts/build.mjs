@@ -59,7 +59,7 @@ async function main() {
       target: "es2022",
       lib: {
         entry: resolve(root, "src/content/context.ts"),
-        name: "AlibiContent",
+        name: "EchoContent",
         formats: ["iife"],
         fileName: () => "content.js",
       },
@@ -80,10 +80,10 @@ async function main() {
     // public/ may be empty on first run before generate-assets
   }
 
-  console.log("[alibi-extension] build complete -> extension/dist");
+  console.log("[echo-extension] build complete -> extension/dist");
 }
 
 main().catch((err) => {
-  console.error("[alibi-extension] build failed:", err);
+  console.error("[echo-extension] build failed:", err);
   process.exit(1);
 });

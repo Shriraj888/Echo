@@ -1,6 +1,6 @@
 type IconProps = { size?: number; className?: string };
 
-export function AlibiMark({ size = 28 }: IconProps) {
+export function EchoMark({ size = 28 }: IconProps) {
   return (
     <img
       src="/logo.png"

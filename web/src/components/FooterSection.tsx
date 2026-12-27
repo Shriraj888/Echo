@@ -1,5 +1,5 @@
 import { NAV_LINKS } from "../data/echoData";
-import { AlibiMark, ArrowRightIcon } from "./Icons";
+import { EchoMark, ArrowRightIcon } from "./Icons";
 
 export function FooterSection() {
   return (
@@ -27,7 +27,7 @@ export function FooterSection() {
         <div className="footer-bottom" data-slide-item="">
           <span className="footer-brand">
             <span className="brand-mark" style={{ width: 26, height: 26 }}>
-              <AlibiMark size={26} />
+              <EchoMark size={26} />
             </span>
             Echo
           </span>
@@ -42,7 +42,6 @@ export function FooterSection() {
 
           <div className="footer-meta">
             <span>Dec 25–30, 2026 · Stop Procrastinating</span>
-            <span>Internal package codename: alibi</span>
           </div>
         </div>
       </div>

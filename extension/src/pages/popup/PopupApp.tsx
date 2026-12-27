@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { CelebrationView } from "../../components/CelebrationView";
 import { DriftReadout } from "../../components/DriftSparkline";
-import { AlertIcon, AlibiMark, CoffeeIcon } from "../../components/Icons";
-import { ALIBI_ORB_COLORS, SignalOrb } from "../../components/SignalOrb";
+import { AlertIcon, EchoMark, CoffeeIcon } from "../../components/Icons";
+import { ECHO_ORB_COLORS, SignalOrb } from "../../components/SignalOrb";
 import { checkHealth, deleteVoiceApi } from "../../lib/api";
 import { CONFIG } from "../../lib/config";
 import { computeSummaryMetrics, formatDurationShort } from "../../lib/summary";
@@ -125,7 +125,7 @@ export function PopupApp() {
     return (
       <div className="pop2-shell" style={{ alignItems: "center", justifyContent: "center" }}>
         <span className="brand-mark" style={{ width: 52, height: 52 }}>
-          <AlibiMark size={52} />
+          <EchoMark size={52} />
         </span>
       </div>
     );
@@ -294,7 +294,7 @@ export function PopupApp() {
       <header className="pop2-top">
         <div className="brand-row">
           <span className="brand-mark">
-            <AlibiMark size={40} />
+            <EchoMark size={40} />
           </span>
           <span className="brand-word">Echo</span>
         </div>
@@ -310,11 +310,11 @@ export function PopupApp() {
       {!session ? (
         <form onSubmit={(e) => void handleStart(e)} className="stack-md enter-rise" style={{ flex: 1, justifyContent: "space-between" }}>
           <div className="pop2-prompt-wrap">
-            <label htmlFor="alibi-task" className="pop2-prompt-label">
+            <label htmlFor="echo-task" className="pop2-prompt-label">
               What are you focusing on?
             </label>
             <input
-              id="alibi-task"
+              id="echo-task"
               className="pop2-task-input"
               placeholder="Fix the login bug…"
               maxLength={200}
@@ -336,7 +336,7 @@ export function PopupApp() {
 
               <div className="pop2-dial-num-wrap" data-invalid={durationError !== null}>
                 <input
-                  id="alibi-duration"
+                  id="echo-duration"
                   type="number"
                   inputMode="numeric"
                   className={durationPop ? "pop2-dial-input num-pop" : "pop2-dial-input"}
@@ -345,7 +345,7 @@ export function PopupApp() {
                   step={1}
                   aria-label="Session duration in minutes"
                   aria-invalid={durationError !== null}
-                  aria-describedby="alibi-duration-meta"
+                  aria-describedby="echo-duration-meta"
                   value={durationInput}
                   onAnimationEnd={() => setDurationPop(false)}
                   onChange={(e) => setDurationInput(e.target.value)}
@@ -381,11 +381,11 @@ export function PopupApp() {
             </div>
 
             {durationError ? (
-              <span id="alibi-duration-meta" className="pop2-dial-error" role="alert">
+              <span id="echo-duration-meta" className="pop2-dial-error" role="alert">
                 <AlertIcon size={12} /> {durationError}
               </span>
             ) : (
-              <span id="alibi-duration-meta" className="pop2-dial-hint">
+              <span id="echo-duration-meta" className="pop2-dial-hint">
                 {CONFIG.sessionMinMinutes}–{CONFIG.sessionMaxMinutes} min · tap number to edit
               </span>
             )}
@@ -519,17 +519,17 @@ export function PopupApp() {
               size={76}
               color={
                 inCall
-                  ? ALIBI_ORB_COLORS.speaking.color
+                  ? ECHO_ORB_COLORS.speaking.color
                   : paused
-                    ? ALIBI_ORB_COLORS.accept.color
-                    : ALIBI_ORB_COLORS.default.color
+                    ? ECHO_ORB_COLORS.accept.color
+                    : ECHO_ORB_COLORS.default.color
               }
               highlight={
                 inCall
-                  ? ALIBI_ORB_COLORS.speaking.highlight
+                  ? ECHO_ORB_COLORS.speaking.highlight
                   : paused
-                    ? ALIBI_ORB_COLORS.accept.highlight
-                    : ALIBI_ORB_COLORS.default.highlight
+                    ? ECHO_ORB_COLORS.accept.highlight
+                    : ECHO_ORB_COLORS.default.highlight
               }
               ariaLabel={
                 inCall
@@ -633,7 +633,7 @@ export function PopupApp() {
         </button>
       </footer>
 
-      <dialog ref={deleteDialogRef} className="alibi-dialog" aria-labelledby="del-title">
+      <dialog ref={deleteDialogRef} className="echo-dialog" aria-labelledby="del-title">
         <h2 id="del-title" style={{ fontSize: 16, fontWeight: 600, margin: "0 0 8px", color: "var(--ink)" }}>
           {hasClonedVoice ? "Delete cloned voice?" : "Clear default voice?"}
         </h2>

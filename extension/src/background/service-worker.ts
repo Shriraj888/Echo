@@ -106,7 +106,7 @@ async function getTabContext(tab: chrome.tabs.Tab & { id: number; url: string })
   if (!host) return null;
 
   try {
-    const resp = (await chrome.tabs.sendMessage(tab.id, { type: "ALIBI_GET_CONTEXT" })) as
+    const resp = (await chrome.tabs.sendMessage(tab.id, { type: "ECHO_GET_CONTEXT" })) as
       | TabContext
       | undefined;
     if (resp && typeof resp.host === "string") {
@@ -240,9 +240,9 @@ async function evaluateActiveTab(): Promise<void> {
         [cacheKey]: { label, pDrift, at: Date.now() },
       });
     }
-    console.info(`[alibi] host=${tabContext.host} label=${label} pDrift=${pDrift.toFixed(2)}${res.fallback ? " (fallback)" : ""}`);
+    console.info(`[echo] host=${tabContext.host} label=${label} pDrift=${pDrift.toFixed(2)}${res.fallback ? " (fallback)" : ""}`);
   } else {
-    console.info(`[alibi] host=${tabContext.host} label=${label} pDrift=${pDrift.toFixed(2)} (cached)`);
+    console.info(`[echo] host=${tabContext.host} label=${label} pDrift=${pDrift.toFixed(2)} (cached)`);
   }
 
   const latestAfterClassify = await getAllStorage();

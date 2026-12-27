@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { CALL_SCENARIOS, CELEBRATION_PRESETS } from "../data/echoData";
 import { CelebrationCanvas } from "./CelebrationCanvas";
 import {
-  AlibiMark,
+  EchoMark,
   PauseIcon,
   PhoneIcon,
   PhoneOffIcon,
@@ -10,7 +10,7 @@ import {
   RefreshIcon,
   SparkIcon,
 } from "./Icons";
-import { ALIBI_ORB_COLORS, SignalOrb, type SignalOrbPhase } from "./SignalOrb";
+import { ECHO_ORB_COLORS, SignalOrb, type SignalOrbPhase } from "./SignalOrb";
 
 type CallPhase = "RINGING" | "SPEAKING" | "LISTENING" | "JUDGING" | "VERDICT";
 
@@ -58,41 +58,41 @@ export function CallSimulatorSection() {
 
   let mockTone: "sky" | "sea" | "coral" = "sky";
   let orbState: SignalOrbPhase = "listening";
-  let orbColors: { color: string; highlight: string } = ALIBI_ORB_COLORS.listening;
+  let orbColors: { color: string; highlight: string } = ECHO_ORB_COLORS.listening;
   let frameAccent: "sky" | "aqua" | "coral" = "sky";
   let statusText = "Incoming call";
   let statusTone = "tone-sky";
 
   if (phase === "SPEAKING") {
     orbState = "speaking";
-    orbColors = ALIBI_ORB_COLORS.speaking;
+    orbColors = ECHO_ORB_COLORS.speaking;
     statusText = "Future you";
   } else if (phase === "LISTENING") {
     orbState = "listening";
-    orbColors = ALIBI_ORB_COLORS.listening;
+    orbColors = ECHO_ORB_COLORS.listening;
     statusText = "Listening";
   } else if (phase === "JUDGING") {
     orbState = "thinking";
-    orbColors = ALIBI_ORB_COLORS.thinking;
+    orbColors = ECHO_ORB_COLORS.thinking;
     statusText = "Thinking";
     statusTone = "tone-muted";
   } else if (phase === "VERDICT") {
     if (scenario.verdict === "accept") {
       mockTone = "sea";
       orbState = "speaking";
-      orbColors = ALIBI_ORB_COLORS.accept;
+      orbColors = ECHO_ORB_COLORS.accept;
       frameAccent = "aqua";
       statusText = "5 min granted";
       statusTone = "tone-aqua";
     } else if (scenario.verdict === "probe") {
       mockTone = "sky";
       orbState = "speaking";
-      orbColors = ALIBI_ORB_COLORS.thinking;
+      orbColors = ECHO_ORB_COLORS.thinking;
       statusText = "Follow-up · Round 2";
     } else {
       mockTone = "coral";
       orbState = "idle";
-      orbColors = ALIBI_ORB_COLORS.reject;
+      orbColors = ECHO_ORB_COLORS.reject;
       frameAccent = "coral";
       statusText = scenario.repeated ? "Repeated excuse" : "Closing tab";
       statusTone = "tone-coral";
@@ -105,10 +105,10 @@ export function CallSimulatorSection() {
   const celOffset = celCirc * (1 - preset.focusPct / 100);
   const celOrb =
     preset.theme === "sea"
-      ? ALIBI_ORB_COLORS.accept
+      ? ECHO_ORB_COLORS.accept
       : preset.theme === "coral"
-        ? ALIBI_ORB_COLORS.reject
-        : ALIBI_ORB_COLORS.default;
+        ? ECHO_ORB_COLORS.reject
+        : ECHO_ORB_COLORS.default;
 
   return (
     <section id="call-sim" data-slide="" className="section">
@@ -191,7 +191,7 @@ export function CallSimulatorSection() {
               <div className="call-mock-header">
                 <div className="brand-row" style={{ marginBottom: 2 }}>
                   <span className="brand-mark" style={{ width: 24, height: 24 }}>
-                    <AlibiMark size={24} />
+                    <EchoMark size={24} />
                   </span>
                   <span className="brand-word" style={{ fontSize: 14 }}>Echo</span>
                 </div>

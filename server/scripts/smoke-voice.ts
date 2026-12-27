@@ -33,7 +33,7 @@ async function main() {
     filename: basename(samplePath),
     mimeType: "audio/wav",
     language: langArg,
-    name: `alibi-smoke-${Date.now()}`,
+    name: `echo-smoke-${Date.now()}`,
   });
 
   console.log("Voice created successfully.");

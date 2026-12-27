@@ -21,7 +21,7 @@ export async function createVoice(params: {
     type: params.mimeType || "audio/wav",
   });
   form.append("file", blob, params.filename || "voice.wav");
-  form.append("name", params.name || `alibi-${Date.now()}`);
+  form.append("name", params.name || `echo-${Date.now()}`);
   form.append("language", toSarvamLanguageCode(params.language));
   form.append(
     "remove_background_noise",

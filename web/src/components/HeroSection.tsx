@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { AlibiMark, ArrowRightIcon, PhoneIcon } from "./Icons";
-import { ALIBI_ORB_COLORS, SignalOrb, type SignalOrbPhase } from "./SignalOrb";
+import { EchoMark, ArrowRightIcon, PhoneIcon } from "./Icons";
+import { ECHO_ORB_COLORS, SignalOrb, type SignalOrbPhase } from "./SignalOrb";
 
 type HeroPreviewState = {
   id: string;
@@ -27,7 +27,7 @@ const HERO_STATES: HeroPreviewState[] = [
     statusText: "Watching",
     statusTone: "tone-sky",
     orbState: "idle",
-    orbColors: ALIBI_ORB_COLORS.default,
+    orbColors: ECHO_ORB_COLORS.default,
     frameAccent: "sky",
     timer: "24:18",
     host: "react.dev · on task",
@@ -43,7 +43,7 @@ const HERO_STATES: HeroPreviewState[] = [
     statusText: "Incoming call",
     statusTone: "tone-sky",
     orbState: "listening",
-    orbColors: ALIBI_ORB_COLORS.listening,
+    orbColors: ECHO_ORB_COLORS.listening,
     frameAccent: "sky",
     host: "youtube.com · drifting",
     caption: "You (3 Hours From Now) is calling about GTA 6 Insane Edit.",
@@ -58,7 +58,7 @@ const HERO_STATES: HeroPreviewState[] = [
     statusText: "Listening",
     statusTone: "tone-sky",
     orbState: "listening",
-    orbColors: ALIBI_ORB_COLORS.listening,
+    orbColors: ECHO_ORB_COLORS.listening,
     frameAccent: "sky",
     host: "saaras:v4 · codemix",
     caption: "Explain your reason in 11 Indian languages or Hinglish.",
@@ -73,7 +73,7 @@ const HERO_STATES: HeroPreviewState[] = [
     statusText: "5 min granted",
     statusTone: "tone-aqua",
     orbState: "speaking",
-    orbColors: ALIBI_ORB_COLORS.accept,
+    orbColors: ECHO_ORB_COLORS.accept,
     frameAccent: "aqua",
     host: "youtube.com · grace",
     caption: "Specific reason tied to your task. Five minutes granted.",
@@ -87,7 +87,7 @@ const HERO_STATES: HeroPreviewState[] = [
     statusText: "Closing tab",
     statusTone: "tone-coral",
     orbState: "idle",
-    orbColors: ALIBI_ORB_COLORS.reject,
+    orbColors: ECHO_ORB_COLORS.reject,
     frameAccent: "coral",
     timer: "0:10",
     host: "instagram.com · weak",
@@ -153,7 +153,7 @@ export function HeroSection() {
                 <div className="hero-device-top">
                   <span className="brand-row">
                     <span className="brand-mark" style={{ width: 26, height: 26 }}>
-                      <AlibiMark size={26} />
+                      <EchoMark size={26} />
                     </span>
                     <span className="brand-word" style={{ fontSize: 15 }}>Echo</span>
                   </span>

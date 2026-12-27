@@ -222,11 +222,11 @@ body {
   .popup-body::before,
   .setup-body-bg::before,
   .call-shell::before {
-    animation: alibi-horizon-rise 2.2s cubic-bezier(0.3, 0.02, 0.18, 1) backwards;
+    animation: echo-horizon-rise 2.2s cubic-bezier(0.3, 0.02, 0.18, 1) backwards;
   }
 }
 
-@keyframes alibi-horizon-rise {
+@keyframes echo-horizon-rise {
   0% {
     opacity: 0.8;
     transform: translate3d(0, 34%, 0);
@@ -892,11 +892,11 @@ button:disabled {
 
 @media (prefers-reduced-motion: no-preference) {
   .live-dot-pulse {
-    animation: alibi-dot-pulse 1.9s ease-in-out infinite;
+    animation: echo-dot-pulse 1.9s ease-in-out infinite;
   }
 }
 
-@keyframes alibi-dot-pulse {
+@keyframes echo-dot-pulse {
   0%, 100% {
     opacity: 1;
     transform: scale(1);
@@ -991,7 +991,7 @@ button:disabled {
 }
 
 /* Native confirmation dialog */
-dialog.alibi-dialog {
+dialog.echo-dialog {
   background: rgba(8, 22, 36, 0.88);
   color: var(--ink-95);
   border: 1px solid var(--glass-border-strong);
@@ -1012,7 +1012,7 @@ dialog.alibi-dialog {
   }
 }
 
-dialog.alibi-dialog[open] {
+dialog.echo-dialog[open] {
   opacity: 1;
 
   @starting-style {
@@ -1028,7 +1028,7 @@ dialog.alibi-dialog[open] {
   }
 }
 
-dialog.alibi-dialog::backdrop {
+dialog.echo-dialog::backdrop {
   background-color: rgba(0, 0, 0, 0);
   transition-property: background-color, display, overlay;
   transition-duration: 220ms;
@@ -1036,7 +1036,7 @@ dialog.alibi-dialog::backdrop {
   transition-behavior: allow-discrete;
 }
 
-dialog.alibi-dialog[open]::backdrop {
+dialog.echo-dialog[open]::backdrop {
   background-color: rgba(2, 8, 16, 0.56);
 
   @starting-style {
@@ -1045,19 +1045,19 @@ dialog.alibi-dialog[open]::backdrop {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  dialog.alibi-dialog,
-  dialog.alibi-dialog::backdrop {
+  dialog.echo-dialog,
+  dialog.echo-dialog::backdrop {
     transition-duration: 100ms;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .enter-rise {
-    animation: alibi-rise 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: echo-rise 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }
 
-@keyframes alibi-rise {
+@keyframes echo-rise {
   from {
     opacity: 0;
     transform: translateY(8px);
@@ -1193,14 +1193,14 @@ dialog.alibi-dialog[open]::backdrop {
 
 @media (prefers-reduced-motion: no-preference) {
   .orb-ring-pulse {
-    animation: alibi-pulse 2.3s ease-out infinite;
+    animation: echo-pulse 2.3s ease-out infinite;
   }
   .orb-ring-pulse-delayed {
-    animation: alibi-pulse 2.3s ease-out 0.9s infinite;
+    animation: echo-pulse 2.3s ease-out 0.9s infinite;
   }
 }
 
-@keyframes alibi-pulse {
+@keyframes echo-pulse {
   0% {
     transform: scale(0.9);
     opacity: 0.8;
@@ -1353,7 +1353,7 @@ dialog.alibi-dialog[open]::backdrop {
 
 @media (prefers-reduced-motion: no-preference) {
   .thinking-dot {
-    animation: alibi-dot-bounce 1.2s ease-out infinite;
+    animation: echo-dot-bounce 1.2s ease-out infinite;
   }
   .thinking-dot:nth-child(2) {
     animation-delay: 160ms;
@@ -1363,7 +1363,7 @@ dialog.alibi-dialog[open]::backdrop {
   }
 }
 
-@keyframes alibi-dot-bounce {
+@keyframes echo-dot-bounce {
   0%, 80%, 100% {
     opacity: 0.35;
     transform: translateY(0);
@@ -1488,11 +1488,11 @@ dialog.alibi-dialog[open]::backdrop {
 
 @media (prefers-reduced-motion: no-preference) {
   .orb-state-label {
-    animation: alibi-label-fade 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: echo-label-fade 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }
 
-@keyframes alibi-label-fade {
+@keyframes echo-label-fade {
   from {
     opacity: 0;
     transform: translateY(3px);
@@ -1623,11 +1623,11 @@ dialog.alibi-dialog[open]::backdrop {
 
 @media (prefers-reduced-motion: no-preference) {
   .progress-fill[data-active="true"]::after {
-    animation: alibi-shimmer 1.8s ease-in-out infinite;
+    animation: echo-shimmer 1.8s ease-in-out infinite;
   }
 }
 
-@keyframes alibi-shimmer {
+@keyframes echo-shimmer {
   0% {
     transform: translateX(-100%);
   }
@@ -1649,34 +1649,34 @@ dialog.alibi-dialog[open]::backdrop {
 
 @media (prefers-reduced-motion: no-preference) {
   .spinner-inline {
-    animation: alibi-spin 650ms linear infinite;
+    animation: echo-spin 650ms linear infinite;
   }
 
   .stagger-item {
-    animation: alibi-rise 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: echo-rise 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
     animation-delay: calc(var(--i, 0) * 55ms);
   }
 
   .num-pop {
     display: inline-block;
-    animation: alibi-num-pop 220ms var(--ease-spring) both;
+    animation: echo-num-pop 220ms var(--ease-spring) both;
   }
 
   .chip-pop {
-    animation: alibi-chip-pop 320ms var(--ease-spring) both;
+    animation: echo-chip-pop 320ms var(--ease-spring) both;
   }
 
   .check-pop {
     display: inline-flex;
-    animation: alibi-check-in 280ms var(--ease-spring) both;
+    animation: echo-check-in 280ms var(--ease-spring) both;
   }
 
   .field-error {
-    animation: alibi-shake 280ms ease-in-out both;
+    animation: echo-shake 280ms ease-in-out both;
   }
 
   .word-current {
-    animation: alibi-word-pop 220ms var(--ease-spring) both;
+    animation: echo-word-pop 220ms var(--ease-spring) both;
   }
 
   .setup-card-interactive {
@@ -1693,7 +1693,7 @@ dialog.alibi-dialog[open]::backdrop {
   }
 
   .excuse-row {
-    animation: alibi-rise 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: echo-rise 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
     animation-delay: calc(var(--i, 0) * 40ms);
   }
 
@@ -1708,13 +1708,13 @@ dialog.alibi-dialog[open]::backdrop {
   }
 }
 
-@keyframes alibi-spin {
+@keyframes echo-spin {
   to {
     transform: rotate(360deg);
   }
 }
 
-@keyframes alibi-num-pop {
+@keyframes echo-num-pop {
   0% {
     transform: scale(0.84);
     opacity: 0.7;
@@ -1725,7 +1725,7 @@ dialog.alibi-dialog[open]::backdrop {
   }
 }
 
-@keyframes alibi-chip-pop {
+@keyframes echo-chip-pop {
   0% {
     transform: scale(0.92);
   }
@@ -1737,7 +1737,7 @@ dialog.alibi-dialog[open]::backdrop {
   }
 }
 
-@keyframes alibi-check-in {
+@keyframes echo-check-in {
   0% {
     transform: scale(0.4) rotate(-20deg);
     opacity: 0;
@@ -1748,7 +1748,7 @@ dialog.alibi-dialog[open]::backdrop {
   }
 }
 
-@keyframes alibi-word-pop {
+@keyframes echo-word-pop {
   0% {
     transform: scale(0.92);
     opacity: 0.75;
@@ -1759,7 +1759,7 @@ dialog.alibi-dialog[open]::backdrop {
   }
 }
 
-@keyframes alibi-shake {
+@keyframes echo-shake {
   0%, 100% {
     transform: translateX(0);
   }
@@ -1865,7 +1865,7 @@ dialog.alibi-dialog[open]::backdrop {
   .badge,
   .pill[aria-pressed="true"],
   .status-note,
-  dialog.alibi-dialog {
+  dialog.echo-dialog {
     border: 1px solid CanvasText;
   }
   .btn-primary,
@@ -2122,7 +2122,7 @@ dialog.alibi-dialog[open]::backdrop {
 
 @media (prefers-reduced-motion: no-preference) {
   .pop2-dial-error {
-    animation: alibi-shake 280ms ease-in-out both;
+    animation: echo-shake 280ms ease-in-out both;
   }
 }
 
@@ -3168,11 +3168,11 @@ dialog.alibi-dialog[open]::backdrop {
 
 @media (prefers-reduced-motion: no-preference) {
   .pop-cel-ring-fill {
-    animation: alibi-pop-ring-draw 920ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: echo-pop-ring-draw 920ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 }
 
-@keyframes alibi-pop-ring-draw {
+@keyframes echo-pop-ring-draw {
   from {
     stroke-dashoffset: 289;
   }
@@ -3327,11 +3327,11 @@ dialog.alibi-dialog[open]::backdrop {
 
 @media (prefers-reduced-motion: no-preference) {
   .sum-ring-fill {
-    animation: alibi-ring-draw 920ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: echo-ring-draw 920ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 }
 
-@keyframes alibi-ring-draw {
+@keyframes echo-ring-draw {
   from {
     stroke-dashoffset: 352;
   }
@@ -3409,7 +3409,7 @@ dialog.alibi-dialog[open]::backdrop {
 
 @media (prefers-reduced-motion: no-preference) {
   .sum-stat-card {
-    animation: alibi-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: echo-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
     animation-delay: calc(var(--i, 0) * 60ms + 100ms);
   }
 }

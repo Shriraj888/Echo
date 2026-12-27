@@ -104,11 +104,11 @@ app.use(
 
 app.listen(CONFIG.port, CONFIG.host, () => {
   console.info(
-    `[alibi-server] listening on http://${CONFIG.host}:${CONFIG.port} (sarvamConfigured=${isSarvamConfigured()})`
+    `[echo-server] listening on http://${CONFIG.host}:${CONFIG.port} (sarvamConfigured=${isSarvamConfigured()})`
   );
   if (!CONFIG.extensionOrigin) {
     console.warn(
-      "[alibi-server] EXTENSION_ORIGIN is not set; allowing any chrome-extension:// origin. Set EXTENSION_ORIGIN in server/.env to lock down access."
+      "[echo-server] EXTENSION_ORIGIN is not set; allowing any chrome-extension:// origin. Set EXTENSION_ORIGIN in server/.env to lock down access."
     );
   }
 });

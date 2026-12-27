@@ -72,12 +72,12 @@ export const CONFIG = {
 
   // Alarm names
   alarms: {
-    sessionEnd: "alibi:session-end",
-    dwellRecheck: "alibi:dwell-recheck",
-    breakEnd: "alibi:break-end",
-    ringTimeout: "alibi:ring-timeout",
-    answerTimeout: "alibi:answer-timeout",
-    graceEnd: "alibi:grace-end",
-    cooldownEnd: "alibi:cooldown-end",
+    sessionEnd: "echo:session-end",
+    dwellRecheck: "echo:dwell-recheck",
+    breakEnd: "echo:break-end",
+    ringTimeout: "echo:ring-timeout",
+    answerTimeout: "echo:answer-timeout",
+    graceEnd: "echo:grace-end",
+    cooldownEnd: "echo:cooldown-end",
   },
 } as const;

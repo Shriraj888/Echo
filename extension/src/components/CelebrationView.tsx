@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { computeSummaryMetrics, formatDurationShort, type CelebrationTier } from "../lib/summary";
 import type { SessionSummary, Verdict } from "../lib/types";
 import { CelebrationCanvas } from "./CelebrationCanvas";
-import { AlibiMark } from "./Icons";
-import { ALIBI_ORB_COLORS, SignalOrb } from "./SignalOrb";
+import { EchoMark } from "./Icons";
+import { ECHO_ORB_COLORS, SignalOrb } from "./SignalOrb";
 
 function formatClockTime(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -59,9 +59,9 @@ function playCompletionChime(tier: CelebrationTier): void {
 }
 
 function orbPaletteForTheme(theme: "sea" | "sky" | "coral") {
-  if (theme === "sea") return ALIBI_ORB_COLORS.accept;
-  if (theme === "coral") return ALIBI_ORB_COLORS.reject;
-  return ALIBI_ORB_COLORS.default;
+  if (theme === "sea") return ECHO_ORB_COLORS.accept;
+  if (theme === "coral") return ECHO_ORB_COLORS.reject;
+  return ECHO_ORB_COLORS.default;
 }
 
 export function CelebrationView({
@@ -145,7 +145,7 @@ export function CelebrationView({
       <header className="pop2-top pop-cel-layer">
         <div className="brand-row">
           <span className="brand-mark">
-            <AlibiMark size={28} />
+            <EchoMark size={28} />
           </span>
           <span className="brand-word">Echo</span>
         </div>
