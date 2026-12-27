@@ -145,6 +145,7 @@ export type SpokenLine = {
   text: string;
   audioB64: string;
   fallback?: boolean;
+  fallbackVoice?: boolean;
 };
 
 export type ClassifyResponse = {
@@ -159,6 +160,7 @@ export type JudgeResponse = {
   verdict: Verdict;
   repeated: boolean;
   needsRepeat?: boolean;
+  detectedLanguage?: LanguageCode;
   reply: SpokenLine;
   debug?: {
     pSolid?: number;

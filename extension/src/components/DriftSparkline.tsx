@@ -148,8 +148,14 @@ export function DriftReadout({ lastCheck }: { lastCheck: LastCheck }) {
         waveTension={0.44}
         threshold={DRIFT_THRESHOLD_PCT}
         invertDelta
-        unit={isSyntheticBaseline ? "baseline" : labelText(activePoint.label)}
-        subtitle={cleanTitle}
+        unit={
+          lastCheck.fallback
+            ? "offline"
+            : isSyntheticBaseline
+              ? "baseline"
+              : labelText(activePoint.label)
+        }
+        subtitle={lastCheck.fallback ? lastCheck.note || "AI offline — failing open" : cleanTitle}
         showGrid
         showDelta={hasRealPrev}
         showRange

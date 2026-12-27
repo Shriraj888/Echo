@@ -22,15 +22,16 @@ export function extractHost(urlString: string | undefined): string | null {
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       return null;
     }
-    return parsed.hostname.replace(/^www\./, "").toLowerCase();
+    return parsed.hostname.replace(/^www\./, "").replace(/\.+$/, "").toLowerCase();
   } catch {
     return null;
   }
 }
 
 export function isAllowlistedHost(host: string): boolean {
-  const normalized = host.replace(/^www\./, "").toLowerCase();
+  const normalized = host.replace(/^www\./, "").replace(/\.+$/, "").toLowerCase();
   if (normalized === "[::1]" || normalized === "::1") return true;
+  if (/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(normalized)) return true;
   return CONFIG.defaultAllowlist.some(
     (allowed) => normalized === allowed || normalized.endsWith(`.${allowed}`)
   );

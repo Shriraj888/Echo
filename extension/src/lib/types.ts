@@ -149,6 +149,7 @@ export type SpokenLine = {
   text: string;
   audioB64: string;
   fallback?: boolean;
+  fallbackVoice?: boolean;
 };
 
 export type SuspectState = {
@@ -223,6 +224,7 @@ export type LastCheck = {
   pDrift: number;
   at: number;
   note?: string;
+  fallback?: boolean;
   history?: DriftPoint[];
 };
 

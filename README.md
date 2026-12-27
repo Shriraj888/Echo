@@ -16,8 +16,7 @@
 ![Sarvam products](https://img.shields.io/badge/Sarvam%20products-5-6d28d9)
 ![Chrome](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4)
 
-**[Live site](https://echo-hera.vercel.app/)**
-<!-- ADD when ready: **[2-minute demo](URL)** -->
+**[Live site](https://echo-hera.vercel.app/)** · **[Demo video](https://youtu.be/3kGeJJyBF8A)**
 
 </div>
 
@@ -98,6 +97,8 @@ cd extension && npm install && npm run build
 
 **Try it in a minute:** set the task to `fix React login bug`, open a gaming video, wait 20 seconds and answer the call with "just one video".
 
+**If it doesn't ring:** open `http://localhost:8787/api/health` and confirm `{"ok":true,"sarvamConfigured":true}`. If `sarvamConfigured` is `false`, check `SARVAM_API_KEY` in `server/.env` and restart the server. Also make sure the drifting Chrome window stays focused (Echo pauses calls while you are in another app).
+
 ## Architecture
 
 ```mermaid
@@ -156,7 +157,7 @@ Thresholds live in [`config.ts`](server/src/config.ts): drift `0.65`, accept `0.
 
 ## Evaluation
 
-[`eval/`](eval) holds 42 labelled tab cases and 30 excuse cases, including YouTube edge cases and a prompt-injection title.
+[`eval/`](eval) holds 42 labelled tab cases and 34 excuse cases (including 4 round-2 follow-up cases), YouTube edge cases, and a prompt-injection title.
 
 ```bash
 cd eval && npm install && npm run eval    # server must be running

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import multer from "multer";
 import { z } from "zod";
+import { audioFileFilter, isLikelyAudioBuffer } from "../audio.js";
 import { CONFIG } from "../config.js";
 import { getLine } from "../lines.js";
 import {
@@ -9,23 +10,25 @@ import {
   parseJsonField,
   tabContextSchema,
 } from "../schemas.js";
-import { synthesizeSpeech } from "../sarvam/bulbul.js";
+import { synthesizeSpeechWithFallback } from "../sarvam/bulbul.js";
 import { generateVerdictReply } from "../sarvam/chat.js";
 import { SarvamApiError } from "../sarvam/client.js";
 import { judgeExcuseWithPrism } from "../sarvam/prism.js";
 import { transcribeAudio } from "../sarvam/stt.js";
-import type {
-  ExcuseHistoryItem,
-  JudgeResponse,
-  LanguageCode,
-  TabContext,
-  Verdict,
-  VoiceSource,
+import {
+  isLanguageCode,
+  type ExcuseHistoryItem,
+  type JudgeResponse,
+  type LanguageCode,
+  type TabContext,
+  type Verdict,
+  type VoiceSource,
 } from "../types.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: CONFIG.maxUploadBytes, files: 1 },
+  fileFilter: audioFileFilter,
 });
 
 export const judgeRouter = Router();
@@ -36,9 +39,30 @@ type VoiceTarget = {
   speaker?: string;
 };
 
+function normalizeSttLanguage(raw: string | undefined): LanguageCode | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed === "or-IN") return "od-IN";
+  return isLanguageCode(trimmed) ? trimmed : undefined;
+}
+
+function resolveReplyLanguage(
+  sessionLang: LanguageCode,
+  detectedLang: LanguageCode | undefined
+): LanguageCode {
+  if (!detectedLang || detectedLang === sessionLang) return sessionLang;
+  if (sessionLang === "hinglish" && (detectedLang === "hi-IN" || detectedLang === "en-IN")) {
+    return sessionLang;
+  }
+  if (sessionLang !== "en-IN" && detectedLang === "en-IN") {
+    return sessionLang;
+  }
+  return detectedLang;
+}
+
 async function synthesizeSafe(voice: VoiceTarget, text: string, language: LanguageCode) {
   try {
-    const speech = await synthesizeSpeech({
+    const speech = await synthesizeSpeechWithFallback({
       voiceSource: voice.voiceSource,
       voiceId: voice.voiceId,
       speaker: voice.speaker,
@@ -46,7 +70,12 @@ async function synthesizeSafe(voice: VoiceTarget, text: string, language: Langua
       language,
       outputAudioCodec: "wav",
     });
-    return { text, audioB64: speech.audioB64, fallback: false };
+    return {
+      text,
+      audioB64: speech.audioB64,
+      fallback: false,
+      ...(speech.fallbackVoice ? { fallbackVoice: true } : {}),
+    };
   } catch {
     return { text, audioB64: "", fallback: true };
   }
@@ -118,6 +147,7 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
   const round2ProbeQuestion = round === 2 ? probeQuestion : undefined;
 
   let transcript = (typedExcuse ?? "").trim();
+  let detectedLanguage: LanguageCode | undefined;
 
   // 1. Transcribe audio if no typed excuse was supplied.
   if (!transcript) {
@@ -130,6 +160,10 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
     // fall through to the empty-transcript handler (ask once to repeat, then reject)
     // instead of returning 400 (which would fail open and grant free grace).
     if (req.file.size > 0) {
+      if (!isLikelyAudioBuffer(req.file.buffer)) {
+        res.status(400).json({ error: "Unsupported audio format", code: "UNSUPPORTED_AUDIO" });
+        return;
+      }
       try {
         const stt = await transcribeAudio({
           buffer: req.file.buffer,
@@ -137,6 +171,7 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
           mimeType: req.file.mimetype || "audio/webm",
         });
         transcript = stt.transcript.trim();
+        detectedLanguage = normalizeSttLanguage(stt.languageCode);
       } catch (err) {
         if (err instanceof SarvamApiError && err.status === 429) {
           res.status(429).json({ error: "Rate limited" });
@@ -155,6 +190,8 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
       }
     }
   }
+
+  const replyLanguage = resolveReplyLanguage(language, detectedLanguage);
 
   // 2. Empty transcript: ask once to repeat, then reject.
   if (!transcript) {
@@ -232,22 +269,23 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
       round,
       firstExcuse: round2FirstExcuse,
       probeQuestion: round2ProbeQuestion,
-      language,
+      language: replyLanguage,
     });
   } catch {
     replyText = "";
   }
 
   if (!replyText) {
-    replyText = getLine(fallbackMoment, language);
+    replyText = getLine(fallbackMoment, replyLanguage);
   }
 
-  const reply = await synthesizeSafe(voice, replyText, language);
+  const reply = await synthesizeSafe(voice, replyText, replyLanguage);
 
   const payload: JudgeResponse = {
     transcript,
     verdict,
     repeated,
+    ...(detectedLanguage ? { detectedLanguage } : {}),
     reply,
     debug: {
       pSolid: scores.pSolid,

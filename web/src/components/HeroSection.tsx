@@ -149,63 +149,63 @@ export function HeroSection() {
 
           <div data-parallax-fg="-34">
             <div className="hero-device-wrap" data-hero-device="">
-            <div className="hero-device" data-tone={current.tone} aria-live="polite">
-              <div className="hero-device-top">
-                <span className="brand-row">
-                  <span className="brand-mark" style={{ width: 26, height: 26 }}>
-                    <AlibiMark size={26} />
+              <div className="hero-device" data-tone={current.tone} aria-live="polite">
+                <div className="hero-device-top">
+                  <span className="brand-row">
+                    <span className="brand-mark" style={{ width: 26, height: 26 }}>
+                      <AlibiMark size={26} />
+                    </span>
+                    <span className="brand-word" style={{ fontSize: 15 }}>Echo</span>
                   </span>
-                  <span className="brand-word" style={{ fontSize: 15 }}>Echo</span>
-                </span>
-                <span className={`tone-text ${current.statusTone}`}>
-                  {current.pulsing && <span className="live-dot live-dot-pulse" aria-hidden="true" />}
-                  {current.statusText}
-                </span>
-              </div>
-
-              <div className="hero-device-stage">
-                <div className="hero-device-orb">
-                  {current.id === "ringing" && (
-                    <>
-                      <div className="orb-ring orb-ring-pulse" aria-hidden="true" />
-                      <div className="orb-ring orb-ring-delayed orb-ring-pulse-delayed" aria-hidden="true" />
-                    </>
-                  )}
-                  <div className="orb-frame-ring" data-accent={current.frameAccent} aria-hidden="true" />
-                  <SignalOrb
-                    state={current.orbState}
-                    size={122}
-                    color={current.orbColors.color}
-                    highlight={current.orbColors.highlight}
-                    ariaLabel={`Echo preview orb in ${current.label} state`}
-                  />
+                  <span className={`tone-text ${current.statusTone}`}>
+                    {current.pulsing && <span className="live-dot live-dot-pulse" aria-hidden="true" />}
+                    {current.statusText}
+                  </span>
                 </div>
 
-                {current.timer && <div className="hero-device-timer">{current.timer}</div>}
-                <span className="hero-device-host">{current.host}</span>
-                <p className="hero-device-caption">{current.caption}</p>
+                <div className="hero-device-stage">
+                  <div className="hero-device-orb">
+                    {current.id === "ringing" && (
+                      <>
+                        <div className="orb-ring orb-ring-pulse" aria-hidden="true" />
+                        <div className="orb-ring orb-ring-delayed orb-ring-pulse-delayed" aria-hidden="true" />
+                      </>
+                    )}
+                    <div className="orb-frame-ring" data-accent={current.frameAccent} aria-hidden="true" />
+                    <SignalOrb
+                      state={current.orbState}
+                      size={122}
+                      color={current.orbColors.color}
+                      highlight={current.orbColors.highlight}
+                      ariaLabel={`Echo preview orb in ${current.label} state`}
+                    />
+                  </div>
+
+                  {current.timer && <div className="hero-device-timer">{current.timer}</div>}
+                  <span className="hero-device-host">{current.host}</span>
+                  <p className="hero-device-caption">{current.caption}</p>
+                </div>
+
+                <div className="hero-device-dock">
+                  <span>{current.dockLeft}</span>
+                  <span>{current.dockRight}</span>
+                </div>
               </div>
 
-              <div className="hero-device-dock">
-                <span>{current.dockLeft}</span>
-                <span>{current.dockRight}</span>
+              <div className="text-tab-row" role="group" aria-label="Preview Echo extension states">
+                {HERO_STATES.map((state) => (
+                  <button
+                    key={state.id}
+                    type="button"
+                    className="text-tab"
+                    aria-pressed={selectedId === state.id}
+                    onClick={() => setSelectedId(state.id)}
+                  >
+                    {state.label}
+                  </button>
+                ))}
               </div>
             </div>
-
-            <div className="text-tab-row" role="group" aria-label="Preview Echo extension states">
-              {HERO_STATES.map((state) => (
-                <button
-                  key={state.id}
-                  type="button"
-                  className="text-tab"
-                  aria-pressed={selectedId === state.id}
-                  onClick={() => setSelectedId(state.id)}
-                >
-                  {state.label}
-                </button>
-              ))}
-            </div>
-          </div>
           </div>
         </div>
       </div>

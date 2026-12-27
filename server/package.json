@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/reliability.test.ts",
     "smoke:voice": "tsx scripts/smoke-voice.ts"
   },
   "dependencies": {

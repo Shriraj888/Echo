@@ -30,7 +30,7 @@ export function EvalAndPrivacySection() {
 
         <div className="card eval-strip" data-slide-item="">
           <span>
-            Eval suite: <strong>42 tab cases</strong> · <strong>30 excuse cases</strong>
+            Eval suite: <strong>42 tab cases</strong> · <strong>34 excuse cases</strong>
           </span>
           {DECISION_THRESHOLDS.map((t) => (
             <span key={t.key} className="mono" style={{ fontSize: 12.5 }}>

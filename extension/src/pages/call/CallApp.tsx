@@ -596,8 +596,21 @@ export function CallApp() {
         )}
 
         {(call.phase === "SPEAKING" || call.phase === "LISTENING") && (
-          <div className="caption-box enter-rise" aria-live="polite">
-            {caption || call.opening?.text || "Connecting…"}
+          <div className="stack-xs enter-rise">
+            {call.round === 2 && call.transcript && (
+              <div className="xs muted" style={{ textAlign: "center", maxWidth: 310 }}>
+                Heard: “{call.transcript}”
+              </div>
+            )}
+            <div className="caption-box" aria-live="polite">
+              {caption || call.opening?.text || "Connecting…"}
+            </div>
+            {((call.round === 1 && !call.needsRepeat && call.opening?.fallbackVoice) ||
+              ((call.round === 2 || call.needsRepeat) && call.reply?.fallbackVoice)) && (
+              <div className="xs dim" style={{ textAlign: "center" }}>
+                Cloned voice unavailable — using backup voice.
+              </div>
+            )}
           </div>
         )}
 
@@ -719,7 +732,17 @@ export function CallApp() {
             <span className="badge badge-mocha" style={{ alignSelf: "center" }}>
               <CheckIcon size={12} /> 5 minutes granted
             </span>
+            {call.transcript && (
+              <div className="xs muted" style={{ textAlign: "center", maxWidth: 310 }}>
+                Heard: “{call.transcript}”
+              </div>
+            )}
             {caption && <div className="caption-box">{caption}</div>}
+            {call.reply?.fallbackVoice && (
+              <div className="xs dim" style={{ textAlign: "center" }}>
+                Cloned voice unavailable — using backup voice.
+              </div>
+            )}
           </div>
         )}
 
@@ -730,7 +753,17 @@ export function CallApp() {
                 Repeated excuse
               </span>
             )}
+            {call.transcript && (
+              <div className="xs muted" style={{ textAlign: "center", maxWidth: 310 }}>
+                Heard: “{call.transcript}”
+              </div>
+            )}
             {caption && <div className="caption-box">{caption}</div>}
+            {call.reply?.fallbackVoice && (
+              <div className="xs dim" style={{ textAlign: "center" }}>
+                Cloned voice unavailable — using backup voice.
+              </div>
+            )}
             <div className="call-panel stack-xs" style={{ alignItems: "center" }}>
               {rejectCountdownActive ? (
                 <>

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { getOpeningLine } from "../lines.js";
 import { openingBodySchema } from "../schemas.js";
-import { synthesizeSpeech } from "../sarvam/bulbul.js";
+import { synthesizeSpeechWithFallback } from "../sarvam/bulbul.js";
 import { generateOpeningReply } from "../sarvam/chat.js";
 import { SarvamApiError } from "../sarvam/client.js";
 
@@ -36,7 +36,7 @@ openingRouter.post("/", async (req, res) => {
   }
 
   try {
-    const speech = await synthesizeSpeech({
+    const speech = await synthesizeSpeechWithFallback({
       voiceSource: parsed.data.voiceSource,
       voiceId: parsed.data.voiceId,
       speaker: parsed.data.speaker,
@@ -49,6 +49,7 @@ openingRouter.post("/", async (req, res) => {
       text,
       audioB64: speech.audioB64,
       fallback: false,
+      ...(speech.fallbackVoice ? { fallbackVoice: true } : {}),
     });
   } catch (err) {
     if (err instanceof SarvamApiError && err.status === 429) {

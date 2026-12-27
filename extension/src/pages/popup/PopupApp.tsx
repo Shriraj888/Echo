@@ -3,7 +3,7 @@ import { CelebrationView } from "../../components/CelebrationView";
 import { DriftReadout } from "../../components/DriftSparkline";
 import { AlertIcon, AlibiMark, CoffeeIcon } from "../../components/Icons";
 import { ALIBI_ORB_COLORS, SignalOrb } from "../../components/SignalOrb";
-import { deleteVoiceApi } from "../../lib/api";
+import { checkHealth, deleteVoiceApi } from "../../lib/api";
 import { CONFIG } from "../../lib/config";
 import { computeSummaryMetrics, formatDurationShort } from "../../lib/summary";
 import {
@@ -71,9 +71,21 @@ export function PopupApp() {
   const [durationPop, setDurationPop] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [viewingRecap, setViewingRecap] = useState(false);
+  const [serverStatus, setServerStatus] = useState<"checking" | "ok" | "offline" | "unconfigured">("checking");
 
   const deleteDialogRef = useRef<HTMLDialogElement | null>(null);
   const langInitializedRef = useRef(false);
+  const serverStatusRef = useRef(serverStatus);
+  serverStatusRef.current = serverStatus;
+
+  async function refreshServerStatus() {
+    const health = await checkHealth();
+    if (!health.ok) {
+      setServerStatus("offline");
+      return;
+    }
+    setServerStatus(health.sarvamConfigured ? "ok" : "unconfigured");
+  }
 
   async function refresh() {
     const resp = (await chrome.runtime.sendMessage({ type: "GET_STATE" } satisfies RuntimeMessage)) as StorageShape;
@@ -86,14 +98,26 @@ export function PopupApp() {
 
   useEffect(() => {
     void refresh();
+    void refreshServerStatus();
     const interval = window.setInterval(() => setNow(Date.now()), 1000);
+    const healthInterval = window.setInterval(() => {
+      if (serverStatusRef.current !== "ok") {
+        void refreshServerStatus();
+      }
+    }, 30_000);
     const onChanged = () => {
       void refresh();
     };
+    const onFocus = () => {
+      void refreshServerStatus();
+    };
     chrome.storage.onChanged.addListener(onChanged);
+    window.addEventListener("focus", onFocus);
     return () => {
       window.clearInterval(interval);
+      window.clearInterval(healthInterval);
       chrome.storage.onChanged.removeListener(onChanged);
+      window.removeEventListener("focus", onFocus);
     };
   }, []);
 
@@ -573,6 +597,24 @@ export function PopupApp() {
         <div className="status-note status-note-coral small" role="alert">
           <AlertIcon size={14} />
           <span>{statusError}</span>
+        </div>
+      )}
+
+      {serverStatus === "offline" && (
+        <div className="status-note status-note-coral small" role="alert">
+          <AlertIcon size={14} />
+          <span>
+            Server offline at <code>{CONFIG.apiBaseUrl}</code> — failing open.
+          </span>
+        </div>
+      )}
+
+      {serverStatus === "unconfigured" && (
+        <div className="status-note small" role="alert">
+          <AlertIcon size={14} />
+          <span>
+            <code>SARVAM_API_KEY</code> missing in <code>server/.env</code>.
+          </span>
         </div>
       )}
 

@@ -20,6 +20,53 @@ type PrismResponse = {
   request_id?: string;
 };
 
+function readOptionalProbability(
+  probs: Record<string, unknown>,
+  key: string,
+  label: string
+): number | undefined {
+  if (!(key in probs) || probs[key] === undefined) {
+    return undefined;
+  }
+  const value = probs[key];
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1) {
+    throw new SarvamApiError(`Invalid Prism probability "${key}" for ${label}`, 502, {
+      code: "BAD_PRISM_RESPONSE",
+    });
+  }
+  return value;
+}
+
+function readChoiceProbabilities(
+  rawProbs: unknown,
+  keys: readonly string[],
+  label: string
+): Record<string, number> {
+  if (!rawProbs || typeof rawProbs !== "object" || Array.isArray(rawProbs)) {
+    throw new SarvamApiError(`Missing Prism probabilities for ${label}`, 502, {
+      code: "BAD_PRISM_RESPONSE",
+    });
+  }
+  const probs = rawProbs as Record<string, unknown>;
+  let validCount = 0;
+  const out: Record<string, number> = {};
+  for (const key of keys) {
+    const val = readOptionalProbability(probs, key, label);
+    if (val !== undefined) {
+      validCount++;
+      out[key] = val;
+    } else {
+      out[key] = 0;
+    }
+  }
+  if (validCount === 0) {
+    throw new SarvamApiError(`Empty Prism probabilities for ${label}`, 502, {
+      code: "BAD_PRISM_RESPONSE",
+    });
+  }
+  return out;
+}
+
 const SYNTHETIC_EXCUSE_MARKERS = new Set([
   "(no answer)",
   "(call closed)",
@@ -102,10 +149,14 @@ export async function classifyTab(params: {
     });
   }
 
-  const probs = answer.probabilities ?? {};
-  const pOnTask = Number(probs.on_task ?? 0);
-  const pUnsure = Number(probs.unsure ?? 0);
-  const pDrift = Number(probs.drifting ?? 0);
+  const probs = readChoiceProbabilities(
+    answer.probabilities,
+    ["on_task", "unsure", "drifting"],
+    "prism.classify"
+  );
+  const pOnTask = probs.on_task ?? 0;
+  const pUnsure = probs.unsure ?? 0;
+  const pDrift = probs.drifting ?? 0;
 
   let label: TabLabel;
   if (pDrift >= CONFIG.thresholds.driftTrigger) {
@@ -190,14 +241,32 @@ export async function judgeExcuseWithPrism(params: {
   }
 
   const repeatedAns = result.answers?.repeated;
-  const pRepeated =
-    repeatedAns && repeatedAns.type === "noul" ? Number(repeatedAns.noul ?? 0) : 0;
+  let pRepeated = 0;
+  if (prevTexts.length > 0) {
+    if (
+      !repeatedAns ||
+      repeatedAns.type !== "noul" ||
+      typeof repeatedAns.noul !== "number" ||
+      !Number.isFinite(repeatedAns.noul) ||
+      repeatedAns.noul < 0 ||
+      repeatedAns.noul > 1
+    ) {
+      throw new SarvamApiError("Invalid Prism repeated response for excuse judgement", 502, {
+        code: "BAD_PRISM_RESPONSE",
+      });
+    }
+    pRepeated = repeatedAns.noul;
+  }
 
-  const qProbs = quality.probabilities ?? {};
+  const qProbs = readChoiceProbabilities(
+    quality.probabilities,
+    ["solid", "vague", "weak"],
+    "prism.judge"
+  );
   return {
-    pSolid: Number(qProbs.solid ?? 0),
-    pVague: Number(qProbs.vague ?? 0),
-    pWeak: Number(qProbs.weak ?? 0),
+    pSolid: qProbs.solid ?? 0,
+    pVague: qProbs.vague ?? 0,
+    pWeak: qProbs.weak ?? 0,
     pRepeated,
   };
 }

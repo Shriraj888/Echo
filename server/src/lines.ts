@@ -137,7 +137,7 @@ export function getLine(moment: LineMoment, language: LanguageCode, task?: strin
   if (!template.includes("{task}")) {
     return template;
   }
-  return template.replace("{task}", sanitizeTaskForSpeech(task ?? "your task"));
+  return template.replace("{task}", () => sanitizeTaskForSpeech(task ?? "your task"));
 }
 
 export function getOpeningLine(language: LanguageCode, task: string, callNumber: number): string {

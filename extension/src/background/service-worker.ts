@@ -140,6 +140,11 @@ async function fireDwellIfStillSuspect(): Promise<void> {
     await clearSuspectState();
     return;
   }
+  const activeWin = await chrome.windows.get(activeTab.windowId).catch(() => null);
+  if (!activeWin || !activeWin.focused) {
+    await clearSuspectState();
+    return;
+  }
 
   if (isHostGraced(state.session, suspect.tab.host)) {
     await clearSuspectState();
@@ -178,6 +183,11 @@ async function evaluateActiveTab(): Promise<void> {
     await clearSuspectState();
     return;
   }
+  const activeWin = await chrome.windows.get(activeTab.windowId).catch(() => null);
+  if (!activeWin || !activeWin.focused) {
+    await clearSuspectState();
+    return;
+  }
 
   const host = extractHost(activeTab.url);
   if (!host || isHostGraced(state.session, host)) {
@@ -195,6 +205,7 @@ async function evaluateActiveTab(): Promise<void> {
   const cacheKey = makeCacheKey(state.session.task, tabContext);
   let label = state.classifyCache[cacheKey]?.label;
   let pDrift = state.classifyCache[cacheKey]?.pDrift ?? 0;
+  let isFallback = false;
 
   if (!label) {
     const res = await classifyTabApi({
@@ -221,6 +232,7 @@ async function evaluateActiveTab(): Promise<void> {
 
     label = res.label;
     pDrift = res.pDrift;
+    isFallback = Boolean(res.fallback);
 
     if (!res.fallback) {
       await saveCache({
@@ -250,7 +262,9 @@ async function evaluateActiveTab(): Promise<void> {
     (latestAfterClassify.session?.callsMade ?? 0) >= CONFIG.maxCallsPerSession;
 
   let note: string | undefined;
-  if (label === "drifting") {
+  if (isFallback) {
+    note = "AI offline — failing open";
+  } else if (label === "drifting") {
     if (maxReached) note = "Max calls reached";
     else if (inCooldown) note = "Cooldown active";
     else note = "Calling in 20s";
@@ -273,7 +287,7 @@ async function evaluateActiveTab(): Promise<void> {
     lastPoint.host === tabContext.host &&
     Math.abs(lastPoint.p - pDrift) < 0.005 &&
     checkAt - lastPoint.at < 2_000;
-  const nextHistory = isDuplicatePoint
+  const nextHistory = isFallback || isDuplicatePoint
     ? prevHistory
     : [
         ...prevHistory.slice(-23),
@@ -296,6 +310,7 @@ async function evaluateActiveTab(): Promise<void> {
       pDrift,
       at: checkAt,
       note,
+      fallback: isFallback || undefined,
       history: nextHistory,
     },
   });
@@ -387,7 +402,10 @@ chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
 });
 
 chrome.windows.onFocusChanged.addListener((windowId) => {
-  if (windowId === chrome.windows.WINDOW_ID_NONE) return;
+  if (windowId === chrome.windows.WINDOW_ID_NONE) {
+    void clearSuspectState();
+    return;
+  }
   scheduleEvaluation();
 });
 

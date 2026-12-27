@@ -1,5 +1,6 @@
 import { Router } from "express";
 import multer from "multer";
+import { audioFileFilter, isLikelyAudioBuffer } from "../audio.js";
 import { CONFIG } from "../config.js";
 import {
   createVoiceBodySchema,
@@ -13,6 +14,7 @@ import { createVoice, deleteVoice } from "../sarvam/voice.js";
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: CONFIG.maxUploadBytes, files: 1 },
+  fileFilter: audioFileFilter,
 });
 
 export const voiceRouter = Router();
@@ -67,6 +69,10 @@ voiceRouter.post("/", upload.single("file"), async (req, res) => {
 
   if (!req.file || req.file.size === 0) {
     res.status(400).json({ error: "Voice audio file is required" });
+    return;
+  }
+  if (!isLikelyAudioBuffer(req.file.buffer)) {
+    res.status(400).json({ error: "Unsupported audio format", code: "UNSUPPORTED_AUDIO" });
     return;
   }
 

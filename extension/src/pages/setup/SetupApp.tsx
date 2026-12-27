@@ -296,7 +296,7 @@ export function SetupApp() {
       rafRef.current = null;
     }
     if (audioCtxRef.current) {
-      void audioCtxRef.current.close().catch(() => {});
+      void audioCtxRef.current.close().catch(() => { });
       audioCtxRef.current = null;
     }
     setLevel(0);
@@ -814,7 +814,7 @@ export function SetupApp() {
 
       // Best-effort cleanup of the previous clone so repeated re-records don't hit tier limits.
       if (oldVoiceId && oldVoiceId !== result.voiceId) {
-        void deleteVoiceApi(oldVoiceId).catch(() => {});
+        void deleteVoiceApi(oldVoiceId).catch(() => { });
       }
     } catch (err) {
       if (err instanceof ApiError && Array.isArray(err.failureReasons) && err.failureReasons.length > 0) {
@@ -1011,62 +1011,62 @@ export function SetupApp() {
 
           {voiceMode === "clone" ? (
             <nav className="set2-steps" aria-label="Setup progress">
-            <span
-              key={consent ? "s1-done" : "s1-todo"}
-              className={`set2-step${consent ? " chip-pop" : ""}`}
-              data-done={consent}
-              data-active={!consent}
-            >
-              {consent && (
-                <span className="check-pop">
-                  <CheckIcon size={12} />
-                </span>
-              )}
-              Consent
-            </span>
-            <span className="set2-step-sep" aria-hidden="true" />
-            <span
-              key={micReady || completed ? "s2-done" : "s2-todo"}
-              className={`set2-step${micReady || completed ? " chip-pop" : ""}`}
-              data-done={micReady || completed}
-              data-active={consent && !micReady && !completed}
-            >
-              {(micReady || completed) && (
-                <span className="check-pop">
-                  <CheckIcon size={12} />
-                </span>
-              )}
-              Mic
-            </span>
-            <span className="set2-step-sep" aria-hidden="true" />
-            <span
-              key={completed ? "s3-done" : "s3-todo"}
-              className={`set2-step${completed ? " chip-pop" : ""}`}
-              data-done={completed}
-              data-active={consent && micReady && !completed}
-            >
-              {completed && (
-                <span className="check-pop">
-                  <CheckIcon size={12} />
-                </span>
-              )}
-              Read
-            </span>
-            <span className="set2-step-sep" aria-hidden="true" />
-            <span
-              key={saved ? "s4-done" : "s4-todo"}
-              className={`set2-step${saved ? " chip-pop" : ""}`}
-              data-done={saved}
-              data-active={completed && !saved}
-            >
-              {saved && (
-                <span className="check-pop">
-                  <CheckIcon size={12} />
-                </span>
-              )}
-              Save
-            </span>
-          </nav>
+              <span
+                key={consent ? "s1-done" : "s1-todo"}
+                className={`set2-step${consent ? " chip-pop" : ""}`}
+                data-done={consent}
+                data-active={!consent}
+              >
+                {consent && (
+                  <span className="check-pop">
+                    <CheckIcon size={12} />
+                  </span>
+                )}
+                Consent
+              </span>
+              <span className="set2-step-sep" aria-hidden="true" />
+              <span
+                key={micReady || completed ? "s2-done" : "s2-todo"}
+                className={`set2-step${micReady || completed ? " chip-pop" : ""}`}
+                data-done={micReady || completed}
+                data-active={consent && !micReady && !completed}
+              >
+                {(micReady || completed) && (
+                  <span className="check-pop">
+                    <CheckIcon size={12} />
+                  </span>
+                )}
+                Mic
+              </span>
+              <span className="set2-step-sep" aria-hidden="true" />
+              <span
+                key={completed ? "s3-done" : "s3-todo"}
+                className={`set2-step${completed ? " chip-pop" : ""}`}
+                data-done={completed}
+                data-active={consent && micReady && !completed}
+              >
+                {completed && (
+                  <span className="check-pop">
+                    <CheckIcon size={12} />
+                  </span>
+                )}
+                Read
+              </span>
+              <span className="set2-step-sep" aria-hidden="true" />
+              <span
+                key={saved ? "s4-done" : "s4-todo"}
+                className={`set2-step${saved ? " chip-pop" : ""}`}
+                data-done={saved}
+                data-active={completed && !saved}
+              >
+                {saved && (
+                  <span className="check-pop">
+                    <CheckIcon size={12} />
+                  </span>
+                )}
+                Save
+              </span>
+            </nav>
           ) : (
             <nav className="set2-steps" aria-label="Default voice progress">
               <span
@@ -1204,52 +1204,52 @@ export function SetupApp() {
           </section>
         ) : (
           <section className="set2-passage-wrap stagger-item" style={{ ["--i" as string]: 3 }}>
-          <div className="set2-passage" aria-live="off">
-            {displayWords.map((word, idx) => {
-              let cls = "word-token word-unread";
-              if (recording || completed) {
-                if (idx < wordIndex) cls = "word-token word-read";
-                else if (idx === wordIndex && recording) cls = "word-token word-current";
-              } else {
-                cls = "word-token";
-              }
-              return (
-                <span key={`${language}-${idx}`} className={cls}>
-                  {word}
+            <div className="set2-passage" aria-live="off">
+              {displayWords.map((word, idx) => {
+                let cls = "word-token word-unread";
+                if (recording || completed) {
+                  if (idx < wordIndex) cls = "word-token word-read";
+                  else if (idx === wordIndex && recording) cls = "word-token word-current";
+                } else {
+                  cls = "word-token";
+                }
+                return (
+                  <span key={`${language}-${idx}`} className={cls}>
+                    {word}
+                  </span>
+                );
+              })}
+            </div>
+
+            {(recording || completed) && (
+              <div className="set2-progress-row">
+                <div className="set2-progress-track" aria-label="Reading progress">
+                  <div
+                    className="progress-fill"
+                    data-active={recording ? "true" : "false"}
+                    style={{ width: `${readPct}%` }}
+                  />
+                </div>
+                <span className="xs dim tabular" style={{ minWidth: 34, textAlign: "right" }}>
+                  {readPct}%
                 </span>
-              );
-            })}
-          </div>
-
-          {(recording || completed) && (
-            <div className="set2-progress-row">
-              <div className="set2-progress-track" aria-label="Reading progress">
-                <div
-                  className="progress-fill"
-                  data-active={recording ? "true" : "false"}
-                  style={{ width: `${readPct}%` }}
-                />
               </div>
-              <span className="xs dim tabular" style={{ minWidth: 34, textAlign: "right" }}>
-                {readPct}%
-              </span>
-            </div>
-          )}
+            )}
 
-          {!recording && (
-            <div className="set2-passage-tools">
-              <span className="set2-coach-hint">
-                Speak with real energy and pauses — your clone copies your delivery.
-              </span>
-              <button
-                type="button"
-                className="set2-shuffle-btn"
-                onClick={shufflePassage}
-              >
-                Shuffle script
-              </button>
-            </div>
-          )}
+            {!recording && (
+              <div className="set2-passage-tools">
+                <span className="set2-coach-hint">
+                  Speak with real energy and pauses — your clone copies your delivery.
+                </span>
+                <button
+                  type="button"
+                  className="set2-shuffle-btn"
+                  onClick={shufflePassage}
+                >
+                  Shuffle script
+                </button>
+              </div>
+            )}
           </section>
         )}
 
@@ -1395,148 +1395,148 @@ export function SetupApp() {
         ) : (
           <>
             <div className="set2-consent-block" data-checked={consent ? "true" : "false"}>
-          <label className="set2-consent-row">
-            <input
-              type="checkbox"
-              checked={consent}
-              onChange={(e) => setConsent(e.target.checked)}
-            />
-            <span>This is my own voice and I consent to cloning it.</span>
-          </label>
+              <label className="set2-consent-row">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                />
+                <span>This is my own voice and I consent to cloning it.</span>
+              </label>
 
-          <div className="set2-privacy-line">
-            <span className="row-gap" style={{ gap: 6 }}>
-              <ShieldIcon size={13} />
-              Only host, page title &amp; voice sample leave Chrome.
-            </span>
-            <button
-              type="button"
-              className="set2-privacy-toggle"
-              aria-expanded={privacyOpen}
-              onClick={() => setPrivacyOpen((v) => !v)}
-            >
-              Details{" "}
-              <span className="pop2-chevron" data-open={privacyOpen ? "true" : "false"} aria-hidden="true">
-                ▾
-              </span>
-            </button>
-          </div>
+              <div className="set2-privacy-line">
+                <span className="row-gap" style={{ gap: 6 }}>
+                  <ShieldIcon size={13} />
+                  Only host, page title &amp; voice sample leave Chrome.
+                </span>
+                <button
+                  type="button"
+                  className="set2-privacy-toggle"
+                  aria-expanded={privacyOpen}
+                  onClick={() => setPrivacyOpen((v) => !v)}
+                >
+                  Details{" "}
+                  <span className="pop2-chevron" data-open={privacyOpen ? "true" : "false"} aria-hidden="true">
+                    ▾
+                  </span>
+                </button>
+              </div>
 
-          {privacyOpen && (
-            <div className="set2-privacy-detail enter-rise">
-              <strong>Sent to Sarvam:</strong> your one-time voice sample, task text, hostname,
-              page title, YouTube channel name, and spoken excuses. Full URLs, page text, and
-              keystrokes are never sent.
-              <br />
-              <strong>Stays local:</strong> your voice ID and session log live in Chrome storage.
-              Delete your voice from Sarvam and locally any time from the popup.
-              <div style={{ marginTop: 8 }}>
-                <label className="set2-raw-toggle">
-                  <input
-                    type="checkbox"
-                    checked={keepRawTone}
-                    onChange={(e) => setKeepRawTone(e.target.checked)}
-                  />
-                  <span>Quiet room: skip cloud denoising to keep raw voice tone &amp; breath</span>
+              {privacyOpen && (
+                <div className="set2-privacy-detail enter-rise">
+                  <strong>Sent to Sarvam:</strong> your one-time voice sample, task text, hostname,
+                  page title, YouTube channel name, and spoken excuses. Full URLs, page text, and
+                  keystrokes are never sent.
+                  <br />
+                  <strong>Stays local:</strong> your voice ID and session log live in Chrome storage.
+                  Delete your voice from Sarvam and locally any time from the popup.
+                  <div style={{ marginTop: 8 }}>
+                    <label className="set2-raw-toggle">
+                      <input
+                        type="checkbox"
+                        checked={keepRawTone}
+                        onChange={(e) => setKeepRawTone(e.target.checked)}
+                      />
+                      <span>Quiet room: skip cloud denoising to keep raw voice tone &amp; breath</span>
+                    </label>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="set2-controls">
+              <div className="set2-controls-left">
+                <label
+                  className="pop2-lang-select-wrap pop2-lang-select-wide"
+                  data-disabled={recording ? "true" : "false"}
+                  title={`${activeLangOption.label}${activeLangOption.nativeLabel !== activeLangOption.label ? ` · ${activeLangOption.nativeLabel}` : ""}`}
+                >
+                  <span className="pop2-lang-select-display" aria-hidden="true">
+                    <span>{activeLangOption.label}</span>
+                    {activeLangOption.nativeLabel !== activeLangOption.label && (
+                      <span className="pop2-lang-select-sub">{activeLangOption.nativeLabel}</span>
+                    )}
+                    <span className="pop2-chevron">▾</span>
+                  </span>
+                  <select
+                    className="pop2-lang-select-native"
+                    aria-label="Language"
+                    disabled={recording}
+                    value={language}
+                    onChange={(e) => switchLanguage(e.target.value as LanguageCode)}
+                  >
+                    {LANGUAGE_OPTIONS.map((opt) => (
+                      <option key={opt.code} value={opt.code}>
+                        {opt.nativeLabel !== opt.label ? `${opt.label} · ${opt.nativeLabel}` : opt.label}
+                      </option>
+                    ))}
+                  </select>
                 </label>
+
+                <button
+                  type="button"
+                  className="popup-secondary-cream set2-mic-btn"
+                  onClick={() => void requestMic()}
+                  disabled={micReady}
+                >
+                  {micReady ? (
+                    <span className="check-pop">
+                      <CheckIcon size={13} />
+                    </span>
+                  ) : (
+                    <MicIcon size={13} />
+                  )}
+                  <span>{micReady ? "Mic live" : "Allow mic"}</span>
+                  {micReady && (
+                    <span className="set2-mic-mini-meter" aria-label="Microphone level">
+                      <span className="set2-mic-mini-fill" style={{ width: `${level}%` }} />
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              <div className="set2-controls-right">
+                {!recording ? (
+                  <button
+                    type="button"
+                    className={completed ? "popup-secondary-cream set2-primary-pill" : "popup-cta-dark set2-primary-pill"}
+                    onClick={() => void startRecording()}
+                    disabled={!consent || saving}
+                  >
+                    {completed ? "Re-record" : "Start recording"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="popup-secondary-cream set2-primary-pill"
+                    onClick={() => discardRecording("Recording discarded. Try again whenever you're ready.")}
+                  >
+                    Discard
+                  </button>
+                )}
+
+                {(completed || saved) && !recording && (
+                  <button
+                    type="button"
+                    className="popup-cta-dark set2-primary-pill"
+                    onClick={() => (saved && !recordedBlob ? window.close() : void handleSave())}
+                    disabled={saved && !recordedBlob ? false : saving || !consent || !completed || !recordedBlob}
+                  >
+                    {saving && <span className="spinner-inline" aria-hidden="true" />}
+                    {saving ? "Saving…" : saved && !recordedBlob ? "Done" : saved ? "Replace voice" : "Save voice"}
+                  </button>
+                )}
               </div>
             </div>
-          )}
-        </div>
 
-        <div className="set2-controls">
-          <div className="set2-controls-left">
-            <label
-              className="pop2-lang-select-wrap pop2-lang-select-wide"
-              data-disabled={recording ? "true" : "false"}
-              title={`${activeLangOption.label}${activeLangOption.nativeLabel !== activeLangOption.label ? ` · ${activeLangOption.nativeLabel}` : ""}`}
-            >
-              <span className="pop2-lang-select-display" aria-hidden="true">
-                <span>{activeLangOption.label}</span>
-                {activeLangOption.nativeLabel !== activeLangOption.label && (
-                  <span className="pop2-lang-select-sub">{activeLangOption.nativeLabel}</span>
-                )}
-                <span className="pop2-chevron">▾</span>
-              </span>
-              <select
-                className="pop2-lang-select-native"
-                aria-label="Language"
-                disabled={recording}
-                value={language}
-                onChange={(e) => switchLanguage(e.target.value as LanguageCode)}
-              >
-                {LANGUAGE_OPTIONS.map((opt) => (
-                  <option key={opt.code} value={opt.code}>
-                    {opt.nativeLabel !== opt.label ? `${opt.label} · ${opt.nativeLabel}` : opt.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <button
-              type="button"
-              className="popup-secondary-cream set2-mic-btn"
-              onClick={() => void requestMic()}
-              disabled={micReady}
-            >
-              {micReady ? (
+            {saved && !recordedBlob && activeSavedVoice?.source === "clone" && (
+              <div className="set2-saved-note">
                 <span className="check-pop">
-                  <CheckIcon size={13} />
+                  <CheckIcon size={14} />
                 </span>
-              ) : (
-                <MicIcon size={13} />
-              )}
-              <span>{micReady ? "Mic live" : "Allow mic"}</span>
-              {micReady && (
-                <span className="set2-mic-mini-meter" aria-label="Microphone level">
-                  <span className="set2-mic-mini-fill" style={{ width: `${level}%` }} />
-                </span>
-              )}
-            </button>
-          </div>
-
-          <div className="set2-controls-right">
-            {!recording ? (
-              <button
-                type="button"
-                className={completed ? "popup-secondary-cream set2-primary-pill" : "popup-cta-dark set2-primary-pill"}
-                onClick={() => void startRecording()}
-                disabled={!consent || saving}
-              >
-                {completed ? "Re-record" : "Start recording"}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="popup-secondary-cream set2-primary-pill"
-                onClick={() => discardRecording("Recording discarded. Try again whenever you're ready.")}
-              >
-                Discard
-              </button>
+                Voice saved — open the Echo popup from the toolbar to start a session.
+              </div>
             )}
-
-            {(completed || saved) && !recording && (
-              <button
-                type="button"
-                className="popup-cta-dark set2-primary-pill"
-                onClick={() => (saved && !recordedBlob ? window.close() : void handleSave())}
-                disabled={saved && !recordedBlob ? false : saving || !consent || !completed || !recordedBlob}
-              >
-                {saving && <span className="spinner-inline" aria-hidden="true" />}
-                {saving ? "Saving…" : saved && !recordedBlob ? "Done" : saved ? "Replace voice" : "Save voice"}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {saved && !recordedBlob && activeSavedVoice?.source === "clone" && (
-          <div className="set2-saved-note">
-            <span className="check-pop">
-              <CheckIcon size={14} />
-            </span>
-            Voice saved — open the Echo popup from the toolbar to start a session.
-          </div>
-        )}
           </>
         )}
       </section>

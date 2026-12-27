@@ -145,3 +145,39 @@ export async function synthesizeSpeech(params: {
     outputAudioCodec: params.outputAudioCodec,
   });
 }
+
+/**
+ * Attempts the requested voice source; if a cloned voice fails (non-429, e.g. deleted/expired ID),
+ * falls back to Bulbul v3 so the user still hears a spoken line instead of silence.
+ */
+export async function synthesizeSpeechWithFallback(params: {
+  voiceSource?: VoiceSource;
+  voiceId?: string;
+  speaker?: string;
+  text: string;
+  language: LanguageCode;
+  outputAudioCodec?: "wav" | "mp3" | "opus" | "flac";
+}): Promise<{ audioB64: string; requestId?: string; fallbackVoice?: boolean }> {
+  const source: VoiceSource =
+    params.voiceSource ?? (params.speaker && !params.voiceId ? "bulbul" : "clone");
+  try {
+    return await synthesizeSpeech(params);
+  } catch (err) {
+    if (err instanceof SarvamApiError && err.status === 429) {
+      throw err;
+    }
+    if (source === "clone") {
+      const candidate = params.speaker?.trim().toLowerCase();
+      const backupSpeaker = candidate && isValidBulbulSpeaker(candidate) ? candidate : "shubh";
+      console.warn(`[tts] cloned voice failed; falling back to bulbul speaker=${backupSpeaker}`);
+      const res = await speakWithBulbul({
+        speaker: backupSpeaker,
+        text: params.text,
+        language: params.language,
+        outputAudioCodec: params.outputAudioCodec,
+      });
+      return { ...res, fallbackVoice: true };
+    }
+    throw err;
+  }
+}

@@ -241,7 +241,7 @@ export async function fetchOpeningApi(params: {
   history?: Excuse[];
 }): Promise<SpokenLine & { rateLimited?: boolean }> {
   const pair = OPENING_FALLBACK_LINES[params.language] ?? OPENING_FALLBACK_LINES["en-IN"];
-  const fallbackText = (params.callNumber <= 1 ? pair[0] : pair[1]).replace("{task}", params.task);
+  const fallbackText = (params.callNumber <= 1 ? pair[0] : pair[1]).replace("{task}", () => params.task);
 
   const body = {
     voiceSource: params.voice.source,
