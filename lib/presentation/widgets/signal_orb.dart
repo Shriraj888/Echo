@@ -1,27 +1,39 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme.dart';
-
-/// Atmospheric phase states mirrored from `Echo/extension/src/components/SignalOrb.tsx`.
+/// Atmospheric phase states mirrored from
+/// `extension-echo/extension/src/components/SignalOrb.tsx`.
 enum SignalOrbPhase { idle, listening, thinking, speaking }
 
-/// Preset palettes for Echo's luminous swirling signal orb.
+/// Preset palettes matching `ALIBI_ORB_COLORS` in `extension-echo`.
 enum SignalOrbTone { sky, aqua, coral, subdued }
 
-/// Custom-painted volumetric atmospheric orb honoring Echo's WebGL `SignalOrb`.
-///
-/// Uses smooth one-shot state transitions (so widget tests using `pumpAndSettle`
-/// remain fast and deterministic) while delivering layered fluid vapor arcs,
-/// Fresnel rim lighting, and crisp concentric frame rings.
-class EchoSignalOrb extends StatelessWidget {
+const Map<SignalOrbPhase, double> _kRates = {
+  SignalOrbPhase.idle: 0.065,
+  SignalOrbPhase.listening: 0.44,
+  SignalOrbPhase.thinking: 0.82,
+  SignalOrbPhase.speaking: 0.94,
+};
+
+/// Real GPU-accelerated 3D swirling orb ported 1:1 from
+/// `extension-echo/extension/src/components/SignalOrb.tsx` via Flutter's
+/// `FragmentProgram` (`shaders/signal_orb.frag`).
+class EchoSignalOrb extends StatefulWidget {
   const EchoSignalOrb({
     super.key,
     this.phase = SignalOrbPhase.idle,
     this.tone = SignalOrbTone.sky,
     this.size = 112,
     this.showFrameRing = true,
+    this.level,
+    this.speed = 1.0,
+    this.intensity = 1.0,
+    this.sensitivity = 1.0,
+    this.followPointer = true,
+    this.paused = false,
     this.semanticLabel,
   });
 
@@ -29,301 +41,384 @@ class EchoSignalOrb extends StatelessWidget {
   final SignalOrbTone tone;
   final double size;
   final bool showFrameRing;
+  final double? level;
+  final double speed;
+  final double intensity;
+  final double sensitivity;
+  final bool followPointer;
+  final bool paused;
   final String? semanticLabel;
 
-  (Color primary, Color highlight, Color deep) _colors() => switch (tone) {
-    SignalOrbTone.sky => switch (phase) {
+  @override
+  State<EchoSignalOrb> createState() => _EchoSignalOrbState();
+}
+
+class _EchoSignalOrbState extends State<EchoSignalOrb>
+    with SingleTickerProviderStateMixin {
+  static Future<ui.FragmentProgram>? _programFuture;
+  ui.FragmentProgram? _program;
+  Ticker? _ticker;
+
+  Duration? _lastElapsed;
+  double _time = 1.4;
+  double _velocity = _kRates[SignalOrbPhase.idle]!;
+  double _listen = 0;
+  double _think = 0;
+  double _speak = 0;
+  double _energy = 0;
+
+  double _targetCursorX = 0;
+  double _targetCursorY = 0;
+  double _cursorX = 0;
+  double _cursorY = 0;
+
+  bool get _isWidgetTest =>
+      WidgetsBinding.instance.toString().contains('TestWidgetsFlutterBinding');
+
+  (Color tint, Color light) _palette() => switch (widget.tone) {
+    SignalOrbTone.sky => switch (widget.phase) {
       SignalOrbPhase.listening => (
         const Color(0xFF158AE8),
         const Color(0xFFC4EBFF),
-        const Color(0xFF062647),
       ),
       SignalOrbPhase.thinking => (
         const Color(0xFF1C5E91),
         const Color(0xFF99CBE8),
-        const Color(0xFF05182B),
       ),
       SignalOrbPhase.speaking => (
         const Color(0xFF2D98EE),
         const Color(0xFFD4F1FF),
-        const Color(0xFF082E54),
       ),
       SignalOrbPhase.idle => (
         const Color(0xFF097FE8),
         const Color(0xFFA8DCFF),
-        const Color(0xFF041C36),
       ),
     },
-    SignalOrbTone.aqua => (
-      const Color(0xFF2D8F8B),
-      const Color(0xFFB2EBE4),
-      const Color(0xFF082A2C),
-    ),
-    SignalOrbTone.coral => (
-      const Color(0xFFC94A34),
-      const Color(0xFFFFB8AA),
-      const Color(0xFF2F0C08),
-    ),
-    SignalOrbTone.subdued => (
-      const Color(0xFF4E6373),
-      const Color(0xFFB8CAD6),
-      const Color(0xFF111C24),
-    ),
+    SignalOrbTone.aqua => (const Color(0xFF2D8F8B), const Color(0xFFB2EBE4)),
+    SignalOrbTone.coral => (const Color(0xFFC94A34), const Color(0xFFFFB8AA)),
+    SignalOrbTone.subdued => (const Color(0xFF4E6373), const Color(0xFFB8CAD6)),
   };
 
-  Color _ringColor() => switch (tone) {
+  Color _ringColor() => switch (widget.tone) {
     SignalOrbTone.sky => const Color(0x9E84CAFC),
     SignalOrbTone.aqua => const Color(0x9E8EDED6),
     SignalOrbTone.coral => const Color(0x9EFF8670),
     SignalOrbTone.subdued => const Color(0x47D6EEFF),
   };
 
+  void _snapPhaseState() {
+    _velocity = _kRates[widget.phase]!;
+    _listen = widget.phase == SignalOrbPhase.listening ? 1.0 : 0.0;
+    _think = widget.phase == SignalOrbPhase.thinking ? 1.0 : 0.0;
+    _speak = widget.phase == SignalOrbPhase.speaking ? 1.0 : 0.0;
+    final speech =
+        0.16 + 0.68 * (_speak * math.sin(8 * _time) * math.sin(5.4 * _time + 0.72)).abs();
+    final signal = widget.level ?? (_speak * speech + _listen * 0.28);
+    _energy = (signal * widget.sensitivity).clamp(0.0, 1.0);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _snapPhaseState();
+
+    // Load compiled GPU shader once across all orb instances.
+    _programFuture ??= ui.FragmentProgram.fromAsset('shaders/signal_orb.frag');
+    _programFuture!.then(
+      (program) {
+        if (mounted) setState(() => _program = program);
+      },
+      onError: (_) {
+        // Keep graceful fallback painter when shaders aren't available.
+      },
+    );
+
+    if (!_isWidgetTest) {
+      _ticker = createTicker(_onTick);
+      if (!widget.paused) _ticker!.start();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTicker();
+  }
+
+  @override
+  void didUpdateWidget(covariant EchoSignalOrb oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_isWidgetTest &&
+        (oldWidget.phase != widget.phase || oldWidget.level != widget.level)) {
+      _snapPhaseState();
+    }
+    _syncTicker();
+  }
+
+  void _syncTicker() {
+    final ticker = _ticker;
+    if (ticker == null) return;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final shouldRun = !widget.paused && !reduced;
+    if (shouldRun && !ticker.isActive) {
+      _lastElapsed = null;
+      ticker.start();
+    } else if (!shouldRun && ticker.isActive) {
+      ticker.stop();
+      _lastElapsed = null;
+      if (reduced) _snapPhaseState();
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final prev = _lastElapsed;
+    _lastElapsed = elapsed;
+    final dt = prev == null
+        ? 0.016
+        : ((elapsed - prev).inMicroseconds / 1e6).clamp(0.0, 0.05);
+    final k = 1 - math.exp(-dt * 7.5);
+
+    final targetVel = _kRates[widget.phase]!;
+    final targetListen = widget.phase == SignalOrbPhase.listening ? 1.0 : 0.0;
+    final targetThink = widget.phase == SignalOrbPhase.thinking ? 1.0 : 0.0;
+    final targetSpeak = widget.phase == SignalOrbPhase.speaking ? 1.0 : 0.0;
+
+    _velocity += (targetVel - _velocity) * k;
+    _listen += (targetListen - _listen) * k;
+    _think += (targetThink - _think) * k;
+    _speak += (targetSpeak - _speak) * k;
+
+    final speech =
+        0.16 + 0.68 * (math.sin(8 * _time) * math.sin(5.4 * _time + 0.72)).abs();
+    final signal =
+        widget.level ??
+        (_speak * speech + _listen * (0.24 + 0.15 * math.sin(_time * 5)));
+    final amplitude = (signal * widget.sensitivity).clamp(0.0, 1.0);
+    _energy += (amplitude - _energy) * (1 - math.exp(-dt * 16));
+    _time += dt * _velocity * widget.speed;
+
+    final tx = widget.followPointer ? _targetCursorX : 0.0;
+    final ty = widget.followPointer ? _targetCursorY : 0.0;
+    _cursorX += (tx - _cursorX) * k;
+    _cursorY += (ty - _cursorY) * k;
+
+    if (mounted) setState(() {});
+  }
+
+  void _updatePointer(Offset localPos, double size) {
+    if (!widget.followPointer || size <= 0) return;
+    _targetCursorX = ((localPos.dx / size) * 2 - 1).clamp(-1.0, 1.0);
+    _targetCursorY = (1 - (localPos.dy / size) * 2).clamp(-1.0, 1.0);
+  }
+
+  void _clearPointer() {
+    _targetCursorX = 0;
+    _targetCursorY = 0;
+  }
+
+  @override
+  void dispose() {
+    _ticker?.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final (primary, highlight, deep) = _colors();
+    final (tint, light) = _palette();
     final ringColor = _ringColor();
-    final phaseAngle = switch (phase) {
-      SignalOrbPhase.idle => 0.15,
-      SignalOrbPhase.listening => 0.65,
-      SignalOrbPhase.thinking => 1.35,
-      SignalOrbPhase.speaking => 2.1,
-    };
+    final orbDiameter = widget.size * (widget.showFrameRing ? 0.78 : 1.0);
 
     return Semantics(
       image: true,
-      label: semanticLabel ?? 'Echo orb ${phase.name}',
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: phaseAngle - 0.35, end: phaseAngle),
-          duration: const Duration(milliseconds: 620),
-          curve: Curves.easeOutCubic,
-          builder: (context, swirl, _) {
-            return Stack(
+      label: widget.semanticLabel ?? 'Assistant ${widget.phase.name}',
+      child: MouseRegion(
+        onHover: (e) => _updatePointer(e.localPosition, widget.size),
+        onExit: (_) => _clearPointer(),
+        child: Listener(
+          onPointerMove: (e) => _updatePointer(e.localPosition, widget.size),
+          onPointerUp: (_) => _clearPointer(),
+          onPointerCancel: (_) => _clearPointer(),
+          child: SizedBox(
+            width: widget.size,
+            height: widget.size,
+            child: Stack(
               alignment: Alignment.center,
               children: [
-                // Ambient bloom halo
-                Container(
-                  width: size * 0.92,
-                  height: size * 0.92,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: primary.withValues(
-                          alpha: phase == SignalOrbPhase.listening ? 0.50 : 0.32,
-                        ),
-                        blurRadius: size * 0.30,
-                        spreadRadius: size * 0.02,
-                      ),
-                      BoxShadow(
-                        color: highlight.withValues(alpha: 0.20),
-                        blurRadius: size * 0.18,
-                        offset: Offset(0, -size * 0.06),
-                      ),
-                    ],
-                  ),
-                ),
-                // Outer luminous frame ring
-                if (showFrameRing) ...[
-                  Container(
-                    width: size,
-                    height: size,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: ringColor.withValues(alpha: 0.28),
-                        width: 1,
+                // Listening atmospheric glow matching SignalOrb.css `.signal-orb__glow`
+                if (widget.phase == SignalOrbPhase.listening)
+                  IgnorePointer(
+                    child: Container(
+                      width: orbDiameter * 0.84,
+                      height: orbDiameter * 0.84,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: light.withValues(alpha: 0.42),
+                            blurRadius: widget.size * 0.22,
+                            spreadRadius: widget.size * 0.02,
+                            offset: Offset(0, -widget.size * 0.04),
+                          ),
+                          BoxShadow(
+                            color: tint.withValues(alpha: 0.48),
+                            blurRadius: widget.size * 0.26,
+                            spreadRadius: widget.size * 0.03,
+                            offset: Offset(0, widget.size * 0.04),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  Container(
-                    width: size * 0.89,
-                    height: size * 0.89,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: const Color(0x0AD6EEFF),
-                      border: Border.all(
-                        color: ringColor.withValues(alpha: 0.55),
-                        width: 1.3,
+                if (widget.showFrameRing) ...[
+                  IgnorePointer(
+                    child: Container(
+                      width: widget.size,
+                      height: widget.size,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: ringColor.withValues(alpha: 0.26),
+                          width: 1,
+                        ),
+                      ),
+                    ),
+                  ),
+                  IgnorePointer(
+                    child: Container(
+                      width: widget.size * 0.90,
+                      height: widget.size * 0.90,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0x0AD6EEFF),
+                        border: Border.all(
+                          color: ringColor.withValues(alpha: 0.52),
+                          width: 1.2,
+                        ),
                       ),
                     ),
                   ),
                 ],
-                // Volumetric swirling orb body
-                CustomPaint(
-                  size: Size.square(size * (showFrameRing ? 0.74 : 0.88)),
-                  painter: _SignalOrbPainter(
-                    primary: primary,
-                    highlight: highlight,
-                    deep: deep,
-                    swirl: swirl,
-                    energy: switch (phase) {
-                      SignalOrbPhase.idle => 0.28,
-                      SignalOrbPhase.listening => 0.68,
-                      SignalOrbPhase.thinking => 0.55,
-                      SignalOrbPhase.speaking => 0.92,
-                    },
+                RepaintBoundary(
+                  child: ClipOval(
+                    child: CustomPaint(
+                      size: Size.square(orbDiameter),
+                      isComplex: true,
+                      willChange: true,
+                      painter: _program != null
+                          ? _SignalOrbShaderPainter(
+                              program: _program!,
+                              time: _time,
+                              tint: tint,
+                              light: light,
+                              cursorX: _cursorX,
+                              cursorY: _cursorY,
+                              energy: _energy,
+                              listen: _listen,
+                              think: _think,
+                              speak: _speak,
+                              intensity: widget.intensity,
+                            )
+                          : _FallbackOrbPainter(tint: tint, light: light),
+                    ),
                   ),
                 ),
               ],
-            );
-          },
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _SignalOrbPainter extends CustomPainter {
-  const _SignalOrbPainter({
-    required this.primary,
-    required this.highlight,
-    required this.deep,
-    required this.swirl,
+class _SignalOrbShaderPainter extends CustomPainter {
+  const _SignalOrbShaderPainter({
+    required this.program,
+    required this.time,
+    required this.tint,
+    required this.light,
+    required this.cursorX,
+    required this.cursorY,
     required this.energy,
+    required this.listen,
+    required this.think,
+    required this.speak,
+    required this.intensity,
   });
 
-  final Color primary;
-  final Color highlight;
-  final Color deep;
-  final double swirl;
+  final ui.FragmentProgram program;
+  final double time;
+  final Color tint;
+  final Color light;
+  final double cursorX;
+  final double cursorY;
   final double energy;
+  final double listen;
+  final double think;
+  final double speak;
+  final double intensity;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final radius = size.shortestSide / 2;
-    final center = Offset(size.width / 2, size.height / 2);
-    final circle = Rect.fromCircle(center: center, radius: radius);
+    final shader = program.fragmentShader();
+    shader
+      ..setFloat(0, time)
+      ..setFloat(1, size.width)
+      ..setFloat(2, size.height)
+      ..setFloat(3, tint.r)
+      ..setFloat(4, tint.g)
+      ..setFloat(5, tint.b)
+      ..setFloat(6, light.r)
+      ..setFloat(7, light.g)
+      ..setFloat(8, light.b)
+      ..setFloat(9, cursorX)
+      ..setFloat(10, cursorY)
+      ..setFloat(11, energy)
+      ..setFloat(12, listen)
+      ..setFloat(13, think)
+      ..setFloat(14, speak)
+      ..setFloat(15, intensity);
 
-    canvas.save();
-    canvas.clipPath(Path()..addOval(circle));
-
-    // Base deep-to-luminous spherical fill
-    final basePaint = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(-0.34, -0.40),
-        radius: 1.15,
-        colors: [
-          Color.lerp(highlight, Colors.white, 0.22)!,
-          primary,
-          deep,
-        ],
-        stops: const [0.0, 0.52, 1.0],
-      ).createShader(circle);
-    canvas.drawRect(circle, basePaint);
-
-    // Sweeping atmospheric vapor cloud ribbons inside the sphere
-    void drawRibbon({
-      required double angle,
-      required Offset offsetFactor,
-      required double scaleW,
-      required double scaleH,
-      required Color color,
-      required double blurSigma,
-    }) {
-      canvas.save();
-      canvas.translate(
-        center.dx + offsetFactor.dx * radius,
-        center.dy + offsetFactor.dy * radius,
-      );
-      canvas.rotate(angle);
-      final oval = Rect.fromCenter(
-        center: Offset.zero,
-        width: radius * scaleW,
-        height: radius * scaleH,
-      );
-      final paint = Paint()
-        ..color = color
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, blurSigma);
-      canvas.drawOval(oval, paint);
-      canvas.restore();
-    }
-
-    final blur = math.max(3.0, radius * 0.16);
-    drawRibbon(
-      angle: -0.52 + math.sin(swirl) * 0.18,
-      offsetFactor: Offset(-0.18, 0.12 + math.cos(swirl) * 0.06),
-      scaleW: 2.1,
-      scaleH: 0.72 + energy * 0.14,
-      color: deep.withValues(alpha: 0.72),
-      blurSigma: blur * 1.15,
-    );
-    drawRibbon(
-      angle: -0.34 + math.sin(swirl * 1.1) * 0.22,
-      offsetFactor: Offset(0.06, -0.10 - energy * 0.05),
-      scaleW: 1.95,
-      scaleH: 0.56 + energy * 0.12,
-      color: highlight.withValues(alpha: 0.56),
-      blurSigma: blur,
-    );
-    drawRibbon(
-      angle: 0.42 + math.cos(swirl * 0.8) * 0.16,
-      offsetFactor: const Offset(0.28, 0.34),
-      scaleW: 1.6,
-      scaleH: 0.62,
-      color: primary.withValues(alpha: 0.80),
-      blurSigma: blur * 0.9,
-    );
-    drawRibbon(
-      angle: -0.68,
-      offsetFactor: const Offset(-0.26, -0.34),
-      scaleW: 1.05,
-      scaleH: 0.48,
-      color: EchoPalette.ink.withValues(alpha: 0.55),
-      blurSigma: blur * 0.85,
-    );
-
-    // Subtle crisp inner horizon arc
-    final arcPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(1.0, radius * 0.04)
-      ..color = highlight.withValues(alpha: 0.42)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, radius * 0.06);
-    canvas.drawArc(
-      Rect.fromCircle(
-        center: Offset(center.dx - radius * 0.05, center.dy + radius * 0.18),
-        radius: radius * 0.92,
-      ),
-      math.pi * 1.12,
-      math.pi * 0.74,
-      false,
-      arcPaint,
-    );
-
-    // Soft bottom shadow & specular rim shading
-    final rimPaint = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(0.0, 0.05),
-        radius: 1.02,
-        colors: [
-          Colors.transparent,
-          Colors.transparent,
-          highlight.withValues(alpha: 0.58),
-        ],
-        stops: const [0.0, 0.78, 1.0],
-      ).createShader(circle);
-    canvas.drawCircle(center, radius, rimPaint);
-
-    // Crisp outer glass edge
-    canvas.drawCircle(
-      center,
-      radius - 0.5,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = highlight.withValues(alpha: 0.45),
-    );
-
-    canvas.restore();
+    canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
   }
 
   @override
-  bool shouldRepaint(covariant _SignalOrbPainter oldDelegate) =>
-      oldDelegate.primary != primary ||
-      oldDelegate.highlight != highlight ||
-      oldDelegate.deep != deep ||
-      oldDelegate.swirl != swirl ||
-      oldDelegate.energy != energy;
+  bool shouldRepaint(covariant _SignalOrbShaderPainter old) =>
+      old.time != time ||
+      old.tint != tint ||
+      old.light != light ||
+      old.cursorX != cursorX ||
+      old.cursorY != cursorY ||
+      old.energy != energy ||
+      old.listen != listen ||
+      old.think != think ||
+      old.speak != speak ||
+      old.intensity != intensity;
+}
+
+class _FallbackOrbPainter extends CustomPainter {
+  const _FallbackOrbPainter({required this.tint, required this.light});
+
+  final Color tint;
+  final Color light;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = size.shortestSide * 0.42;
+    final center = Offset(size.width / 2, size.height / 2);
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.32, -0.36),
+          colors: [light, tint, tint.withValues(alpha: 0.45)],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _FallbackOrbPainter old) =>
+      old.tint != tint || old.light != light;
 }

@@ -20,6 +20,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  shaders:
+    - shaders/signal_orb.frag
   assets:
     - assets/echo_logo.png
   fonts:

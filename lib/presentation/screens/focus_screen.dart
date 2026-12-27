@@ -431,7 +431,7 @@ class _ActiveSessionView extends StatelessWidget {
       SessionState.grace => (
         SectionCardTone.aqua,
         SignalOrbTone.aqua,
-        SignalOrbPhase.speaking,
+        SignalOrbPhase.listening,
         StatusTone.aqua,
       ),
       SessionState.closing || SessionState.interrupted => (
