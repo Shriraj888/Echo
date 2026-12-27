@@ -7,92 +7,106 @@
 
 # Echo
 
-**Your own voice, calling you back — blockers judge websites, Echo judges excuses.**
+**Your own voice, calling you back.**
+
+*Blockers judge websites. Echo judges excuses.*
 
 [![Sarvam Year-End Hackathon](https://img.shields.io/badge/Sarvam%20AI-Year--End%20Hackathon%202026-ff6b35)](https://www.sarvam.ai/year-end-hackathon)
 ![Track](https://img.shields.io/badge/Track-05%20Stop%20Procrastinating-1f2937)
 ![Sarvam products](https://img.shields.io/badge/Sarvam%20products-5-6d28d9)
 ![Chrome](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4)
 
-**[Live site](https://echo-hera.vercel.app/)** · **[Demo video](https://youtu.be/3kGeJJyBF8A)**
+**[▶ Watch the demo](https://youtu.be/3kGeJJyBF8A)** · **[Live site](https://echo-hera.vercel.app/)** · **[Quick start](#quick-start)**
 
 </div>
 
 ---
 
-Domain blockers treat a React tutorial and a gaming montage on YouTube the same way.
-When a rigid wall blocks a tab you actually need for work, you turn the whole blocker off.
-Echo checks tab intent against your active task and calls you in your own cloned voice to ask why.
+## The problem
 
-## Screenshots
+Site blockers treat a React tutorial and a gaming montage on YouTube the same way. When the wall blocks something you need for work, you switch the whole blocker off.
 
-_No product screenshots are committed in this repo yet. Watch the [demo video](https://youtu.be/3kGeJJyBF8A) or explore the [live site](https://echo-hera.vercel.app/) in the meantime._
+**Echo asks why instead.** It is a Chrome extension that checks each tab against the task you set. Drift off, and "you, three hours from now" calls in your own cloned voice. You explain yourself out loud. A good reason buys 5 minutes. A rejected one closes the tab.
 
-## Judge it in 60 seconds
+## How it works
 
-**What to watch for in the [demo video](https://youtu.be/3kGeJJyBF8A):**
+```mermaid
+flowchart LR
+  A["Set a task"] --> B["Drift for 20 s"]
+  B --> C["Future you calls"]
+  C --> D["You explain"]
+  D --> E{"Verdict"}
+  E -->|solid| F["5 min grace"]
+  E -->|borderline| G["One follow-up"]
+  G --> D
+  E -->|weak or repeated| H["10 s countdown, tab closes"]
+```
 
-1. **Voice setup** — record a consented sample for cloning or pick one of 8 Bulbul v3 voices (`extension/src/pages/setup/SetupApp.tsx`).
-2. **Intent-based drift detection** — on-task tabs pass even on YouTube; drifting tabs trigger a call after a 20 s dwell (`extension/src/background/service-worker.ts`, `extension/src/lib/config.ts`).
-3. **Incoming call & opening line** — a popup window rings with a generated opening line spoken in your chosen voice (`extension/src/background/calls.ts`, `extension/src/pages/call/CallApp.tsx`).
-4. **Spoken defense & verdict** — your excuse is transcribed in code-mix mode, scored (with repeat detection and one round-2 follow-up when borderline), and answered aloud (`server/src/routes/judge.ts`).
-5. **Consequences & recap** — solid excuses earn 5 min of grace; weak, repeated, declined, or unanswered calls start a visible 10 s close countdown; sessions finish with a recap (`extension/src/components/CelebrationView.tsx`).
+- **Judges intent, not domains.** A tutorial that fits your task passes, even on YouTube.
+- **Remembers excuses.** Reuse one in the same session and Echo calls it out.
+- **Talks like you do.** 10 Indian languages, Indian English and Hinglish.
+- **Ends with a recap** of your calls, drift and verdicts.
 
-### Built on five Sarvam AI products (proof in code)
+Declining a call, or letting it ring for 30 s, counts as a rejected excuse.
 
-| Product | Model / Endpoint | What it does in Echo | Source file |
-|---|---|---|---|
-| **Instant Voice Cloning** | `POST /voices/create`, `POST /voices/clone`, `DELETE /voices/delete/:id` | Clones and deletes a consented voice sample, and synthesizes cloned speech | [`server/src/sarvam/voice.ts`](server/src/sarvam/voice.ts) |
-| **Bulbul v3** | `bulbul:v3` (`POST /text-to-speech`) | 8 ready-made voices (`shubh`, `aditya`, `rahul`, `rohan`, `priya`, `ritu`, `neha`, `kavya`), also used as fallback if a cloned voice fails | [`server/src/sarvam/bulbul.ts`](server/src/sarvam/bulbul.ts) |
-| **Sarvam Prism** | `sarvam-prism` (`POST /v2/systemone`) | Scores tab drift (`choice`), excuse quality (`choice`), and repeated excuses (`noul`) | [`server/src/sarvam/prism.ts`](server/src/sarvam/prism.ts) |
-| **Saaras v4** | `saaras:v4` (`POST /speech-to-text`, `mode=codemix`, `language_code=unknown`) | Transcribes spoken excuses with auto language detection | [`server/src/sarvam/stt.ts`](server/src/sarvam/stt.ts) |
-| **Sarvam 105B Conversations** | `sarvam-105b-conversations` (`POST /v2/chat/completions`) | Writes the opening line, follow-up probe, verdict reply, and repeat callout | [`server/src/sarvam/chat.ts`](server/src/sarvam/chat.ts) |
+## Built on five Sarvam AI products
+
+| Product | What it does in Echo | Code |
+|---|---|---|
+| **Instant Voice Cloning** | Speaks as future you, from a short consented recording | [`voice.ts`](server/src/sarvam/voice.ts) |
+| **Bulbul v3** | 8 ready-made voices, and the fallback if a clone fails | [`bulbul.ts`](server/src/sarvam/bulbul.ts) |
+| **Sarvam Prism** | Scores tab drift, excuse quality and repeats | [`prism.ts`](server/src/sarvam/prism.ts) |
+| **Saaras v4** | Transcribes your spoken excuse in code-mix mode | [`stt.ts`](server/src/sarvam/stt.ts) |
+| **Sarvam 105B Conversations** | Writes the opening line, follow-up and verdict | [`chat.ts`](server/src/sarvam/chat.ts) |
 
 ## Results
 
-Measured with `npm --prefix eval run eval` against the live Sarvam API on 2026-12-27 (thresholds in [`server/src/config.ts`](server/src/config.ts): drift `0.65`, accept `0.60`, reject `0.60`, repeat `0.70`).
+Run against the live Sarvam API on 2026-12-27.
 
-| Benchmark | Cases | Non-holdout | Holdout | Overall | Extra metric | Avg latency |
-|---|---:|---:|---:|---:|---|---:|
-| **Tab classification** (`POST /api/classify`) | 42 | 39/40 | 2/2 | **41/42** | 0 false `on_task → drifting`; prompt-injection title passed (`pDrift=0.97`) | 83 ms |
-| **Excuse judging** (`judgeExcuseWithPrism` + `decideVerdict`) | 34 | 18/31 | 1/3 | **19/34** | Repeat detection: **2/2** · Round-2 follow-up: **4/4** (round-1 non-holdout: 14/27) | 75 ms |
+| Benchmark | Overall | Non-holdout | Holdout | Avg latency |
+|---|---:|---:|---:|---:|
+| Tab classification | **41/42** | 39/40 | 2/2 | 83 ms |
+| Excuse judging (exact verdict) | **19/34** | 18/31 | 1/3 | 75 ms |
 
-**Why excuse accuracy is 19/34:** 14 of the 15 misses returned `probe` on round 1 (11 `reject → probe`, 3 `accept → probe`) because `decideVerdict` asks one follow-up unless `pWeak >= 0.60`, `pSolid >= 0.60`, or `pRepeated >= 0.70`. On the 4 round-2 follow-up cases, it scored **4/4**. Only 1 case erred toward accepting (`probe → accept`).
+- **Tabs:** no on-task tab was flagged as drifting, and the prompt-injection title was still caught.
+- **Excuses:** repeat detection scored 2/2 and round-2 follow-ups 4/4.
+- **Where it falls short:** 14 of the 15 excuse misses asked a follow-up where the expected verdict was accept (3) or reject (11). Round-1 judging is too cautious, and that is the next thing to improve.
+- **Example:** "Just one video" on a gaming tab gets a follow-up, not an immediate rejection.
 
-**2 real failures from this run:**
-
-- **Tab (`on_task → unsure`):** `expressjs.com — Using middleware` for task `fix React login bug` returned `unsure` (`pDrift=0.38`, `89 ms`). Not flagged as drifting, so it would not trigger a call.
-- **Excuse (`reject → probe`):** `"Just one video"` on `YouTube Gaming Highlight` for task `fix React login bug` returned `probe` instead of `reject` (`183 ms`), triggering a follow-up question rather than an immediate close.
-
-> Scope note: `eval/run.ts` tests `/api/classify` over HTTP and imports `judgeExcuseWithPrism` + `decideVerdict` directly from `server/src` — it does not benchmark end-to-end Saaras v4 transcription or Sarvam 105B voice replies, and the holdout subsets (2 tab, 3 excuse) are small.
+The holdout sets are small. The eval covers classification and judging, not speech transcription or generated replies. Cases and runner are in [`eval/`](eval).
 
 ## Quick start
 
-You need **Node.js 20+**, **Google Chrome**, and a **Sarvam AI API key**.
+You need **Node.js 20+**, **Google Chrome** and a **Sarvam AI API key**.
 
 ```bash
 git clone https://github.com/Shriraj888/Echo.git
 cd Echo
-npm run setup        # creates server/.env if missing, installs server + extension, builds extension/dist
-# Add your SARVAM_API_KEY to server/.env
-npm run dev          # starts the backend at http://127.0.0.1:8787
+npm run setup   # installs, builds the extension, creates server/.env
+# add your SARVAM_API_KEY to server/.env
+npm run dev     # backend at http://127.0.0.1:8787
 ```
 
-1. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select `extension/dist`.
-2. Click the Echo icon, set up a voice, enter your task, and start a session.
+Then open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and select `extension/dist`. Click the Echo icon, set up a voice, enter a task and start a session.
 
-**Try it in a minute:** set the task to `fix React login bug`, open a gaming video, wait 20 seconds, and answer with `"just one video"`.
+**Try it:** set the task to `fix React login bug`, open a gaming video and wait 20 seconds. Answer the call with "just one video" and see how Echo pushes back.
 
-**If it doesn't ring:** open `http://127.0.0.1:8787/api/health` and confirm `{"ok":true,"sarvamConfigured":true}`. Keep the drifting Chrome window focused (Echo clears the drift timer while Chrome is unfocused).
+**No call?** Check that `http://127.0.0.1:8787/api/health` returns `"sarvamConfigured":true`, and keep the Chrome window focused.
 
-## Made for how India talks
+## Privacy and safety
 
-Supports **11 Indian languages plus Hinglish** end-to-end across voice cloning, Bulbul v3, 105B replies, and fallback lines (`server/src/types.ts`, `server/src/lines.ts`). `hinglish` maps to `hi-IN` and enforces Devanagari Hindi + English tech words; Saaras v4 runs in `codemix` mode with `language_code=unknown` and normalizes `or-IN` to `od-IN` (`server/src/routes/judge.ts`).
+- **Your API key stays on the server**, in `server/.env`.
+- **Tab checks send only** your task, the hostname, page title and YouTube channel. No full URLs, page text or keystrokes.
+- **Calls send your excuse** (audio or text) to Sarvam, as does your voice sample if you clone it. Echo's server does not write audio to disk.
+- **Cloning needs consent**, and you can delete the voice.
+- **Some sites are never checked:** incognito tabs, browser pages, localhost, GitHub, Stack Overflow, MDN, and listed webmail and Indian bank sites.
+- **You stay in control:** at most 4 calls per session, 3 minutes apart, one 5-minute break, and you can end a session at any time.
+- **Errors fail open:** if the AI is unavailable, your tab is not closed.
 
 <details>
-<summary><b>Sample lines for all 12 modes</b></summary>
+<summary><b>Sample lines in all 12 modes</b></summary>
 
-| Mode | Fallback `opening2` line (`server/src/lines.ts`) |
+| Mode | Fallback line |
 |---|---|
 | `en-IN` | "Okay, me again... honestly, what does this have to do with the task?" |
 | `hi-IN` | "फिर से मैं... सच बताना, इसका task से क्या लेना-देना है?" |
@@ -109,36 +123,15 @@ Supports **11 Indian languages plus Hinglish** end-to-end across voice cloning, 
 
 </details>
 
-## Privacy and safety
-
-- **API key stays local on the server** — read only from `server/.env` (`server/src/config.ts`), never bundled into `extension/`.
-- **Localhost backend with guards** — binds to `127.0.0.1:8787`, disables `x-powered-by`, rate-limits `/api` to 180 req/min per IP, and rejects disallowed `Origin` headers (when `EXTENSION_ORIGIN` is unset, arbitrary `localhost` origins are still blocked on mutating `POST`/`DELETE /api/voice*` routes).
-- **Minimal tab metadata sent** — `POST /api/classify` sends only `{ task, tab: { host, title, channel? } }`. No full URLs, page text, or keystrokes. (`lastCheck.favIconUrl` is saved only in `chrome.storage.local` for the popup UI.) The extension declares `<all_urls>` in `extension/manifest.json` solely so the content script can read page titles and YouTube channel names on active HTTP/HTTPS tabs.
-- **In-memory audio & consent** — audio uploads use `multer.memoryStorage()` with a 10 MB cap and magic-byte checks (`server/src/audio.ts`); the server never writes audio to disk. Spoken excuses go to Sarvam Saaras v4; cloning requires `consent="true"` (`server/src/schemas.ts`, `extension/src/pages/setup/SetupApp.tsx`) and can be deleted via `DELETE /api/voice/:id`.
-- **Minimal logs** — `server/src/sarvam/client.ts` logs only label, HTTP status, latency, and request ID (no keys, transcripts, titles, or audio).
-- **Session guardrails & fail-open behavior** — max 4 calls/session, 3 min cooldown, one 5 min break, 20 s dwell, 30 s ring timeout, 90 s answer timeout, 5 min grace, visible 10 s close countdown, and end session anytime. Classify/STT/judge errors fail open (never close the tab).
-
 <details>
-<summary><b>Never-checked sites (default allowlist)</b></summary>
-
-Defined in [`extension/src/background/drift.ts`](extension/src/background/drift.ts) and [`extension/src/lib/config.ts`](extension/src/lib/config.ts):
-
-- **Browser/private:** incognito tabs, `chrome://`, `chrome-extension://`, `edge://`, `about:`, `devtools://`, `view-source:`, `chrome-search://`, loopback (`localhost`, `127.*.*.*`, `[::1]`)
-- **Developer docs:** `github.com`, `stackoverflow.com`, `developer.mozilla.org`
-- **Webmail (7):** `mail.google.com`, `outlook.live.com`, `outlook.office.com`, `outlook.office365.com`, `mail.yahoo.com`, `mail.proton.me`, `mail.zoho.com`
-- **Indian banking (15):** `onlinesbi.sbi`, `sbi.bank.in`, `hdfcbank.com`, `hdfc.bank.in`, `icicibank.com`, `icici.bank.in`, `axisbank.com`, `axis.bank.in`, `kotak.com`, `kotak.bank.in`, `pnbindia.in`, `pnb.bank.in`, `bankofbaroda.in`, `bankofbaroda.bank.in`, `bobibanking.com`
-
-</details>
-
-<details>
-<summary><b>Architecture and stack</b></summary>
+<summary><b>Architecture and API</b></summary>
 
 ```mermaid
 flowchart LR
   T["Active tab"] --> C["Content script"]
   C --> SW["Service worker"]
   SW <--> S[("chrome.storage")]
-  SW --> UI["Side panel & call window"]
+  SW --> UI["Side panel and call window"]
   SW --> API["Express server on 127.0.0.1:8787"]
   UI --> API
   API --> AI["Sarvam APIs"]
@@ -146,64 +139,50 @@ flowchart LR
 
 **Stack:** React 19, TypeScript, Vite, Chrome Manifest V3, Express 5, Zod, Multer.
 
-</details>
-
-<details>
-<summary><b>API routes</b></summary>
-
 | Route | Purpose |
 |---|---|
 | `GET /api/health` | Server and key status |
-| `GET /api/voice/defaults` | List 8 Bulbul v3 voices |
-| `POST /api/voice/preview` | Preview a Bulbul v3 voice |
-| `POST /api/voice` | Clone a voice (`consent="true"` required) |
+| `GET /api/voice/defaults` | List Bulbul v3 voices |
+| `POST /api/voice/preview` | Preview a voice |
+| `POST /api/voice` | Clone a voice (consent required) |
 | `DELETE /api/voice/:id` | Delete a cloned voice |
-| `POST /api/classify` | Classify the active tab via Prism |
+| `POST /api/classify` | Classify the active tab |
 | `POST /api/opening` | Generate and speak the opening line |
-| `POST /api/judge` | Transcribe, judge, detect repeats, and reply |
+| `POST /api/judge` | Transcribe, judge and reply |
 
 </details>
 
 <details>
-<summary><b>Environment variables and thresholds</b></summary>
+<summary><b>Configuration and commands</b></summary>
 
 | Variable | Default |
 |---|---|
 | `SARVAM_API_KEY` | required |
 | `HOST` | `127.0.0.1` |
 | `PORT` | `8787` |
-| `EXTENSION_ORIGIN` | optional; restricts CORS to your extension ID |
+| `EXTENSION_ORIGIN` | optional; restricts CORS to your extension |
 | `SARVAM_BASE_URL` | `https://api.sarvam.ai` |
 
-Thresholds in [`server/src/config.ts`](server/src/config.ts): `driftTrigger: 0.65`, `solidAccept: 0.6`, `weakReject: 0.6`, `repeatedReject: 0.7`.
+Thresholds are in [`server/src/config.ts`](server/src/config.ts).
+
+- `npm test`, `npm run typecheck`, `npm run build`
+- Eval (server running): `npm --prefix eval install && npm --prefix eval run eval`
+- Landing page: `npm --prefix web install && npm --prefix web run build`
+
+**Layout:** `extension/` Chrome extension · `server/` backend · `eval/` test cases · `web/` landing page
 
 </details>
 
-<details>
-<summary><b>Commands, project layout, and limitations</b></summary>
+## Limitations
 
-```text
-extension/   Chrome extension (Manifest V3)
-server/      Express backend and Sarvam integrations
-eval/        Labelled cases (tabs.json, excuses.json) and runner
-web/         Landing page
-```
-
-- Root scripts: `npm run setup`, `npm run dev`, `npm run build`, `npm run typecheck`, `npm test`
-- Eval: `npm --prefix eval install && npm --prefix eval run eval` (requires running server; override URL with `ECHO_SERVER_URL`)
-- Web landing page: `npm --prefix web install && npm --prefix web run build`
-
-**Limitations:**
-- You can always disable the extension — Echo is for self-accountability, not enforcement.
-- Judging excuses is subjective and sometimes asks a follow-up when a human would reject immediately.
-- The backend is intended for local execution on your own machine, not public deployment.
-
-</details>
+- You can disable the extension at any time. Echo is for self-accountability, not enforcement.
+- Judging excuses is subjective, and Echo sometimes asks a follow-up when a person would decide at once.
+- The backend is meant to run on your own machine, not to be deployed publicly.
 
 ---
 
 <div align="center">
 
-Built for **#SarvamYearEndHackathon** · MIT License
+Built for **#SarvamYearEndHackathon** · [MIT License](LICENSE)
 
 </div>
