@@ -46,6 +46,8 @@ final class ExcuseVerdict {
     required this.replyText,
     this.audioB64 = '',
     this.audioFallback = false,
+    this.replyFallbackVoice = false,
+    this.detectedLanguage,
     this.needsRepeat = false,
     this.graceSeconds,
     this.debug,
@@ -58,6 +60,8 @@ final class ExcuseVerdict {
   final String replyText;
   final String audioB64;
   final bool audioFallback;
+  final bool replyFallbackVoice;
+  final String? detectedLanguage;
   final bool needsRepeat;
   final int? graceSeconds;
   final ExcuseDebugScores? debug;
@@ -94,14 +98,19 @@ final class ExcuseVerdict {
       );
     }
     final rawGrace = (json['graceSeconds'] as num?)?.toInt();
+    final rawDetected = (json['detectedLanguage'] as String?)?.trim();
     return ExcuseVerdict(
       transcript: json['transcript'] as String? ?? '',
       verdict: parsedVerdict,
       repeated: json['repeated'] == true,
       needsRepeat: json['needsRepeat'] == true,
+      detectedLanguage: (rawDetected != null && rawDetected.isNotEmpty)
+          ? rawDetected
+          : null,
       replyText: (reply['text'] as String?) ?? '',
       audioB64: (reply['audioB64'] as String?) ?? '',
       audioFallback: reply['fallback'] == true,
+      replyFallbackVoice: reply['fallbackVoice'] == true,
       graceSeconds: (rawGrace != null && rawGrace > 0) ? rawGrace : null,
       debug: json['debug'] is Map<String, Object?>
           ? ExcuseDebugScores.fromJson(json['debug']! as Map<String, Object?>)
