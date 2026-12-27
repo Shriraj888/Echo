@@ -55,3 +55,9 @@ app.*.map.json
 key.properties
 *.keystore
 *.jks
+
+# Local UI reference files
+/UI reference/
+
+# Local Flutter SDK clone
+/flutter/

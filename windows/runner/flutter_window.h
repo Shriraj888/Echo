@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "audio_recorder.h"
+#include "speech_follower.h"
 #include "win32_window.h"
 #include "window_monitor.h"
 
@@ -43,6 +44,7 @@ class FlutterWindow : public Win32Window {
   // Event-driven native Win32 foreground window monitor.
   std::unique_ptr<WindowMonitor> window_monitor_;
   AudioRecorder audio_recorder_;
+  SpeechFollower speech_follower_;
   bool destroyed_ = false;
 };
 

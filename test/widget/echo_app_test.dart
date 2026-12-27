@@ -48,7 +48,7 @@ void main() {
     expect(find.text('Android Usage Access (simulated)'), findsOneWidget);
   });
 
-  testWidgets('renders extended navigation rail layout for Windows desktop', (
+  testWidgets('renders Windows atmospheric UI shell for Windows desktop', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 800);
@@ -61,12 +61,21 @@ void main() {
     );
     addTearDown(deps.dispose);
 
-    await tester.pumpWidget(EchoApp(dependencies: deps));
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(1280, 800),
+          disableAnimations: true,
+        ),
+        child: EchoApp(dependencies: deps),
+      ),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.text('Echo'), findsOneWidget);
+    expect(find.text('Your own voice,\ncalling you back.'), findsOneWidget);
 
     await tester.tap(find.text('Focus'));
     await tester.pumpAndSettle();
@@ -80,17 +89,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Review Echo architecture'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Phase 1 simulated collector'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await tester.ensureVisible(find.text('Phase 1 simulated collector'));
     expect(find.text('Phase 1 simulated collector'), findsOneWidget);
 
     await tester.ensureVisible(find.text('End session'));
     await tester.tap(find.text('End session'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Session stopped'), findsOneWidget);
+    expect(find.text('Wrapped early.'), findsOneWidget);
   });
 }

@@ -6,6 +6,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -25,8 +26,8 @@ class AudioRecorder {
   static constexpr WORD kBitsPerSample = 16;
   static constexpr size_t kWavHeaderSize = 44;
   static constexpr DWORD kHardMaxDurationMs = 29000;
-  static constexpr size_t kNumBuffers = 4;
-  static constexpr size_t kChunkBytes = 6400;  // 200ms @ 32 KB/s
+  static constexpr size_t kNumBuffers = 6;
+  static constexpr size_t kChunkBytes = 3200;  // 100ms @ 32 KB/s for responsive live level
 
   struct CaptureResult {
     std::vector<uint8_t> wav_bytes;
@@ -45,6 +46,11 @@ class AudioRecorder {
   void CancelRecording();
   bool IsRecording() const { return recording_.load(); }
   bool WasLastCaptureSilent() const { return last_capture_silent_.load(); }
+  // Normalized live RMS amplitude (0.0..1.0) from the most recent PCM chunk.
+  double GetCurrentRms() const { return current_rms_.load(); }
+  // Optional read-only hook delivering live 16 kHz mono 16-bit PCM chunks.
+  void SetPcmChunkCallback(
+      std::function<void(const uint8_t*, size_t)> callback);
 
  private:
   void WorkerLoop(DWORD max_duration_ms, size_t max_pcm_bytes);
@@ -61,6 +67,9 @@ class AudioRecorder {
   std::vector<uint8_t> pcm_buffer_;
   std::atomic<bool> recording_{false};
   std::atomic<bool> last_capture_silent_{false};
+  std::atomic<double> current_rms_{0.0};
+  std::mutex callback_mutex_;
+  std::function<void(const uint8_t*, size_t)> on_pcm_chunk_;
   int16_t peak_sample_ = 0;
 };
 

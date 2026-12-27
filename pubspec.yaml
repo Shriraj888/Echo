@@ -20,3 +20,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/windows/logo.png
+  shaders:
+    - shaders/signal_orb.frag

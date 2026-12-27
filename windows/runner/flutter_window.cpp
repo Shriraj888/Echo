@@ -55,6 +55,13 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
 
+  // Feed live PCM chunks from AudioRecorder straight into SpeechFollower so
+  // word verification shares the single waveIn mic capture (zero conflict).
+  audio_recorder_.SetPcmChunkCallback(
+      [this](const uint8_t* data, size_t size) {
+        speech_follower_.PushPcm(data, size);
+      });
+
   // Lightweight in-memory WAV playback channel (no temp files or plugins).
   audio_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
@@ -143,7 +150,9 @@ bool FlutterWindow::OnCreate() {
           return;
         }
         if (call.method_name() == "cancelRecording") {
-          audio_recorder_.CancelRecording();
+          speech_follower_.Stop();
+  audio_recorder_.SetPcmChunkCallback(nullptr);
+  audio_recorder_.CancelRecording();
           result->Success(flutter::EncodableValue(true));
           return;
         }
@@ -155,6 +164,47 @@ bool FlutterWindow::OnCreate() {
         if (call.method_name() == "wasLastCaptureSilent") {
           result->Success(flutter::EncodableValue(
               audio_recorder_.WasLastCaptureSilent()));
+          return;
+        }
+        if (call.method_name() == "getCurrentLevel") {
+          result->Success(
+              flutter::EncodableValue(audio_recorder_.GetCurrentRms()));
+          return;
+        }
+        if (call.method_name() == "startSpeechFollower") {
+          std::string lang = "en-US";
+          if (const auto* args =
+                  std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto it = args->find(flutter::EncodableValue("language"));
+            if (it != args->end()) {
+              if (const auto* s = std::get_if<std::string>(&it->second)) {
+                lang = *s;
+              }
+            }
+          }
+          result->Success(
+              flutter::EncodableValue(speech_follower_.Start(lang)));
+          return;
+        }
+        if (call.method_name() == "stopSpeechFollower") {
+          speech_follower_.Stop();
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
+        if (call.method_name() == "pollSpeechFollower") {
+          const auto snap = speech_follower_.Poll();
+          flutter::EncodableMap map;
+          map[flutter::EncodableValue("active")] =
+              flutter::EncodableValue(snap.active);
+          map[flutter::EncodableValue("finalSeq")] =
+              flutter::EncodableValue(snap.final_seq);
+          map[flutter::EncodableValue("finalText")] =
+              flutter::EncodableValue(snap.final_text);
+          map[flutter::EncodableValue("interimText")] =
+              flutter::EncodableValue(snap.interim_text);
+          map[flutter::EncodableValue("error")] =
+              flutter::EncodableValue(snap.error);
+          result->Success(flutter::EncodableValue(map));
           return;
         }
         result->NotImplemented();
@@ -181,6 +231,8 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   if (destroyed_) return;
   destroyed_ = true;
+  speech_follower_.Stop();
+  audio_recorder_.SetPcmChunkCallback(nullptr);
   audio_recorder_.CancelRecording();
   if (window_monitor_) {
     window_monitor_->UnregisterChannels();
