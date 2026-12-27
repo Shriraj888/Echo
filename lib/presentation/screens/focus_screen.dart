@@ -3,13 +3,16 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_dependencies.dart';
+import '../../app/theme.dart';
 import '../../domain/interfaces/microphone_recorder.dart';
 import '../../domain/models/activity_observation.dart';
 import '../../domain/models/language_mode.dart';
 import '../../domain/models/session.dart';
 import '../../platform/fake/fake_activity_monitor.dart';
 import '../state/app_controller.dart';
+import '../widgets/countdown_ring.dart';
 import '../widgets/section_card.dart';
+import '../widgets/signal_orb.dart';
 import '../widgets/status_pill.dart';
 
 class FocusScreen extends StatefulWidget {
@@ -53,6 +56,14 @@ class _FocusScreenState extends State<FocusScreen> {
     }
   }
 
+  void _stepMinutes(int delta, int minVal, int maxVal) {
+    final next = (_selectedMinutes + delta).clamp(minVal, maxVal);
+    setState(() {
+      _selectedMinutes = next;
+      _customDurationController.text = '$next';
+    });
+  }
+
   @override
   void dispose() {
     _displayTick?.cancel();
@@ -68,6 +79,7 @@ class _FocusScreenState extends State<FocusScreen> {
     final app = deps.appController;
     final controller = deps.sessionController;
     final session = controller.session;
+    final isWide = MediaQuery.sizeOf(context).width >= 760;
     _syncTickTimer();
 
     if (session != null && session.state.isActive) {
@@ -77,119 +89,212 @@ class _FocusScreenState extends State<FocusScreen> {
       );
     }
 
+    final minM = deps.defaults.minDurationMinutes;
+    final maxM = deps.defaults.maxDurationMinutes;
+
     return ListView(
       key: const ValueKey('setup_session_list'),
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.fromLTRB(
+        isWide ? 32 : 16,
+        isWide ? 20 : 12,
+        isWide ? 32 : 16,
+        24,
+      ),
       children: [
         Text(
           'Focus session',
-          style: Theme.of(
+          style: EchoText.serif(
             context,
-          ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Set a clear task and duration. Echo monitors only after you start.',
-          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: isWide ? 30 : 26,
+            letterSpacing: -0.7,
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 4),
+        Text(
+          'Set a clear task and duration. Echo monitors only after you start.',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: EchoPalette.ink60,
+          ),
+        ),
+        const SizedBox(height: 14),
         if (controller.lastRecap != null) ...[
           _RecapBanner(recap: controller.lastRecap!),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
         ],
+        // Primary setup panel mirroring Echo's popup dial experience
         SectionCard(
+          tone: SectionCardTone.deep,
+          borderRadius: EchoPalette.radiusPanel,
+          padding: EdgeInsets.all(isWide ? 22 : 18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 'What are you working on?',
-                style: Theme.of(
+                style: EchoText.serif(
                   context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                  fontSize: 20,
+                  letterSpacing: -0.4,
+                ),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: _taskController,
                 textInputAction: TextInputAction.done,
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  color: EchoPalette.ink,
+                ),
                 decoration: const InputDecoration(
                   hintText: 'e.g. Build Echo session engine tests',
                   labelText: 'Task description',
                 ),
                 maxLength: 300,
               ),
+              const SizedBox(height: 12),
+              // Echo's iconic circular duration dial stage
+              Container(
+                width: double.infinity,
+                padding: EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: isWide ? 16 : 16,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0x47030C16),
+                  borderRadius: BorderRadius.circular(EchoPalette.radiusCard),
+                  border: Border.all(color: EchoPalette.ink12),
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      'Duration',
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: EchoPalette.ink60,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _DialStepButton(
+                          icon: Icons.remove_rounded,
+                          tooltip: 'Decrease duration by 5 minutes',
+                          onPressed: () => _stepMinutes(-5, minM, maxM),
+                        ),
+                        const SizedBox(width: 22),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(
+                              '$_selectedMinutes',
+                              style: EchoText.tabular(
+                                TextStyle(
+                                  fontSize: isWide ? 52 : 46,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.0,
+                                  letterSpacing: -2.0,
+                                  color: EchoPalette.ink,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Text(
+                              'min',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w500,
+                                color: EchoPalette.ink60,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(width: 22),
+                        _DialStepButton(
+                          icon: Icons.add_rounded,
+                          tooltip: 'Increase duration by 5 minutes',
+                          onPressed: () => _stepMinutes(5, minM, maxM),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final preset in deps.defaults.durationPresetsMinutes)
+                          ChoiceChip(
+                            label: Text('$preset min'),
+                            selected: _selectedMinutes == preset,
+                            onSelected: (_) {
+                              setState(() {
+                                _selectedMinutes = preset;
+                                _customDurationController.text = '$preset';
+                              });
+                            },
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: 196,
+                      child: TextField(
+                        controller: _customDurationController,
+                        keyboardType: TextInputType.number,
+                        textAlign: TextAlign.center,
+                        style: EchoText.tabular(
+                          const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: EchoPalette.ink,
+                          ),
+                        ),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          labelText: 'Custom ($minM–$maxM min)',
+                          suffixText: 'min',
+                        ),
+                        onChanged: (raw) {
+                          final parsed = int.tryParse(raw.trim());
+                          if (parsed != null) {
+                            setState(() => _selectedMinutes = parsed);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 16),
               Text(
-                'Duration',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                'Language mode',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: EchoPalette.ink90,
+                ),
               ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                children: [
-                  for (final preset in deps.defaults.durationPresetsMinutes)
-                    ChoiceChip(
-                      label: Text('$preset min'),
-                      selected: _selectedMinutes == preset,
-                      onSelected: (_) {
-                        setState(() {
-                          _selectedMinutes = preset;
-                          _customDurationController.text = '$preset';
-                        });
-                      },
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               SizedBox(
-                width: 220,
-                child: TextField(
-                  controller: _customDurationController,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText:
-                        'Custom (${deps.defaults.minDurationMinutes}–${deps.defaults.maxDurationMinutes} min)',
-                    suffixText: 'min',
-                  ),
-                  onChanged: (raw) {
-                    final parsed = int.tryParse(raw.trim());
-                    if (parsed != null) {
-                      setState(() => _selectedMinutes = parsed);
-                    }
+                width: isWide ? 460 : double.infinity,
+                child: SegmentedButton<LanguageMode>(
+                  segments: [
+                    for (final mode in LanguageMode.parityModes)
+                      ButtonSegment(value: mode, label: Text(mode.displayName)),
+                  ],
+                  selected: {app.settings.languageMode},
+                  onSelectionChanged: (selection) {
+                    app.updateLanguage(selection.first);
                   },
                 ),
               ),
-              const SizedBox(height: 20),
-              Text(
-                'Language mode',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 10),
-              SegmentedButton<LanguageMode>(
-                segments: [
-                  for (final mode in LanguageMode.parityModes)
-                    ButtonSegment(value: mode, label: Text(mode.displayName)),
-                ],
-                selected: {app.settings.languageMode},
-                onSelectionChanged: (selection) {
-                  app.updateLanguage(selection.first);
-                },
-              ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(12),
+                  color: EchoPalette.glassBgSoft,
+                  borderRadius: BorderRadius.circular(EchoPalette.radiusBtn),
+                  border: Border.all(color: EchoPalette.ink12),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -198,8 +303,8 @@ class _FocusScreenState extends State<FocusScreen> {
                       deps.activityMonitor.platform == ActivityPlatform.android
                           ? Icons.phone_android_rounded
                           : Icons.desktop_windows_rounded,
-                      size: 20,
-                      color: Theme.of(context).colorScheme.primary,
+                      size: 18,
+                      color: EchoPalette.accentText,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -212,7 +317,9 @@ class _FocusScreenState extends State<FocusScreen> {
                             : (deps.activityMonitor.isSimulated
                                   ? 'On Windows, Echo is designed to receive browser tab context from the Chrome extension. Currently using the simulated collector.'
                                   : 'On Windows, Echo receives active browser tab context from the paired Chrome extension (incognito and protected sites stay excluded).'),
-                        style: Theme.of(context).textTheme.bodySmall,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: EchoPalette.ink60,
+                        ),
                       ),
                     ),
                   ],
@@ -220,33 +327,98 @@ class _FocusScreenState extends State<FocusScreen> {
               ),
               if (controller.startError != null) ...[
                 const SizedBox(height: 14),
-                Text(
-                  controller.startError!,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.error,
-                    fontWeight: FontWeight.w600,
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: EchoPalette.coralSoft,
+                    borderRadius: BorderRadius.circular(EchoPalette.radiusBtn),
+                    border: Border.all(color: EchoPalette.coralLine),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        size: 18,
+                        color: EchoPalette.coralText,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          controller.startError!,
+                          style: const TextStyle(
+                            color: EchoPalette.coralText,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: () async {
-                  final config = SessionConfig(
-                    taskDescription: _taskController.text,
-                    plannedDuration: Duration(minutes: _selectedMinutes),
-                    languageMode: app.settings.languageMode,
-                    voiceProfile: app.settings.voiceProfile,
-                  );
-                  await controller.startSession(config);
-                  if (mounted) _syncTickTimer();
-                },
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: const Text('Start focus session'),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: isWide ? null : double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () async {
+                    final config = SessionConfig(
+                      taskDescription: _taskController.text,
+                      plannedDuration: Duration(minutes: _selectedMinutes),
+                      languageMode: app.settings.languageMode,
+                      voiceProfile: app.settings.voiceProfile,
+                    );
+                    await controller.startSession(config);
+                    if (mounted) _syncTickTimer();
+                  },
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(220, 48),
+                  ),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                  label: const Text('Start focus session'),
+                ),
               ),
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+class _DialStepButton extends StatelessWidget {
+  const _DialStepButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: EchoPalette.glassBgSoft,
+        shape: const CircleBorder(
+          side: BorderSide(color: EchoPalette.glassBorderStrong),
+        ),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onPressed,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Icon(icon, size: 22, color: EchoPalette.ink),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -264,9 +436,9 @@ class _ActiveSessionView extends StatelessWidget {
   Widget build(BuildContext context) {
     final deps = EchoScope.of(context);
     final controller = deps.sessionController;
-    final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final now = controller.now();
+    final isWide = MediaQuery.sizeOf(context).width >= 760;
 
     final remaining = session.endsAt.isAfter(now)
         ? session.endsAt.difference(now)
@@ -279,119 +451,198 @@ class _ActiveSessionView extends StatelessWidget {
         ? deps.activityMonitor as FakeActivityMonitor
         : null;
 
+    final (cardTone, orbTone, orbPhase, statusTone) = switch (session.state) {
+      SessionState.grace => (
+        SectionCardTone.aqua,
+        SignalOrbTone.aqua,
+        SignalOrbPhase.speaking,
+        StatusTone.aqua,
+      ),
+      SessionState.closing || SessionState.interrupted => (
+        SectionCardTone.coral,
+        SignalOrbTone.coral,
+        SignalOrbPhase.idle,
+        StatusTone.coral,
+      ),
+      SessionState.paused => (
+        SectionCardTone.standard,
+        SignalOrbTone.subdued,
+        SignalOrbPhase.idle,
+        StatusTone.muted,
+      ),
+      SessionState.suspect || SessionState.judging => (
+        SectionCardTone.accent,
+        SignalOrbTone.sky,
+        SignalOrbPhase.thinking,
+        StatusTone.sky,
+      ),
+      SessionState.ringing ||
+      SessionState.listening ||
+      SessionState.probing => (
+        SectionCardTone.accent,
+        SignalOrbTone.sky,
+        SignalOrbPhase.listening,
+        StatusTone.sky,
+      ),
+      _ => (
+        SectionCardTone.deep,
+        SignalOrbTone.sky,
+        SignalOrbPhase.listening,
+        StatusTone.sky,
+      ),
+    };
+
     return ListView(
       key: const ValueKey('active_session_list'),
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.fromLTRB(
+        isWide ? 32 : 16,
+        isWide ? 28 : 12,
+        isWide ? 32 : 16,
+        28,
+      ),
       children: [
         SectionCard(
+          tone: cardTone,
+          borderRadius: EchoPalette.radiusPanel,
+          padding: EdgeInsets.all(isWide ? 30 : 22),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
                   StatusPill(
                     label: session.state.displayLabel,
                     icon: _stateIcon(session.state),
-                    backgroundColor: session.state == SessionState.interrupted
-                        ? scheme.errorContainer
-                        : scheme.primaryContainer,
-                    foregroundColor: session.state == SessionState.interrupted
-                        ? scheme.onErrorContainer
-                        : scheme.onPrimaryContainer,
+                    tone: statusTone,
+                    showDot: true,
                   ),
                   const Spacer(),
                   Text(
                     'Prompts ${session.callCount}/${deps.defaults.maxCallsPerSession}',
-                    style: textTheme.labelLarge?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                    style: EchoText.tabular(
+                      textTheme.labelLarge!.copyWith(
+                        color: EchoPalette.ink60,
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 22),
+              EchoSignalOrb(
+                size: isWide ? 118 : 98,
+                phase: orbPhase,
+                tone: orbTone,
+              ),
+              const SizedBox(height: 18),
               Text(
-                session.taskDescription,
-                style: textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+                _formatClock(remaining),
+                style: EchoText.tabular(
+                  TextStyle(
+                    fontSize: isWide ? 56 : 46,
+                    fontWeight: FontWeight.w700,
+                    height: 1.0,
+                    letterSpacing: -2.0,
+                    color: EchoPalette.ink,
+                  ),
                 ),
               ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Text(
-                    _formatClock(remaining),
-                    style: textTheme.displaySmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Text(
-                    'elapsed ${_formatClock(elapsed)}',
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               Text(
-                session.currentActivity != null
-                    ? 'Current signal (${session.currentActivity!.granularity.name}): ${session.currentActivity!.readableLabel}'
-                    : 'Waiting for first activity observation…',
-                style: textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
+                'elapsed ${_formatClock(elapsed)}',
+                style: EchoText.tabular(
+                  textTheme.bodySmall!.copyWith(color: EchoPalette.ink60),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                session.taskDescription,
+                textAlign: TextAlign.center,
+                style: EchoText.serif(
+                  context,
+                  fontSize: isWide ? 22 : 19,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: EchoPalette.glassBgSoft,
+                  borderRadius: BorderRadius.circular(EchoPalette.radiusPill),
+                  border: Border.all(color: EchoPalette.ink12),
+                ),
+                child: Text(
+                  session.currentActivity != null
+                      ? 'Current signal (${session.currentActivity!.granularity.name}): ${session.currentActivity!.readableLabel}'
+                      : 'Waiting for first activity observation…',
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: EchoPalette.ink90,
+                  ),
                 ),
               ),
               if (session.suspectUntil != null &&
                   session.state == SessionState.suspect) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Text(
                   'Dwell timer: ${_remainingSeconds(session.suspectUntil!, now)}s before check-in',
-                  style: textTheme.labelLarge?.copyWith(color: scheme.primary),
+                  style: EchoText.tabular(
+                    textTheme.labelLarge!.copyWith(
+                      color: EchoPalette.accentText,
+                    ),
+                  ),
                 ),
               ],
               if (session.warningMessage != null) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Text(
                   session.warningMessage!,
+                  textAlign: TextAlign.center,
                   style: textTheme.bodySmall?.copyWith(
-                    color: scheme.secondary,
+                    color: EchoPalette.aquaText,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
               if (session.interruptionReason != null) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Text(
                   session.interruptionReason!,
+                  textAlign: TextAlign.center,
                   style: textTheme.bodySmall?.copyWith(
-                    color: scheme.error,
+                    color: EchoPalette.coralText,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
+              const SizedBox(height: 24),
+              const Divider(),
               const SizedBox(height: 18),
               Wrap(
+                alignment: WrapAlignment.center,
                 spacing: 10,
-                runSpacing: 8,
+                runSpacing: 10,
                 children: [
                   if (session.state == SessionState.paused ||
                       session.state == SessionState.interrupted)
                     FilledButton.icon(
                       onPressed: controller.resume,
-                      icon: const Icon(Icons.play_arrow_rounded),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
                       label: const Text('Resume'),
                     )
                   else ...[
                     OutlinedButton.icon(
                       onPressed: controller.pause,
-                      icon: const Icon(Icons.pause_rounded),
+                      icon: const Icon(Icons.pause_rounded, size: 18),
                       label: const Text('Pause'),
                     ),
                     OutlinedButton.icon(
-                      onPressed: session.breakUsed ? null : controller.takeBreak,
-                      icon: const Icon(Icons.coffee_outlined),
+                      onPressed: session.breakUsed
+                          ? null
+                          : controller.takeBreak,
+                      icon: const Icon(Icons.coffee_outlined, size: 17),
                       label: Text(
                         session.breakUsed ? 'Break used' : '5m break',
                       ),
@@ -399,13 +650,20 @@ class _ActiveSessionView extends StatelessWidget {
                   ],
                   OutlinedButton.icon(
                     onPressed: controller.endSession,
-                    icon: const Icon(Icons.stop_circle_outlined),
+                    icon: const Icon(Icons.stop_circle_outlined, size: 17),
                     label: const Text('End session'),
                   ),
                   TextButton.icon(
                     onPressed: controller.emergencyStop,
-                    style: TextButton.styleFrom(foregroundColor: scheme.error),
-                    icon: const Icon(Icons.emergency_outlined),
+                    style: TextButton.styleFrom(
+                      foregroundColor: EchoPalette.coralText,
+                      backgroundColor: EchoPalette.coralSoft,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                    ),
+                    icon: const Icon(Icons.emergency_outlined, size: 17),
                     label: const Text('Emergency stop'),
                   ),
                 ],
@@ -416,7 +674,7 @@ class _ActiveSessionView extends StatelessWidget {
         if (session.state.isInCall ||
             session.state == SessionState.closing ||
             session.state == SessionState.grace) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           _InteractionCard(
             session: session,
             now: now,
@@ -424,23 +682,24 @@ class _ActiveSessionView extends StatelessWidget {
           ),
         ],
         if (fakeMonitor != null) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           SectionCard(
-            color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
+            padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Phase 1 simulated collector',
                   style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
+                    color: EchoPalette.ink90,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   'Emit fake ${fakeMonitor.platform.name} observations to exercise the shared Dart state machine (1.5s debounce, 20s dwell).',
                   style: textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                    color: EchoPalette.ink60,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -449,49 +708,72 @@ class _ActiveSessionView extends StatelessWidget {
                   runSpacing: 8,
                   children: [
                     ActionChip(
-                      avatar: const Icon(Icons.code_rounded, size: 18),
+                      avatar: const Icon(
+                        Icons.code_rounded,
+                        size: 16,
+                        color: EchoPalette.aquaText,
+                      ),
                       label: const Text('Emit on-task'),
                       onPressed: () => fakeMonitor.emitSample(
-                        identifier: fakeMonitor.platform == ActivityPlatform.android
+                        identifier:
+                            fakeMonitor.platform == ActivityPlatform.android
                             ? 'com.google.android.studio'
                             : 'docs.flutter.dev',
-                        displayName: fakeMonitor.platform == ActivityPlatform.android
+                        displayName:
+                            fakeMonitor.platform == ActivityPlatform.android
                             ? 'Android Studio'
                             : 'Flutter Docs',
                         title: 'State management reference',
                       ),
                     ),
                     ActionChip(
-                      avatar: const Icon(Icons.help_outline_rounded, size: 18),
+                      avatar: const Icon(
+                        Icons.help_outline_rounded,
+                        size: 16,
+                        color: EchoPalette.accentText,
+                      ),
                       label: const Text('Emit unsure'),
                       onPressed: () => fakeMonitor.emitSample(
-                        identifier: fakeMonitor.platform == ActivityPlatform.android
+                        identifier:
+                            fakeMonitor.platform == ActivityPlatform.android
                             ? 'com.google.android.youtube'
                             : 'example.org',
-                        displayName: fakeMonitor.platform == ActivityPlatform.android
+                        displayName:
+                            fakeMonitor.platform == ActivityPlatform.android
                             ? 'YouTube'
                             : 'Example',
                         title: 'Overview page',
                       ),
                     ),
                     ActionChip(
-                      avatar: const Icon(Icons.warning_amber_rounded, size: 18),
+                      avatar: const Icon(
+                        Icons.warning_amber_rounded,
+                        size: 16,
+                        color: EchoPalette.coralText,
+                      ),
                       label: const Text('Emit drifting'),
                       onPressed: () => fakeMonitor.emitSample(
-                        identifier: fakeMonitor.platform == ActivityPlatform.android
+                        identifier:
+                            fakeMonitor.platform == ActivityPlatform.android
                             ? 'com.instagram.android'
                             : 'www.youtube.com',
-                        displayName: fakeMonitor.platform == ActivityPlatform.android
+                        displayName:
+                            fakeMonitor.platform == ActivityPlatform.android
                             ? 'Instagram'
                             : 'YouTube',
                         title: 'Funny shorts compilation',
                       ),
                     ),
                     ActionChip(
-                      avatar: const Icon(Icons.shield_outlined, size: 18),
+                      avatar: const Icon(
+                        Icons.shield_outlined,
+                        size: 16,
+                        color: EchoPalette.ink60,
+                      ),
                       label: const Text('Emit protected'),
                       onPressed: () => fakeMonitor.emitSample(
-                        identifier: fakeMonitor.platform == ActivityPlatform.android
+                        identifier:
+                            fakeMonitor.platform == ActivityPlatform.android
                             ? 'com.example.bank'
                             : 'mail.google.com',
                         displayName: 'Protected site/app',
@@ -499,7 +781,11 @@ class _ActiveSessionView extends StatelessWidget {
                       ),
                     ),
                     ActionChip(
-                      avatar: const Icon(Icons.sync_problem_rounded, size: 18),
+                      avatar: const Icon(
+                        Icons.sync_problem_rounded,
+                        size: 16,
+                        color: EchoPalette.coralText,
+                      ),
                       label: const Text('Simulate interruption'),
                       onPressed: () => controller.reportCollectorInterruption(
                         'Simulated Usage Access revocation during session.',
@@ -558,34 +844,36 @@ class _InteractionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = EchoScope.of(context).sessionController;
-    final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final interaction = session.activeInteraction;
 
     if (session.state == SessionState.grace) {
       final activeGrace = session.latestActiveGrace(now);
       return SectionCard(
-        color: scheme.primaryContainer.withValues(alpha: 0.4),
+        tone: SectionCardTone.aqua,
+        borderRadius: EchoPalette.radiusPanel,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Grace period active',
-              style: textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+            const StatusPill(
+              label: 'Grace period active',
+              icon: Icons.verified_outlined,
+              tone: StatusTone.aqua,
+              showDot: true,
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 12),
             Text(
               session.lastVerdict?.replyText ??
                   'Your explanation was accepted.',
-              style: textTheme.bodyMedium,
+              style: EchoText.serif(context, fontSize: 18, height: 1.45),
             ),
             if (activeGrace != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Text(
                 '${activeGrace.displayName} is covered for ${_ActiveSessionView._remainingSeconds(activeGrace.expiresAt, now)}s.',
-                style: textTheme.labelLarge?.copyWith(color: scheme.primary),
+                style: EchoText.tabular(
+                  textTheme.labelLarge!.copyWith(color: EchoPalette.aquaText),
+                ),
               ),
             ],
           ],
@@ -604,22 +892,56 @@ class _InteractionCard extends StatelessWidget {
       return GestureDetector(
         onTap: taps > 0 ? controller.resetRejectCloseTaps : null,
         child: SectionCard(
-          color: scheme.errorContainer.withValues(alpha: 0.55),
+          tone: SectionCardTone.coral,
+          borderRadius: EchoPalette.radiusPanel,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
+                  EchoProgressRing(
+                    progress: (secs / 10).clamp(0.0, 1.0),
+                    color: EchoPalette.coralSolid,
+                    size: 64,
+                    strokeWidth: 4,
+                    fillColor: const Color(0x66100808),
+                    borderColor: EchoPalette.coralLine,
                     child: Text(
-                      pending.type == InterventionType.tabClose
-                          ? 'Closing tab in ${secs}s'
-                          : 'No good reason found',
-                      style: textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onErrorContainer,
+                      '$secs',
+                      style: EchoText.tabular(
+                        const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          color: EchoPalette.coralText,
+                        ),
                       ),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          pending.type == InterventionType.tabClose
+                              ? 'Closing tab in ${secs}s'
+                              : 'No good reason found',
+                          style: textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: EchoPalette.coralText,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          pending.type == InterventionType.tabClose
+                              ? 'Windows extension will close "${pending.activity.displayName}" unless you tap Emergency stop.'
+                              : 'Echo checked in about ${pending.activity.displayName} and kept this modal open. Echo never force-closes third-party apps.',
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: EchoPalette.coralText.withValues(alpha: 0.9),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -637,16 +959,17 @@ class _InteractionCard extends StatelessWidget {
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: taps > 0
-                              ? scheme.error
-                              : scheme.onErrorContainer.withValues(alpha: 0.14),
+                              ? EchoPalette.coralSolid
+                              : const Color(0x28FFCBC0),
                           borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: EchoPalette.coralLine),
                         ),
                         child: Text(
                           taps > 0 ? '$taps' : '×',
                           style: textTheme.labelLarge?.copyWith(
                             color: taps > 0
-                                ? scheme.onError
-                                : scheme.onErrorContainer,
+                                ? Colors.white
+                                : EchoPalette.coralText,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -655,31 +978,24 @@ class _InteractionCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                pending.type == InterventionType.tabClose
-                    ? 'Windows extension will close "${pending.activity.displayName}" unless you tap Emergency stop.'
-                    : 'Echo checked in about ${pending.activity.displayName} and kept this modal open. Echo never force-closes third-party apps.',
-                style: textTheme.bodyMedium?.copyWith(
-                  color: scheme.onErrorContainer,
-                ),
-              ),
               if (session.lastVerdict?.replyText.isNotEmpty == true) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 Text(
                   session.lastVerdict!.replyText,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: scheme.onErrorContainer,
+                  style: EchoText.serif(
+                    context,
+                    fontSize: 16,
+                    color: EchoPalette.coralText,
                   ),
                 ),
               ],
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Text(
                 taps == 0
                     ? 'Tap the small × $requiredTaps consecutive times to dismiss.'
                     : 'Tap × $remainingTaps more consecutive time${remainingTaps == 1 ? '' : 's'} to dismiss.',
                 style: textTheme.labelMedium?.copyWith(
-                  color: scheme.onErrorContainer,
+                  color: EchoPalette.coralText,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -691,34 +1007,48 @@ class _InteractionCard extends StatelessWidget {
 
     if (session.state == SessionState.ringing && interaction != null) {
       return SectionCard(
+        tone: SectionCardTone.accent,
+        borderRadius: EchoPalette.radiusPanel,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Incoming check-in · ${session.voiceProfile.displayName}',
-              style: textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
+            StatusPill(
+              label: 'Incoming check-in · ${session.voiceProfile.displayName}',
+              icon: Icons.ring_volume_rounded,
+              tone: StatusTone.sky,
+              showDot: true,
+            ),
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0x5C030C16),
+                borderRadius: BorderRadius.circular(EchoPalette.radiusBtn),
+                border: Border.all(color: EchoPalette.ink12),
+              ),
+              child: Text(
+                interaction.openingText,
+                style: EchoText.serif(context, fontSize: 18, height: 1.48),
               ),
             ),
-            const SizedBox(height: 8),
-            Text(interaction.openingText, style: textTheme.bodyLarge),
             if (session.ringEndsAt != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Text(
                 'Ring timeout in ${_ActiveSessionView._remainingSeconds(session.ringEndsAt!, now)}s',
-                style: textTheme.labelMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
+                style: EchoText.tabular(
+                  textTheme.labelMedium!.copyWith(color: EchoPalette.ink60),
                 ),
               ),
             ],
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             Wrap(
               spacing: 10,
               runSpacing: 8,
               children: [
                 FilledButton.icon(
                   onPressed: controller.answerCall,
-                  icon: const Icon(Icons.keyboard_alt_outlined),
+                  icon: const Icon(Icons.keyboard_alt_outlined, size: 18),
                   label: const Text('Answer / Type instead'),
                 ),
                 OutlinedButton(
@@ -734,11 +1064,28 @@ class _InteractionCard extends StatelessWidget {
 
     if (session.state == SessionState.judging) {
       return const SectionCard(
+        tone: SectionCardTone.accent,
         child: Row(
           children: [
-            CircularProgressIndicator(),
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.4,
+                color: EchoPalette.accent,
+              ),
+            ),
             SizedBox(width: 16),
-            Expanded(child: Text('Evaluating your explanation…')),
+            Expanded(
+              child: Text(
+                'Evaluating your explanation…',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                  color: EchoPalette.ink90,
+                ),
+              ),
+            ),
           ],
         ),
       );
@@ -875,7 +1222,6 @@ class _ListeningCardState extends State<_ListeningCard> {
   Widget build(BuildContext context) {
     final deps = EchoScope.of(context);
     final controller = deps.sessionController;
-    final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final maxSeconds = deps.defaults.recordedSpeechLimit.inSeconds;
     final prompt = widget.session.state == SessionState.probing
@@ -885,6 +1231,8 @@ class _ListeningCardState extends State<_ListeningCard> {
         : widget.interaction.openingText;
 
     return SectionCard(
+      tone: SectionCardTone.accent,
+      borderRadius: EchoPalette.radiusPanel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -896,10 +1244,22 @@ class _ListeningCardState extends State<_ListeningCard> {
                 : 'Explain what you are checking',
             style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 8),
-          Text(prompt, style: textTheme.bodyLarge),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: const Color(0x5C030C16),
+              borderRadius: BorderRadius.circular(EchoPalette.radiusBtn),
+              border: Border.all(color: EchoPalette.ink12),
+            ),
+            child: Text(
+              prompt,
+              style: EchoText.serif(context, fontSize: 17, height: 1.48),
+            ),
+          ),
           if (deps.microphoneRecorder.isSupported) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Wrap(
               spacing: 10,
               runSpacing: 8,
@@ -908,10 +1268,10 @@ class _ListeningCardState extends State<_ListeningCard> {
                   FilledButton.icon(
                     onPressed: _stopAndSubmit,
                     style: FilledButton.styleFrom(
-                      backgroundColor: scheme.error,
-                      foregroundColor: scheme.onError,
+                      backgroundColor: EchoPalette.coralSolid,
+                      foregroundColor: Colors.white,
                     ),
-                    icon: const Icon(Icons.stop_rounded),
+                    icon: const Icon(Icons.stop_rounded, size: 18),
                     label: Text(
                       'Stop & submit (${_elapsedSeconds}s / ${maxSeconds}s)',
                     ),
@@ -921,24 +1281,28 @@ class _ListeningCardState extends State<_ListeningCard> {
                     child: const Text('Cancel'),
                   ),
                 ] else
-                  FilledButton.tonalIcon(
+                  OutlinedButton.icon(
                     onPressed: _startRecording,
-                    icon: const Icon(Icons.mic_none_rounded),
+                    icon: const Icon(
+                      Icons.mic_none_rounded,
+                      size: 18,
+                      color: EchoPalette.accentText,
+                    ),
                     label: Text('Record voice answer (max ${maxSeconds}s)'),
                   ),
               ],
             ),
             if (_micStatus != null) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(
                 _micStatus!,
                 style: textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
+                  color: EchoPalette.ink60,
                 ),
               ),
             ],
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           TextField(
             controller: widget.excuseController,
             maxLines: 3,
@@ -947,9 +1311,10 @@ class _ListeningCardState extends State<_ListeningCard> {
               hintText: 'Always available if you prefer typing.',
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Wrap(
-            spacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
             runSpacing: 8,
             children: [
               FilledButton.icon(
@@ -960,17 +1325,18 @@ class _ListeningCardState extends State<_ListeningCard> {
                         widget.excuseController.clear();
                         await controller.submitExcuse(text);
                       },
-                icon: const Icon(Icons.send_rounded),
+                icon: const Icon(Icons.send_rounded, size: 17),
                 label: const Text('Submit explanation'),
               ),
-              Text(
-                widget.session.answerEndsAt != null
-                    ? '${_ActiveSessionView._remainingSeconds(widget.session.answerEndsAt!, widget.now)}s remaining'
-                    : '',
-                style: textTheme.labelMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
+              if (widget.session.answerEndsAt != null)
+                Text(
+                  '${_ActiveSessionView._remainingSeconds(widget.session.answerEndsAt!, widget.now)}s remaining',
+                  style: EchoText.tabular(
+                    textTheme.labelMedium!.copyWith(
+                      color: EchoPalette.ink60,
+                    ),
+                  ),
                 ),
-              ),
             ],
           ),
         ],
@@ -987,30 +1353,36 @@ class _RecapBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final deps = EchoScope.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final isComplete = recap.endState == SessionState.completed;
     return SectionCard(
-      color: scheme.primaryContainer.withValues(alpha: 0.35),
+      tone: isComplete ? SectionCardTone.aqua : SectionCardTone.accent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Text(
-                'Session ${recap.endState.displayLabel.toLowerCase()}',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              StatusPill(
+                label: 'Session ${recap.endState.displayLabel.toLowerCase()}',
+                icon: isComplete
+                    ? Icons.check_circle_outline
+                    : Icons.stop_circle_outlined,
+                tone: isComplete ? StatusTone.aqua : StatusTone.sky,
+                showDot: true,
               ),
               const Spacer(),
               IconButton(
                 tooltip: 'Dismiss recap',
                 onPressed: deps.sessionController.dismissRecap,
-                icon: const Icon(Icons.close),
+                icon: const Icon(Icons.close, size: 18),
               ),
             ],
           ),
-          Text(recap.summaryMessage),
           const SizedBox(height: 8),
+          Text(
+            recap.summaryMessage,
+            style: const TextStyle(color: EchoPalette.ink90),
+          ),
+          const SizedBox(height: 6),
           TextButton(
             onPressed: () =>
                 deps.appController.selectDestination(EchoDestination.history),

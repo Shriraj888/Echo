@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_dependencies.dart';
+import '../../app/theme.dart';
 import '../../domain/models/activity_observation.dart';
 import '../../domain/models/permission_status.dart';
 import '../../domain/models/protected_app_request.dart';
@@ -17,8 +18,8 @@ class SettingsScreen extends StatelessWidget {
     final deps = EchoScope.of(context);
     final app = deps.appController;
     final monitor = deps.activityMonitor;
-    final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final isWide = MediaQuery.sizeOf(context).width >= 760;
     final isAndroid = monitor.platform == ActivityPlatform.android;
     final usageTitle = isAndroid
         ? (monitor.isSimulated
@@ -29,19 +30,29 @@ class SettingsScreen extends StatelessWidget {
               : 'Windows Chrome extension bridge');
 
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.fromLTRB(
+        isWide ? 32 : 16,
+        isWide ? 28 : 12,
+        isWide ? 32 : 16,
+        28,
+      ),
       children: [
         Text(
           'Settings & privacy',
-          style: textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
+          style: EchoText.serif(
+            context,
+            fontSize: isWide ? 34 : 28,
+            letterSpacing: -0.7,
+          ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Text(
           'Inspect monitoring readiness, protected-app requests, and data retention.',
-          style: textTheme.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
+          style: textTheme.bodyLarge?.copyWith(color: EchoPalette.ink60),
         ),
         const SizedBox(height: 20),
         SectionCard(
+          tone: SectionCardTone.deep,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -51,7 +62,7 @@ class SettingsScreen extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               _ReadinessRow(
                 title: usageTitle,
                 subtitle: isAndroid
@@ -96,12 +107,14 @@ class SettingsScreen extends StatelessWidget {
                 actionLabel:
                     app.notificationPermission == PermissionStatus.denied
                     ? 'Allow'
-                    : (app.notificationPermission == PermissionStatus.notRequired
+                    : (app.notificationPermission ==
+                              PermissionStatus.notRequired
                           ? null
                           : 'Refresh'),
                 onAction: app.notificationPermission == PermissionStatus.denied
                     ? app.requestNotificationPermission
-                    : (app.notificationPermission == PermissionStatus.notRequired
+                    : (app.notificationPermission ==
+                              PermissionStatus.notRequired
                           ? null
                           : app.refreshPermissionStatus),
               ),
@@ -184,15 +197,17 @@ class SettingsScreen extends StatelessWidget {
                 children: [
                   OutlinedButton.icon(
                     onPressed: app.clearHistory,
-                    icon: const Icon(Icons.history_toggle_off_rounded),
+                    icon: const Icon(Icons.history_toggle_off_rounded, size: 17),
                     label: const Text('Clear session history'),
                   ),
                   OutlinedButton.icon(
                     onPressed: app.clearAllLocalData,
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: scheme.error,
+                      foregroundColor: EchoPalette.coralText,
+                      backgroundColor: EchoPalette.coralSoft,
+                      side: const BorderSide(color: EchoPalette.coralLine),
                     ),
-                    icon: const Icon(Icons.delete_forever_outlined),
+                    icon: const Icon(Icons.delete_forever_outlined, size: 17),
                     label: const Text('Reset local data'),
                   ),
                 ],
@@ -216,7 +231,7 @@ class SettingsScreen extends StatelessWidget {
                 'Version 0.1.0+1 · Phase 5 Windows bridge, voice, overlay & backend.\n'
                 'Sarvam API keys remain strictly server-side on the Express backend.',
                 style: textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
+                  color: EchoPalette.ink60,
                 ),
               ),
             ],
@@ -340,7 +355,6 @@ class _BackendSettingsCardState extends State<_BackendSettingsCard> {
   @override
   Widget build(BuildContext context) {
     final app = widget.app;
-    final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     return SectionCard(
       child: Column(
@@ -353,9 +367,9 @@ class _BackendSettingsCardState extends State<_BackendSettingsCard> {
           const SizedBox(height: 6),
           Text(
             widget.isAndroid
-                ? 'Default is https://backend-echo-2z00.onrender.com (HTTPS required in release builds). For local dev on the emulator use http://10.0.2.2:8787.'
-                : 'Default is https://backend-echo-2z00.onrender.com (use http://127.0.0.1:8787 for a local server). Sarvam API keys stay strictly on the server.',
-            style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                ? 'Default is https://backend-echo-2z00.onrender.com (HTTPS required in release builds). For local dev on the emulator use http://10.0.2.2:8787. Note: Render free tier can take ~30–50s to wake on first request.'
+                : 'Default is https://backend-echo-2z00.onrender.com (use http://127.0.0.1:8787 for a local server). Sarvam API keys stay strictly on the server. Note: Render free tier can take ~30–50s to wake on first request.',
+            style: textTheme.bodySmall?.copyWith(color: EchoPalette.ink60),
           ),
           const SizedBox(height: 12),
           SwitchListTile(
@@ -376,39 +390,39 @@ class _BackendSettingsCardState extends State<_BackendSettingsCard> {
               hintText: 'https://backend-echo-2z00.onrender.com',
             ),
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            children: [
-              FilledButton.tonalIcon(
-                onPressed: app.checkingBackend
-                    ? null
-                    : () async {
-                        await app.updateBackendBaseUrl(_urlController.text);
-                        await app.checkBackendConnection();
-                      },
-                icon: const Icon(Icons.network_check_rounded, size: 18),
-                label: Text(
-                  app.checkingBackend ? 'Checking…' : 'Save & test connection',
-                ),
-              ),
-            ],
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: app.checkingBackend
+                ? null
+                : () async {
+                    await app.updateBackendBaseUrl(_urlController.text);
+                    await app.checkBackendConnection();
+                  },
+            icon: const Icon(Icons.network_check_rounded, size: 18),
+            label: Text(
+              app.checkingBackend ? 'Checking…' : 'Save & test connection',
+            ),
           ),
           if (app.backendError != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Text(
               app.backendError!,
-              style: textTheme.bodySmall?.copyWith(color: scheme.error),
+              style: textTheme.bodySmall?.copyWith(
+                color: EchoPalette.coralText,
+              ),
             ),
           ],
           if (app.backendHealth != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Text(
               app.backendHealth!.isReady
                   ? 'Backend reachable and Sarvam key is configured.'
                   : 'Backend reachable, but SARVAM_API_KEY is not configured yet.',
-              style: textTheme.bodySmall?.copyWith(color: scheme.primary),
+              style: textTheme.bodySmall?.copyWith(
+                color: app.backendHealth!.isReady
+                    ? EchoPalette.aquaText
+                    : EchoPalette.accentText,
+              ),
             ),
           ],
         ],
@@ -424,13 +438,13 @@ class _WindowsBridgeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final connected = app.isWindowsExtensionConnected;
     final url = app.windowsBridgeUrl ?? 'http://127.0.0.1:45678';
     final token = app.windowsBridgeToken ?? '';
 
     return SectionCard(
+      tone: connected ? SectionCardTone.aqua : SectionCardTone.accent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -446,63 +460,76 @@ class _WindowsBridgeCard extends StatelessWidget {
               ),
               StatusPill(
                 label: connected ? 'Connected' : 'Waiting',
-                icon: connected
-                    ? Icons.link_rounded
-                    : Icons.link_off_rounded,
-                backgroundColor: connected
-                    ? scheme.primaryContainer
-                    : scheme.surfaceContainerHighest,
-                foregroundColor: connected
-                    ? scheme.onPrimaryContainer
-                    : scheme.onSurfaceVariant,
+                icon: connected ? Icons.link_rounded : Icons.link_off_rounded,
+                tone: connected ? StatusTone.aqua : StatusTone.muted,
+                showDot: true,
               ),
             ],
           ),
           const SizedBox(height: 6),
           Text(
             'Open the Echo Chrome extension → Bridge → enable Companion Bridge mode, paste this pairing token, and click Save & test. Bound to 127.0.0.1 only.',
-            style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            style: textTheme.bodySmall?.copyWith(color: EchoPalette.ink60),
           ),
           const SizedBox(height: 12),
-          SelectableText(
-            'URL: $url',
-            style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 6),
-          SelectableText(
-            'Token: $token',
-            style: textTheme.bodySmall?.copyWith(
-              fontFamily: 'monospace',
-              color: scheme.onSurfaceVariant,
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0x66030C16),
+              borderRadius: BorderRadius.circular(EchoPalette.radiusBtn),
+              border: Border.all(color: EchoPalette.ink12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SelectableText(
+                  'URL: $url',
+                  style: textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: EchoPalette.ink,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SelectableText(
+                  'Token: $token',
+                  style: textTheme.bodySmall?.copyWith(
+                    fontFamily: EchoPalette.monoFallback,
+                    color: EchoPalette.accentText,
+                  ),
+                ),
+              ],
             ),
           ),
           if (app.windowsBridgeError != null) ...[
             const SizedBox(height: 8),
             Text(
               app.windowsBridgeError!,
-              style: textTheme.bodySmall?.copyWith(color: scheme.error),
+              style: textTheme.bodySmall?.copyWith(
+                color: EchoPalette.coralText,
+              ),
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Wrap(
             spacing: 10,
             runSpacing: 8,
             children: [
-              FilledButton.tonalIcon(
+              FilledButton.icon(
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: token));
                 },
-                icon: const Icon(Icons.copy_rounded, size: 18),
+                icon: const Icon(Icons.copy_rounded, size: 17),
                 label: const Text('Copy token'),
               ),
               OutlinedButton.icon(
                 onPressed: () => app.refreshPermissionStatus(),
-                icon: const Icon(Icons.refresh_rounded, size: 18),
+                icon: const Icon(Icons.refresh_rounded, size: 17),
                 label: const Text('Refresh status'),
               ),
               OutlinedButton.icon(
                 onPressed: () => app.rotateWindowsBridgeToken(),
-                icon: const Icon(Icons.key_rounded, size: 18),
+                icon: const Icon(Icons.key_rounded, size: 17),
                 label: const Text('Rotate token'),
               ),
             ],
@@ -520,7 +547,6 @@ class _ProtectedAppsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final requests = app.settings.protectedAppRequests;
 
@@ -538,9 +564,9 @@ class _ProtectedAppsCard extends StatelessWidget {
                   ),
                 ),
               ),
-              FilledButton.tonalIcon(
+              OutlinedButton.icon(
                 onPressed: () => _openRequestDialog(context),
-                icon: const Icon(Icons.add_moderator_outlined, size: 18),
+                icon: const Icon(Icons.add_moderator_outlined, size: 17),
                 label: const Text('Request'),
               ),
             ],
@@ -548,7 +574,7 @@ class _ProtectedAppsCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             'System essentials stay excluded automatically. Additional apps require a short reason and review — social or entertainment apps cannot be silently whitelisted, and requests cannot be approved mid-session.',
-            style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            style: textTheme.bodySmall?.copyWith(color: EchoPalette.ink60),
           ),
           const SizedBox(height: 12),
           Wrap(
@@ -557,7 +583,11 @@ class _ProtectedAppsCard extends StatelessWidget {
             children: [
               for (final essential in app.builtInProtectedApps)
                 Chip(
-                  avatar: const Icon(Icons.shield_outlined, size: 16),
+                  avatar: const Icon(
+                    Icons.shield_outlined,
+                    size: 15,
+                    color: EchoPalette.aquaText,
+                  ),
                   label: Text(essential.displayName),
                 ),
             ],
@@ -586,7 +616,7 @@ class _ProtectedAppsCard extends StatelessWidget {
                             Text(
                               req.decisionNote!,
                               style: textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
+                                color: EchoPalette.ink60,
                               ),
                             ),
                           ],
@@ -603,24 +633,22 @@ class _ProtectedAppsCard extends StatelessWidget {
                           Icons.hourglass_top_rounded,
                         ProtectedAppStatus.rejected => Icons.block_outlined,
                       },
-                      backgroundColor: switch (req.status) {
-                        ProtectedAppStatus.approved => scheme.primaryContainer,
-                        ProtectedAppStatus.pending =>
-                          scheme.surfaceContainerHighest,
-                        ProtectedAppStatus.rejected => scheme.errorContainer,
+                      tone: switch (req.status) {
+                        ProtectedAppStatus.approved => StatusTone.aqua,
+                        ProtectedAppStatus.pending => StatusTone.muted,
+                        ProtectedAppStatus.rejected => StatusTone.coral,
                       },
-                      foregroundColor: switch (req.status) {
-                        ProtectedAppStatus.approved =>
-                          scheme.onPrimaryContainer,
-                        ProtectedAppStatus.pending => scheme.onSurfaceVariant,
-                        ProtectedAppStatus.rejected => scheme.onErrorContainer,
-                      },
+                      showDot: true,
                     ),
                     IconButton(
                       tooltip: 'Remove request',
                       onPressed: () =>
                           app.removeProtectedAppRequest(req.packageName),
-                      icon: const Icon(Icons.close, size: 18),
+                      icon: const Icon(
+                        Icons.close,
+                        size: 18,
+                        color: EchoPalette.ink60,
+                      ),
                     ),
                   ],
                 ),
@@ -739,8 +767,8 @@ class _ProtectedAppRequestDialogState
                 const SizedBox(height: 10),
                 Text(
                   _error!,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.error,
+                  style: const TextStyle(
+                    color: EchoPalette.coralText,
                     fontSize: 12,
                   ),
                 ),
@@ -795,7 +823,6 @@ class _ReadinessRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final ok = status.allowsMonitoring;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -808,15 +835,15 @@ class _ReadinessRow extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                    color: EchoPalette.ink60,
                   ),
                 ),
               ],
@@ -831,15 +858,11 @@ class _ReadinessRow extends StatelessWidget {
                 icon: ok
                     ? Icons.check_circle_outline
                     : Icons.info_outline_rounded,
-                backgroundColor: ok
-                    ? scheme.primaryContainer
-                    : scheme.surfaceContainerHighest,
-                foregroundColor: ok
-                    ? scheme.onPrimaryContainer
-                    : scheme.onSurfaceVariant,
+                tone: ok ? StatusTone.aqua : StatusTone.muted,
+                showDot: true,
               ),
               if (actionLabel != null && onAction != null) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 TextButton(
                   onPressed: onAction,
                   child: Text(actionLabel!),

@@ -30,9 +30,9 @@ class _EchoAppState extends State<EchoApp> {
       child: MaterialApp(
         title: 'Echo',
         debugShowCheckedModeBanner: false,
-        theme: EchoTheme.light(),
+        theme: EchoTheme.dark(),
         darkTheme: EchoTheme.dark(),
-        themeMode: ThemeMode.system,
+        themeMode: ThemeMode.dark,
         home: const EchoShell(),
       ),
     );
