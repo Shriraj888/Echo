@@ -9,7 +9,7 @@
 html {
   container-type: scroll-state;
   scroll-behavior: smooth;
-  scroll-padding-top: 84px;
+  scroll-padding-top: 76px;
   background: var(--canvas);
 }
 
@@ -39,7 +39,17 @@ body {
 }
 
 :target {
-  scroll-margin-top: 84px;
+  scroll-margin-top: 76px;
+}
+
+@media (min-width: 768px) {
+  html {
+    scroll-padding-top: 84px;
+  }
+
+  :target {
+    scroll-margin-top: 84px;
+  }
 }
 
 ::-webkit-scrollbar {
@@ -99,7 +109,7 @@ pre,
   width: 100%;
   max-width: var(--container-max);
   margin-inline: auto;
-  padding-inline: clamp(1.25rem, 4vw, 2.5rem);
+  padding-inline: clamp(1rem, 4vw, 2.5rem);
 }
 
 /* ── Editorial Display Headings (Source Serif 4, synced with footer) ── */
@@ -156,9 +166,9 @@ pre,
 
 .body-copy {
   margin: 0;
-  font-size: 18px;
+  font-size: clamp(0.95rem, 1.3vw, 1.125rem);
   font-weight: 400;
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--ink-60);
 }
 
@@ -256,6 +266,13 @@ button.pill-btn {
 .pill-btn--lg {
   padding: 12px 24px;
   font-size: 16px;
+}
+
+@media (max-width: 480px) {
+  .pill-btn--lg {
+    padding: 11px 20px;
+    font-size: 15px;
+  }
 }
 
 /* ── Brand Mark ── */
@@ -384,7 +401,7 @@ button.pill-btn {
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
-  padding: 6px 2px;
+  padding: 8px 4px;
   font-size: 14px;
   font-weight: 500;
   color: var(--ink-60);
@@ -419,10 +436,11 @@ button.pill-btn {
   list-style: none;
   cursor: pointer;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 20px 24px;
-  font-size: 16px;
+  gap: 4px 12px;
+  padding: 18px 22px;
+  font-size: 15.5px;
   font-weight: 600;
   color: var(--ink);
   user-select: none;
@@ -479,7 +497,7 @@ button.pill-btn {
 }
 
 .tech-details-body {
-  padding: 0 24px 24px;
+  padding: 0 22px 22px;
 }
 
 .summary-meta {
@@ -487,6 +505,28 @@ button.pill-btn {
   font-size: 13px;
   font-weight: 400;
   color: var(--stone);
+}
+
+@media (max-width: 640px) {
+  .tech-details > summary {
+    padding: 16px 18px;
+    font-size: 15px;
+  }
+
+  .tech-details > summary > span:first-of-type {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .summary-meta {
+    flex-basis: 100%;
+    margin-inline-start: 28px;
+    font-size: 12px;
+  }
+
+  .tech-details-body {
+    padding: 0 18px 18px;
+  }
 }
 
 /* ── Native Scroll-Driven Reveal (compositor-only, progressive enhancement) ── */

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HERO_LINKS, NAV_LINKS } from "../data/echoData";
 import { EchoMark, GitHubIcon, MenuIcon } from "./Icons";
 
@@ -10,8 +10,8 @@ export function Navbar() {
   const [activeId, setActiveId] = useState<string>("");
   const [isScrolled, setIsScrolled] = useState(false);
 
-  // Adaptive inline/collapsed switch — re-checks after font load and resizes.
-  useEffect(() => {
+  // Adaptive inline/collapsed switch — runs before paint to avoid nav flash on mobile.
+  useLayoutEffect(() => {
     const header = headerRef.current;
     const inner = innerRef.current;
     const menu = menuRef.current;

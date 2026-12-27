@@ -89,7 +89,7 @@ export function HeroSection() {
             trigger: section,
             start: "top top",
             end: "bottom top",
-            scrub: 0.3,
+            scrub: 0.5,
             invalidateOnRefresh: true,
           },
         });

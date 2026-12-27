@@ -28,7 +28,7 @@ export function FooterSection() {
     mm.add(
       {
         motion: "(prefers-reduced-motion: no-preference)",
-        desktop: "(min-width: 768px)",
+        desktop: "(min-width: 901px)",
       },
       (context) => {
         const { motion, desktop } = context.conditions ?? {};
@@ -41,7 +41,7 @@ export function FooterSection() {
               trigger: footer,
               start: "top bottom",
               end: "bottom bottom",
-              scrub: 0.35,
+              scrub: 0.55,
               invalidateOnRefresh: true,
             },
           });
@@ -56,7 +56,7 @@ export function FooterSection() {
             )
             .fromTo(
               ".poster-footer-bg",
-              { yPercent: -18, scale: 1.1 },
+              { yPercent: desktop ? -18 : -6, scale: desktop ? 1.1 : 1.04 },
               { yPercent: 0, scale: 1 },
               0
             )

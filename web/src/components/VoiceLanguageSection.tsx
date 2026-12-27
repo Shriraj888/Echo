@@ -17,7 +17,7 @@ export function VoiceLanguageSection() {
     mm.add(
       {
         motion: "(prefers-reduced-motion: no-preference)",
-        desktop: "(min-width: 768px)",
+        desktop: "(min-width: 821px)",
       },
       (context) => {
         const { motion, desktop } = context.conditions ?? {};
@@ -58,7 +58,7 @@ export function VoiceLanguageSection() {
               trigger: section,
               start: "top bottom",
               end: "bottom top",
-              scrub: 0.3,
+              scrub: 0.5,
               invalidateOnRefresh: true,
             },
           });

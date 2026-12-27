@@ -42,7 +42,7 @@ export function ProofStatementSection() {
     mm.add(
       {
         motion: "(prefers-reduced-motion: no-preference)",
-        desktop: "(min-width: 768px)",
+        desktop: "(min-width: 1024px)",
       },
       (context) => {
         const { motion, desktop } = context.conditions ?? {};
@@ -94,36 +94,36 @@ export function ProofStatementSection() {
               trigger: section,
               start: "top bottom",
               end: "bottom top",
-              scrub: 0.3,
+              scrub: 0.5,
               invalidateOnRefresh: true,
             },
           });
 
-          const xDrift = desktop ? 42 : 0;
+          const xDrift = desktop ? 24 : 0;
 
           parallax
             .fromTo(
               ".laurel-parallax-left",
-              { x: -xDrift, y: 40 },
-              { x: desktop ? 14 : 0, y: -40 },
+              { x: -xDrift, y: desktop ? 40 : 20 },
+              { x: desktop ? 10 : 0, y: desktop ? -40 : -20 },
               0
             )
             .fromTo(
               ".laurel-parallax-right",
-              { x: xDrift, y: 40 },
-              { x: desktop ? -14 : 0, y: -40 },
+              { x: xDrift, y: desktop ? 40 : 20 },
+              { x: desktop ? -10 : 0, y: desktop ? -40 : -20 },
               0
             )
             .fromTo(
               ".statement-headline-parallax",
-              { y: 58, scale: 0.965 },
-              { y: -54, scale: 1.03 },
+              { y: desktop ? 58 : 28, scale: desktop ? 0.965 : 0.985 },
+              { y: desktop ? -54 : -26, scale: desktop ? 1.03 : 1.01 },
               0
             )
             .fromTo(
               ".statement-lead-parallax",
-              { y: 80 },
-              { y: -36 },
+              { y: desktop ? 80 : 34 },
+              { y: desktop ? -36 : -18 },
               0
             );
         }, section);

@@ -95,7 +95,7 @@ export function BentoFeaturesSection() {
     mm.add(
       {
         motion: "(prefers-reduced-motion: no-preference)",
-        desktop: "(min-width: 901px)",
+        desktop: "(min-width: 901px) and (min-height: 541px)",
       },
       (context) => {
         const { motion, desktop } = context.conditions ?? {};
@@ -139,7 +139,7 @@ export function BentoFeaturesSection() {
                 trigger: ".features-header-parallax",
                 start: "top bottom",
                 end: "bottom top",
-                scrub: 0.3,
+                scrub: 0.5,
                 invalidateOnRefresh: true,
               },
             }
@@ -213,7 +213,7 @@ export function BentoFeaturesSection() {
                 trigger: ".intent-row",
                 start: "top bottom",
                 end: "bottom top",
-                scrub: 0.3,
+                scrub: 0.5,
                 invalidateOnRefresh: true,
               },
             }
@@ -229,7 +229,7 @@ export function BentoFeaturesSection() {
                 trigger: ".intent-row",
                 start: "top bottom",
                 end: "bottom top",
-                scrub: 0.3,
+                scrub: 0.5,
                 invalidateOnRefresh: true,
               },
             }
@@ -248,7 +248,7 @@ export function BentoFeaturesSection() {
                   trigger: ".intent-row",
                   start: "top 92%",
                   end: "center 52%",
-                  scrub: 0.35,
+                  scrub: 0.55,
                   invalidateOnRefresh: true,
                 },
               }
@@ -263,7 +263,7 @@ export function BentoFeaturesSection() {
                 trigger: voiceTrack,
                 start: "top 14%",
                 end: "bottom 72%",
-                scrub: 0.35,
+                scrub: 0.55,
                 invalidateOnRefresh: true,
                 onUpdate: (self) => {
                   const p = self.progress;
@@ -325,7 +325,7 @@ export function BentoFeaturesSection() {
                 trigger: verdictTrack,
                 start: "top 14%",
                 end: "bottom 72%",
-                scrub: 0.35,
+                scrub: 0.55,
                 invalidateOnRefresh: true,
                 onUpdate: (self) => {
                   const p = self.progress;

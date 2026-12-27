@@ -28,10 +28,10 @@ export function TechnicalSection() {
     mm.add(
       {
         motion: "(prefers-reduced-motion: no-preference)",
-        desktop: "(min-width: 768px)",
+        wide: "(min-width: 1200px)",
       },
       (context) => {
-        const { motion, desktop } = context.conditions ?? {};
+        const { motion, wide } = context.conditions ?? {};
         if (!motion) return;
 
         const ctx = gsap.context(() => {
@@ -97,26 +97,26 @@ export function TechnicalSection() {
               trigger: section,
               start: "top bottom",
               end: "bottom top",
-              scrub: 0.3,
+              scrub: 0.5,
               invalidateOnRefresh: true,
             },
           });
 
           parallax
-            .fromTo(".tech-header-parallax", { y: 46 }, { y: -44 }, 0)
+            .fromTo(".tech-header-parallax", { y: wide ? 46 : 24 }, { y: wide ? -44 : -22 }, 0)
             .fromTo(
               ".pipeline-strip-parallax",
-              { y: 52, x: desktop ? -24 : 0 },
-              { y: -38, x: desktop ? 24 : 0 },
+              { y: wide ? 52 : 24, x: wide ? -16 : 0 },
+              { y: wide ? -38 : -18, x: wide ? 16 : 0 },
               0
             )
             .fromTo(
               ".guardrail-row-parallax",
-              { y: 64, x: desktop ? 24 : 0 },
-              { y: -42, x: desktop ? -24 : 0 },
+              { y: wide ? 64 : 28, x: wide ? 16 : 0 },
+              { y: wide ? -42 : -20, x: wide ? -16 : 0 },
               0
             )
-            .fromTo(".tech-accordion-parallax", { y: 44 }, { y: -22 }, 0);
+            .fromTo(".tech-accordion-parallax", { y: wide ? 44 : 20 }, { y: wide ? -22 : -10 }, 0);
         }, section);
 
         return () => ctx.revert();

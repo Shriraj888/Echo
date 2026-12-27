@@ -27,8 +27,16 @@ export function DemoVideoSection() {
 
     const mm = gsap.matchMedia();
 
-    mm.add("(prefers-reduced-motion: no-preference)", () => {
-      const ctx = gsap.context(() => {
+    mm.add(
+      {
+        motion: "(prefers-reduced-motion: no-preference)",
+        desktop: "(min-width: 768px)",
+      },
+      (context) => {
+        const { motion, desktop } = context.conditions ?? {};
+        if (!motion) return;
+
+        const ctx = gsap.context(() => {
         const intro = gsap.timeline({
           defaults: { ease: "power3.out" },
           scrollTrigger: {
@@ -71,20 +79,20 @@ export function DemoVideoSection() {
             trigger: section,
             start: "top bottom",
             end: "bottom top",
-            scrub: 0.3,
+            scrub: 0.5,
             invalidateOnRefresh: true,
           },
         });
 
         parallax
-          .fromTo(".demo-header-parallax", { y: 44 }, { y: -42 }, 0)
+          .fromTo(".demo-header-parallax", { y: desktop ? 44 : 20 }, { y: desktop ? -42 : -20 }, 0)
           .fromTo(
             ".demo-frame-parallax",
-            { y: 56, scale: 0.945 },
-            { y: -38, scale: 1.02 },
+            { y: desktop ? 56 : 24, scale: desktop ? 0.945 : 0.975 },
+            { y: desktop ? -38 : -18, scale: desktop ? 1.02 : 1.01 },
             0
           )
-          .fromTo(".demo-caption-parallax", { y: 34 }, { y: -22 }, 0);
+          .fromTo(".demo-caption-parallax", { y: desktop ? 34 : 16 }, { y: desktop ? -22 : -10 }, 0);
 
         const thumbParallax = section.querySelector<HTMLElement>(".demo-thumb-parallax");
         if (thumbParallax) {
@@ -97,8 +105,9 @@ export function DemoVideoSection() {
         }
       }, section);
 
-      return () => ctx.revert();
-    });
+        return () => ctx.revert();
+      }
+    );
 
     return () => mm.revert();
   }, []);

@@ -17,7 +17,7 @@ export function PartnerRow() {
     mm.add(
       {
         motion: "(prefers-reduced-motion: no-preference)",
-        desktop: "(min-width: 768px)",
+        desktop: "(min-width: 1024px)",
       },
       (context) => {
         const { motion, desktop } = context.conditions ?? {};
@@ -60,24 +60,24 @@ export function PartnerRow() {
               trigger: section,
               start: "top bottom",
               end: "bottom top",
-              scrub: 0.3,
+              scrub: 0.5,
               invalidateOnRefresh: true,
             },
           });
 
-          const xShift = desktop ? 42 : 0;
+          const xShift = desktop ? 24 : 0;
 
           parallax
             .fromTo(
               ".partner-heading-parallax",
-              { y: 36, x: desktop ? -22 : 0 },
-              { y: -36, x: desktop ? 22 : 0 },
+              { y: desktop ? 36 : 20, x: desktop ? -14 : 0 },
+              { y: desktop ? -36 : -20, x: desktop ? 14 : 0 },
               0
             )
             .fromTo(
               ".partner-row-parallax",
-              { y: 54, x: xShift },
-              { y: -50, x: -xShift },
+              { y: desktop ? 54 : 28, x: xShift },
+              { y: desktop ? -50 : -26, x: -xShift },
               0
             );
         }, section);

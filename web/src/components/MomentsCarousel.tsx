@@ -57,10 +57,11 @@ export function MomentsCarousel() {
     mm.add(
       {
         motion: "(prefers-reduced-motion: no-preference)",
-        desktop: "(min-width: 961px)",
+        desktop: "(min-width: 1025px)",
+        wide: "(min-width: 1200px)",
       },
       (context) => {
-        const { motion, desktop } = context.conditions ?? {};
+        const { motion, desktop, wide } = context.conditions ?? {};
         if (!motion) return;
 
         const ctx = gsap.context(() => {
@@ -125,7 +126,7 @@ export function MomentsCarousel() {
               trigger: section,
               start: "top bottom",
               end: "bottom top",
-              scrub: 0.3,
+              scrub: 0.5,
               invalidateOnRefresh: true,
             },
           });
@@ -133,17 +134,18 @@ export function MomentsCarousel() {
           parallax
             .fromTo(
               ".drift-center-parallax",
-              { y: 58, scale: 0.96 },
-              { y: -58, scale: 1.03 },
+              { y: desktop ? 58 : 24, scale: desktop ? 0.96 : 0.985 },
+              { y: desktop ? -58 : -24, scale: desktop ? 1.03 : 1.01 },
               0
             )
             .fromTo(
               ".drift-stats-parallax",
-              { y: 42 },
-              { y: -32 },
+              { y: desktop ? 42 : 18 },
+              { y: desktop ? -32 : -14 },
               0
             );
 
+          const orbitScale = wide ? 1 : 0.52;
           const parallaxEls = gsap.utils.toArray<HTMLElement>(".drift-app-parallax");
           parallaxEls.forEach((el, index) => {
             const app = DRIFT_APPS[index];
@@ -153,21 +155,21 @@ export function MomentsCarousel() {
               parallax.fromTo(
                 el,
                 {
-                  x: -app.px,
-                  y: -app.py,
-                  rotate: -app.pr,
-                  scale: 0.9,
+                  x: -app.px * orbitScale,
+                  y: -app.py * orbitScale,
+                  rotate: -app.pr * orbitScale,
+                  scale: wide ? 0.9 : 0.94,
                 },
                 {
-                  x: app.px,
-                  y: app.py,
-                  rotate: app.pr,
-                  scale: 1.08,
+                  x: app.px * orbitScale,
+                  y: app.py * orbitScale,
+                  rotate: app.pr * orbitScale,
+                  scale: wide ? 1.08 : 1.04,
                 },
                 0
               );
             } else {
-              const mobileDrift = index % 2 === 0 ? 28 : 42;
+              const mobileDrift = index % 2 === 0 ? 14 : 20;
               parallax.fromTo(
                 el,
                 { y: mobileDrift },

@@ -30,7 +30,7 @@ export function QuickStartSection() {
     mm.add(
       {
         motion: "(prefers-reduced-motion: no-preference)",
-        desktop: "(min-width: 901px)",
+        desktop: "(min-width: 961px)",
       },
       (context) => {
         const { motion, desktop } = context.conditions ?? {};
@@ -87,7 +87,7 @@ export function QuickStartSection() {
               trigger: section,
               start: "top bottom",
               end: "bottom top",
-              scrub: 0.3,
+              scrub: 0.5,
               invalidateOnRefresh: true,
             },
           });
