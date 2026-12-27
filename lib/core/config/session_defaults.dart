@@ -26,7 +26,7 @@ final class SessionDefaults {
     this.maxSeenEventIds = 256,
     this.maxEventHistory = 200,
     this.maxExcuseHistory = 50,
-    this.defaultBackendBaseUrl = 'http://127.0.0.1:8787',
+    this.defaultBackendBaseUrl = 'https://backend-echo-2z00.onrender.com',
   });
 
   final List<int> durationPresetsMinutes;
@@ -57,7 +57,7 @@ final class SessionDefaults {
   final int maxEventHistory;
   final int maxExcuseHistory;
 
-  /// Development default only; never embed secrets in client builds.
+  /// Hosted default backend URL; never embed secrets in client builds.
   final String defaultBackendBaseUrl;
 
   static const SessionDefaults baseline = SessionDefaults();

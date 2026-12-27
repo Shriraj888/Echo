@@ -353,8 +353,8 @@ class _BackendSettingsCardState extends State<_BackendSettingsCard> {
           const SizedBox(height: 6),
           Text(
             widget.isAndroid
-                ? 'Use http://10.0.2.2:8787 on the Android emulator (or a LAN/HTTPS URL on a phone). Release builds must use HTTPS.'
-                : 'Default local server is http://127.0.0.1:8787. Sarvam API keys stay strictly on the server.',
+                ? 'Default is https://backend-echo-2z00.onrender.com (HTTPS required in release builds). For local dev on the emulator use http://10.0.2.2:8787.'
+                : 'Default is https://backend-echo-2z00.onrender.com (use http://127.0.0.1:8787 for a local server). Sarvam API keys stay strictly on the server.',
             style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 12),
@@ -373,7 +373,7 @@ class _BackendSettingsCardState extends State<_BackendSettingsCard> {
             keyboardType: TextInputType.url,
             decoration: const InputDecoration(
               labelText: 'Backend base URL',
-              hintText: 'http://127.0.0.1:8787',
+              hintText: 'https://backend-echo-2z00.onrender.com',
             ),
           ),
           const SizedBox(height: 12),

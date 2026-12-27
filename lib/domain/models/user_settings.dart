@@ -9,7 +9,7 @@ final class UserSettings {
     this.defaultDurationMinutes = 25,
     this.languageMode = LanguageMode.enIn,
     this.voiceProfile = VoiceProfile.defaultFallback,
-    this.backendBaseUrl = 'http://127.0.0.1:8787',
+    this.backendBaseUrl = 'https://backend-echo-2z00.onrender.com',
     this.useLiveBackend = false,
     this.retainHistory = true,
     this.onboardingCompleted = false,

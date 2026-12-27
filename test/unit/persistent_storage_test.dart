@@ -76,6 +76,7 @@ void main() {
       final reset = await SharedPreferencesSettingsStore().load();
       expect(reset.defaultDurationMinutes, 25);
       expect(reset.languageMode, LanguageMode.enIn);
+      expect(reset.backendBaseUrl, 'https://backend-echo-2z00.onrender.com');
       expect(reset.onboardingCompleted, isFalse);
     });
 
