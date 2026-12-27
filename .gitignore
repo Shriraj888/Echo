@@ -2,11 +2,7 @@
 node_modules/
 
 # Build output
-dist/
-extension/dist/
-server/dist/
-eval/dist/
-web/dist/
+
 
 # Secrets & environment
 .env
