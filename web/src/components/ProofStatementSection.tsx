@@ -1,4 +1,9 @@
+import { useLayoutEffect, useRef } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { EVAL_HIGHLIGHTS } from "../data/echoData";
+
+gsap.registerPlugin(ScrollTrigger);
 
 function LaurelGlyph({ flip }: { flip?: boolean }) {
   return (
@@ -26,37 +31,152 @@ function LaurelGlyph({ flip }: { flip?: boolean }) {
 }
 
 export function ProofStatementSection() {
+  const sectionRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+
+    const mm = gsap.matchMedia();
+
+    mm.add(
+      {
+        motion: "(prefers-reduced-motion: no-preference)",
+        desktop: "(min-width: 768px)",
+      },
+      (context) => {
+        const { motion, desktop } = context.conditions ?? {};
+        if (!motion) return;
+
+        const ctx = gsap.context(() => {
+          // Staggered editorial entrance (animates inner nodes only so parallax never conflicts)
+          const intro = gsap.timeline({
+            defaults: { ease: "power3.out" },
+            scrollTrigger: {
+              trigger: section,
+              start: "top 84%",
+              once: true,
+            },
+          });
+
+          intro
+            .from(".laurel-item", {
+              y: 24,
+              scale: 0.94,
+              opacity: 0,
+              duration: 0.72,
+              stagger: 0.12,
+            })
+            .from(
+              ".statement-line",
+              {
+                yPercent: 112,
+                opacity: 0,
+                duration: 0.9,
+                stagger: 0.12,
+              },
+              "-=0.45"
+            )
+            .from(
+              ".statement-lead",
+              {
+                y: 22,
+                opacity: 0,
+                duration: 0.75,
+              },
+              "-=0.5"
+            );
+
+          // Multi-plane parallax depth across viewport travel
+          const parallax = gsap.timeline({
+            defaults: { ease: "none", duration: 1 },
+            scrollTrigger: {
+              trigger: section,
+              start: "top bottom",
+              end: "bottom top",
+              scrub: 0.3,
+              invalidateOnRefresh: true,
+            },
+          });
+
+          const xDrift = desktop ? 42 : 0;
+
+          parallax
+            .fromTo(
+              ".laurel-parallax-left",
+              { x: -xDrift, y: 40 },
+              { x: desktop ? 14 : 0, y: -40 },
+              0
+            )
+            .fromTo(
+              ".laurel-parallax-right",
+              { x: xDrift, y: 40 },
+              { x: desktop ? -14 : 0, y: -40 },
+              0
+            )
+            .fromTo(
+              ".statement-headline-parallax",
+              { y: 58, scale: 0.965 },
+              { y: -54, scale: 1.03 },
+              0
+            )
+            .fromTo(
+              ".statement-lead-parallax",
+              { y: 80 },
+              { y: -36 },
+              0
+            );
+        }, section);
+
+        return () => ctx.revert();
+      }
+    );
+
+    return () => mm.revert();
+  }, []);
+
   return (
-    <section className="container statement-section reveal-on-scroll" aria-labelledby="statement-heading">
+    <section ref={sectionRef} className="container statement-section" aria-labelledby="statement-heading">
       <div className="laurel-pair" aria-label="Live Sarvam API evaluation highlights">
-        <div className="laurel-item">
-          <LaurelGlyph />
-          <div className="laurel-text">
-            <span className="laurel-score">{EVAL_HIGHLIGHTS.tabs.score}</span>
-            <span className="laurel-label">Tab classification · 83 ms</span>
+        <div className="laurel-parallax-left">
+          <div className="laurel-item">
+            <LaurelGlyph />
+            <div className="laurel-text">
+              <span className="laurel-score">{EVAL_HIGHLIGHTS.tabs.score}</span>
+              <span className="laurel-label">Tab classification · 83 ms</span>
+            </div>
+            <LaurelGlyph flip />
           </div>
-          <LaurelGlyph flip />
         </div>
 
-        <div className="laurel-item">
-          <LaurelGlyph />
-          <div className="laurel-text">
-            <span className="laurel-score">2/2 · 4/4</span>
-            <span className="laurel-label">Repeats &amp; round-2 checks</span>
+        <div className="laurel-parallax-right">
+          <div className="laurel-item">
+            <LaurelGlyph />
+            <div className="laurel-text">
+              <span className="laurel-score">2/2 · 4/4</span>
+              <span className="laurel-label">Repeats &amp; round-2 checks</span>
+            </div>
+            <LaurelGlyph flip />
           </div>
-          <LaurelGlyph flip />
         </div>
       </div>
 
-      <h2 id="statement-heading" className="display-lg statement-headline">
-        Blockers lock doors.
-        <br />
-        Echo asks why you&apos;re there.
-      </h2>
+      <div className="statement-headline-parallax">
+        <h2 id="statement-heading" className="display-lg statement-headline">
+          <span className="statement-line-mask">
+            <span className="statement-line">Blockers lock doors.</span>
+          </span>
+          <span className="statement-line-mask">
+            <span className="statement-line">Echo asks why you&apos;re there.</span>
+          </span>
+        </h2>
+      </div>
 
-      <p className="lead-copy" style={{ maxWidth: 620 }}>
-        A React tutorial and a gaming montage share the same domain. Echo reads intent, hears your reason, and only closes weak detours.
-      </p>
+      <div className="statement-lead-parallax">
+        <p className="lead-copy statement-lead" style={{ maxWidth: 620 }}>
+          A React tutorial and a gaming montage share the same domain. Echo reads intent, hears your reason, and only closes weak detours.
+        </p>
+      </div>
     </section>
   );
 }

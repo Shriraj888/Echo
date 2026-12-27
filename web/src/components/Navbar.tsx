@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { NAV_LINKS } from "../data/echoData";
-import { EchoMark, MenuIcon } from "./Icons";
+import { HERO_LINKS, NAV_LINKS } from "../data/echoData";
+import { EchoMark, GitHubIcon, MenuIcon } from "./Icons";
 
 export function Navbar() {
   const anchorRef = useRef<HTMLDivElement | null>(null);
@@ -8,22 +8,20 @@ export function Navbar() {
   const innerRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLUListElement | null>(null);
   const [activeId, setActiveId] = useState<string>("");
+  const [isScrolled, setIsScrolled] = useState(false);
 
-  // Adaptive wide/collapsed measurement without a hard-coded breakpoint.
+  // Adaptive inline/collapsed switch — re-checks after font load and resizes.
   useEffect(() => {
     const header = headerRef.current;
     const inner = innerRef.current;
     const menu = menuRef.current;
     if (!header || !inner || !menu) return;
 
-    let lastHeaderWidth = 0;
+    let rafId = 0;
 
-    const syncLayout = (force = false) => {
-      const nextWidth = header.clientWidth;
+    const syncLayout = () => {
+      rafId = 0;
       const wasWide = header.classList.contains("is-wide");
-      if (!force && !wasWide && nextWidth <= lastHeaderWidth) return;
-      lastHeaderWidth = nextWidth;
-
       const wasOpen =
         !wasWide &&
         (() => {
@@ -38,7 +36,9 @@ export function Navbar() {
       header.classList.add("is-wide");
       menu.removeAttribute("popover");
 
-      const fits = inner.scrollWidth <= inner.clientWidth + 1;
+      void inner.offsetWidth;
+      const fits = inner.scrollWidth <= inner.clientWidth + 2;
+
       if (!fits) {
         header.classList.remove("is-wide");
         menu.setAttribute("popover", "auto");
@@ -54,27 +54,47 @@ export function Navbar() {
       requestAnimationFrame(() => header.classList.remove("is-measuring"));
     };
 
-    syncLayout(true);
-    const ro = new ResizeObserver(() => syncLayout(false));
+    const scheduleSync = () => {
+      if (!rafId) rafId = requestAnimationFrame(syncLayout);
+    };
+
+    syncLayout();
+    const ro = new ResizeObserver(scheduleSync);
     ro.observe(header);
-    ro.observe(menu);
-    return () => ro.disconnect();
+    window.addEventListener("resize", scheduleSync, { passive: true });
+    if (document.fonts?.ready) {
+      void document.fonts.ready.then(scheduleSync);
+    }
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      ro.disconnect();
+      window.removeEventListener("resize", scheduleSync);
+    };
   }, []);
 
-  // Scroll-direction hide fallback for browsers lacking CSS scroll-state queries.
+  // Efficient scroll handler: updates React state only when crossing the 32px threshold.
   useEffect(() => {
-    if (typeof CSS !== "undefined" && CSS.supports("container-type", "scroll-state")) {
-      return;
-    }
+    const supportsScrollState =
+      typeof CSS !== "undefined" && CSS.supports("container-type", "scroll-state");
     const bar = anchorRef.current;
-    if (!bar) return;
-
     let lastY = window.scrollY;
+    let scrolledState = lastY > 32;
+    setIsScrolled(scrolledState);
+
     const onScroll = () => {
-      const maxY = document.documentElement.scrollHeight - window.innerHeight;
+      const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       const y = Math.max(0, Math.min(window.scrollY, maxY));
-      if (y === lastY) return;
-      bar.classList.toggle("is-hidden", y > lastY && y > bar.offsetHeight + 16);
+
+      const nextScrolled = y > 32;
+      if (nextScrolled !== scrolledState) {
+        scrolledState = nextScrolled;
+        setIsScrolled(nextScrolled);
+      }
+
+      if (!supportsScrollState && bar && y !== lastY) {
+        bar.classList.toggle("is-hidden", y > lastY && y > bar.offsetHeight + 48);
+      }
       lastY = y;
     };
 
@@ -82,7 +102,7 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Track visible section for aria-current indicator.
+  // Track visible section for aria-current state.
   useEffect(() => {
     const ids = NAV_LINKS.map((l) => l.href.slice(1));
     const sections = ids
@@ -119,11 +139,11 @@ export function Navbar() {
 
   return (
     <div ref={anchorRef} className="nav-anchor">
-      <header ref={headerRef} className="site-header">
+      <header ref={headerRef} className={`site-header is-wide${isScrolled ? " is-scrolled" : ""}`}>
         <div ref={innerRef} className="header-inner">
-          <a href="#top" className="brand-row">
-            <EchoMark size={26} />
-            <span className="brand-word">Echo</span>
+          <a href="#top" className="brand-row header-brand">
+            <EchoMark size={36} />
+            <span className="header-brand-word">Echo</span>
           </a>
 
           <nav className="site-nav" aria-label="Primary">
@@ -138,7 +158,7 @@ export function Navbar() {
               <span>Menu</span>
             </button>
 
-            <ul ref={menuRef} id="site-menu" className="site-menu" popover="auto">
+            <ul ref={menuRef} id="site-menu" className="site-menu">
               {NAV_LINKS.map((link) => (
                 <li key={link.href}>
                   <a
@@ -150,22 +170,44 @@ export function Navbar() {
                   </a>
                 </li>
               ))}
-              <li className="header-cta-mobile">
+              <li className="header-cta-mobile header-mobile-actions">
+                <a
+                  href={HERO_LINKS.repo}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="header-icon-btn"
+                  aria-label="Echo on GitHub"
+                  title="GitHub"
+                  onClick={closeMenuIfPopover}
+                >
+                  <GitHubIcon size={22} />
+                </a>
                 <a
                   href="#setup"
-                  className="pill-btn pill-btn--primary pill-btn--sm"
-                  style={{ width: "100%" }}
+                  className="pill-btn pill-btn--primary pill-btn--sm header-mobile-cta"
                   onClick={closeMenuIfPopover}
                 >
                   Run locally
                 </a>
               </li>
             </ul>
+          </nav>
 
-            <a href="#setup" className="pill-btn pill-btn--primary pill-btn--sm header-cta-desktop">
+          <div className="header-actions-desktop">
+            <a
+              href={HERO_LINKS.repo}
+              target="_blank"
+              rel="noreferrer"
+              className="header-icon-btn"
+              aria-label="Echo on GitHub"
+              title="GitHub"
+            >
+              <GitHubIcon size={22} />
+            </a>
+            <a href="#setup" className="pill-btn pill-btn--primary pill-btn--sm">
               Run locally
             </a>
-          </nav>
+          </div>
         </div>
       </header>
     </div>

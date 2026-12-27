@@ -1,12 +1,116 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { HERO_LINKS } from "../data/echoData";
 import { ArrowRightIcon, CheckIcon } from "./Icons";
 
+gsap.registerPlugin(ScrollTrigger);
+
 const SETUP_CMD = "git clone https://github.com/Shriraj888/Echo.git && cd Echo && npm run setup";
+const WORDMARK_LETTERS = [
+  { char: "E", y: 84 },
+  { char: "C", y: 122 },
+  { char: "H", y: 68 },
+  { char: "O", y: 138 },
+] as const;
 
 export function FooterSection() {
   const [status, setStatus] = useState<"" | "copied" | "failed">("");
+  const footerRef = useRef<HTMLElement | null>(null);
   const timerRef = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const footer = footerRef.current;
+    if (!footer) return;
+
+    const mm = gsap.matchMedia();
+
+    mm.add(
+      {
+        motion: "(prefers-reduced-motion: no-preference)",
+        desktop: "(min-width: 768px)",
+      },
+      (context) => {
+        const { motion, desktop } = context.conditions ?? {};
+        if (!motion) return;
+
+        const ctx = gsap.context(() => {
+          const parallax = gsap.timeline({
+            defaults: { ease: "none", duration: 1 },
+            scrollTrigger: {
+              trigger: footer,
+              start: "top bottom",
+              end: "bottom bottom",
+              scrub: 0.35,
+              invalidateOnRefresh: true,
+            },
+          });
+
+          // Mirrors the hero tuck-back: expands smoothly into place as the page reaches bottom
+          parallax
+            .fromTo(
+              ".poster-footer",
+              { scale: desktop ? 0.96 : 0.985 },
+              { scale: 1 },
+              0
+            )
+            .fromTo(
+              ".poster-footer-bg",
+              { yPercent: -18, scale: 1.1 },
+              { yPercent: 0, scale: 1 },
+              0
+            )
+            .fromTo(
+              ".poster-footer-glow",
+              { yPercent: 28, scale: 1.24, opacity: 0.35 },
+              { yPercent: 0, scale: 1, opacity: 0.85 },
+              0
+            )
+            .fromTo(
+              ".poster-tagline-parallax",
+              { y: desktop ? 56 : 30, opacity: 0.15 },
+              { y: 0, opacity: 1 },
+              0
+            )
+            .fromTo(
+              ".poster-footer-base-parallax",
+              { y: 24, opacity: 0.3 },
+              { y: 0, opacity: 1 },
+              0
+            );
+
+          // Staggered per-letter vertical parallax locks into crisp "ECHO" at bottom
+          const letters = gsap.utils.toArray<HTMLElement>(".poster-wordmark-letter");
+          letters.forEach((letter, idx) => {
+            const spec = WORDMARK_LETTERS[idx];
+            const startY = spec ? (desktop ? spec.y : Math.round(spec.y * 0.45)) : 60;
+            parallax.fromTo(
+              letter,
+              { y: startY, opacity: 0.35 },
+              { y: 0, opacity: 1 },
+              0
+            );
+          });
+
+          // Stepped column parallax across Product / Engineering / Project / Quick start
+          const cols = gsap.utils.toArray<HTMLElement>(".poster-col-parallax");
+          cols.forEach((col, idx) => {
+            const startY = desktop ? 30 + idx * 14 : 22;
+            parallax.fromTo(
+              col,
+              { y: startY, opacity: 0.25 },
+              { y: 0, opacity: 1 },
+              0
+            );
+          });
+        }, footer);
+
+        return () => ctx.revert();
+      }
+    );
+
+    return () => mm.revert();
+  }, []);
 
   const handleCopyCommand = async () => {
     let ok = true;
@@ -22,42 +126,51 @@ export function FooterSection() {
   };
 
   return (
-    <footer className="poster-footer-wrap">
-      <div className="poster-footer reveal-on-scroll">
+    <footer ref={footerRef} className="poster-footer-wrap">
+      <div className="poster-footer">
+        <div className="poster-footer-bg" aria-hidden="true" />
+        <div className="poster-footer-glow" aria-hidden="true" />
+
         <div className="poster-footer-top">
           <div className="poster-wordmark" aria-hidden="true">
-            ECHO
+            {WORDMARK_LETTERS.map((item) => (
+              <span key={item.char} className="poster-wordmark-letter">
+                {item.char}
+              </span>
+            ))}
           </div>
-          <p className="poster-tagline">Built for focus</p>
+          <div className="poster-tagline-parallax">
+            <p className="poster-tagline">Built for focus</p>
+          </div>
         </div>
 
         <div className="poster-footer-grid">
-          <nav className="poster-col" aria-label="Product links">
+          <nav className="poster-col poster-col-parallax" aria-label="Product links">
             <h3 className="poster-heading">Product</h3>
             <a href="#features">Features</a>
-            <a href="#playground">Live call demo</a>
+            <a href="#demo">Watch demo</a>
             <a href="#voices">Voices &amp; languages</a>
           </nav>
 
-          <nav className="poster-col" aria-label="Engineering links">
+          <nav className="poster-col poster-col-parallax" aria-label="Engineering links">
             <h3 className="poster-heading">Engineering</h3>
             <a href="#tech">Architecture</a>
             <a href="#tech">Privacy &amp; safety</a>
             <a href="#setup">Quick start</a>
           </nav>
 
-          <nav className="poster-col" aria-label="Project links">
+          <nav className="poster-col poster-col-parallax" aria-label="Project links">
             <h3 className="poster-heading">Project</h3>
             <a href={HERO_LINKS.repo} target="_blank" rel="noreferrer">
               GitHub
             </a>
             <a href={HERO_LINKS.demoVideo} target="_blank" rel="noreferrer">
-              Demo video
+              YouTube
             </a>
             <a href="#top">Back to top</a>
           </nav>
 
-          <div className="poster-action-col">
+          <div className="poster-action-col poster-col-parallax">
             <h3 className="poster-heading">Quick start</h3>
             <p className="poster-action-sub">Clone, install, and start locally</p>
             <button
@@ -83,11 +196,13 @@ export function FooterSection() {
           </div>
         </div>
 
-        <div className="poster-footer-base">
-          <span>Track 05 · Stop Procrastinating</span>
-          <span>Sarvam AI Hackathon</span>
-          <span>MIT License · © 2026 Echo</span>
-          <span>Runs locally on 127.0.0.1:8787 · Zero audio stored.</span>
+        <div className="poster-footer-base-parallax">
+          <div className="poster-footer-base">
+            <span>Track 05 · Stop Procrastinating</span>
+            <span>Sarvam AI Hackathon</span>
+            <span>MIT License · © 2026 Echo</span>
+            <span>Runs locally on 127.0.0.1:8787 · Zero audio stored.</span>
+          </div>
         </div>
       </div>
     </footer>

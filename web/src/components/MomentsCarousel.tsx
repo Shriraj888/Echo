@@ -1,4 +1,6 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import {
   DiscordIcon,
   InstagramIcon,
@@ -9,6 +11,8 @@ import {
   XSocialIcon,
   YouTubeIcon,
 } from "./AppIcons";
+
+gsap.registerPlugin(ScrollTrigger);
 
 const STAGE_W = 1120;
 const STAGE_H = 560;
@@ -22,42 +26,192 @@ type DriftApp = {
   x: number;
   y: number;
   rotate: number;
-  delay: string;
+  px: number;
+  py: number;
+  pr: number;
+  floatAmp: number;
+  floatDur: number;
   icon: ReactNode;
 };
 
 const DRIFT_APPS: DriftApp[] = [
-  { id: "youtube", label: "YouTube", badge: "91% drift", tone: "coral", glow: "rgba(255, 32, 32, 0.28)", x: 96, y: 232, rotate: -8, delay: "0s", icon: <YouTubeIcon size={76} /> },
-  { id: "instagram", label: "Instagram", badge: "Reels", tone: "coral", glow: "rgba(214, 36, 159, 0.30)", x: 278, y: 80, rotate: 7, delay: "-1.1s", icon: <InstagramIcon size={68} /> },
-  { id: "x", label: "X", badge: "Thread", tone: "sky", glow: "rgba(210, 232, 250, 0.16)", x: 836, y: 78, rotate: -7, delay: "-2.3s", icon: <XSocialIcon size={66} /> },
-  { id: "reddit", label: "Reddit", badge: "r/all", tone: "coral", glow: "rgba(255, 69, 0, 0.28)", x: 1020, y: 214, rotate: 8, delay: "-3.4s", icon: <RedditIcon size={70} /> },
-  { id: "twitch", label: "Twitch", badge: "Live", tone: "sky", glow: "rgba(145, 70, 255, 0.32)", x: 980, y: 390, rotate: -8, delay: "-4.5s", icon: <TwitchIcon size={68} /> },
-  { id: "discord", label: "Discord", badge: "24 msg", tone: "sky", glow: "rgba(88, 101, 242, 0.32)", x: 774, y: 486, rotate: 6, delay: "-5.2s", icon: <DiscordIcon size={68} /> },
-  { id: "spotify", label: "Spotify", badge: "Radio", tone: "coral", glow: "rgba(29, 185, 84, 0.26)", x: 516, y: 500, rotate: -5, delay: "-1.8s", icon: <SpotifyIcon size={66} /> },
-  { id: "netflix", label: "Netflix", badge: "1 ep", tone: "coral", glow: "rgba(229, 9, 20, 0.28)", x: 202, y: 440, rotate: 7, delay: "-3.9s", icon: <NetflixIcon size={68} /> },
+  { id: "youtube", label: "YouTube", badge: "91% drift", tone: "coral", glow: "rgba(255, 32, 32, 0.28)", x: 96, y: 232, rotate: -8, px: -44, py: -66, pr: -6, floatAmp: 9, floatDur: 3.1, icon: <YouTubeIcon size={76} /> },
+  { id: "instagram", label: "Instagram", badge: "Reels", tone: "coral", glow: "rgba(214, 36, 159, 0.30)", x: 278, y: 80, rotate: 7, px: -30, py: -92, pr: 8, floatAmp: 7, floatDur: 3.5, icon: <InstagramIcon size={68} /> },
+  { id: "x", label: "X", badge: "Thread", tone: "sky", glow: "rgba(210, 232, 250, 0.16)", x: 836, y: 78, rotate: -7, px: 34, py: -84, pr: -7, floatAmp: 8, floatDur: 3.3, icon: <XSocialIcon size={66} /> },
+  { id: "reddit", label: "Reddit", badge: "r/all", tone: "coral", glow: "rgba(255, 69, 0, 0.28)", x: 1020, y: 214, rotate: 8, px: 46, py: -58, pr: 9, floatAmp: 10, floatDur: 2.9, icon: <RedditIcon size={70} /> },
+  { id: "twitch", label: "Twitch", badge: "Live", tone: "sky", glow: "rgba(145, 70, 255, 0.32)", x: 980, y: 390, rotate: -8, px: 38, py: 66, pr: -8, floatAmp: 8, floatDur: 3.6, icon: <TwitchIcon size={68} /> },
+  { id: "discord", label: "Discord", badge: "24 msg", tone: "sky", glow: "rgba(88, 101, 242, 0.32)", x: 774, y: 486, rotate: 6, px: 20, py: 88, pr: 6, floatAmp: 7, floatDur: 3.2, icon: <DiscordIcon size={68} /> },
+  { id: "spotify", label: "Spotify", badge: "Radio", tone: "coral", glow: "rgba(29, 185, 84, 0.26)", x: 516, y: 500, rotate: -5, px: -14, py: 76, pr: -5, floatAmp: 9, floatDur: 3.7, icon: <SpotifyIcon size={66} /> },
+  { id: "netflix", label: "Netflix", badge: "1 ep", tone: "coral", glow: "rgba(229, 9, 20, 0.28)", x: 202, y: 440, rotate: 7, px: -36, py: 84, pr: 7, floatAmp: 8, floatDur: 3.4, icon: <NetflixIcon size={68} /> },
 ];
 
 export function MomentsCarousel() {
+  const sectionRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+
+    const mm = gsap.matchMedia();
+
+    mm.add(
+      {
+        motion: "(prefers-reduced-motion: no-preference)",
+        desktop: "(min-width: 961px)",
+      },
+      (context) => {
+        const { motion, desktop } = context.conditions ?? {};
+        if (!motion) return;
+
+        const ctx = gsap.context(() => {
+          // Staggered editorial entrance for center headline, stats & orbiting icons
+          const intro = gsap.timeline({
+            defaults: { ease: "power3.out" },
+            scrollTrigger: {
+              trigger: section,
+              start: "top 80%",
+              once: true,
+            },
+          });
+
+          intro
+            .from(".drift-line", {
+              yPercent: 112,
+              opacity: 0,
+              duration: 0.9,
+              stagger: 0.12,
+            })
+            .from(
+              ".drift-stat-item",
+              {
+                y: 20,
+                opacity: 0,
+                duration: 0.68,
+                stagger: 0.09,
+              },
+              "-=0.48"
+            )
+            .from(
+              ".drift-app-entrance",
+              {
+                scale: 0.72,
+                opacity: 0,
+                duration: 0.85,
+                stagger: { each: 0.06, from: "random" },
+                ease: "back.out(1.4)",
+              },
+              "-=0.65"
+            );
+
+          // Continuous staggered idle float (on its own wrapper so hover & parallax stay conflict-free)
+          const floatEls = gsap.utils.toArray<HTMLElement>(".drift-app-float");
+          floatEls.forEach((el, index) => {
+            const app = DRIFT_APPS[index];
+            if (!app) return;
+            gsap.to(el, {
+              y: -app.floatAmp,
+              duration: app.floatDur,
+              ease: "sine.inOut",
+              repeat: -1,
+              yoyo: true,
+              delay: (index * 0.27) % 1.4,
+            });
+          });
+
+          // Multi-depth scroll parallax across the entire orbital stage
+          const parallax = gsap.timeline({
+            defaults: { ease: "none", duration: 1 },
+            scrollTrigger: {
+              trigger: section,
+              start: "top bottom",
+              end: "bottom top",
+              scrub: 0.3,
+              invalidateOnRefresh: true,
+            },
+          });
+
+          parallax
+            .fromTo(
+              ".drift-center-parallax",
+              { y: 58, scale: 0.96 },
+              { y: -58, scale: 1.03 },
+              0
+            )
+            .fromTo(
+              ".drift-stats-parallax",
+              { y: 42 },
+              { y: -32 },
+              0
+            );
+
+          const parallaxEls = gsap.utils.toArray<HTMLElement>(".drift-app-parallax");
+          parallaxEls.forEach((el, index) => {
+            const app = DRIFT_APPS[index];
+            if (!app) return;
+
+            if (desktop) {
+              parallax.fromTo(
+                el,
+                {
+                  x: -app.px,
+                  y: -app.py,
+                  rotate: -app.pr,
+                  scale: 0.9,
+                },
+                {
+                  x: app.px,
+                  y: app.py,
+                  rotate: app.pr,
+                  scale: 1.08,
+                },
+                0
+              );
+            } else {
+              const mobileDrift = index % 2 === 0 ? 28 : 42;
+              parallax.fromTo(
+                el,
+                { y: mobileDrift },
+                { y: -mobileDrift },
+                0
+              );
+            }
+          });
+        }, section);
+
+        return () => ctx.revert();
+      }
+    );
+
+    return () => mm.revert();
+  }, []);
+
   return (
-    <section className="container reveal-on-scroll" aria-labelledby="drift-heading">
+    <section ref={sectionRef} className="container" aria-labelledby="drift-heading">
       <div className="drift-stage">
         <div className="drift-center">
-          <h2 id="drift-heading" className="display-lg drift-headline">
-            The tabs that pull
-            <br />
-            you off task.
-          </h2>
+          <div className="drift-center-parallax">
+            <h2 id="drift-heading" className="display-lg drift-headline">
+              <span className="drift-line-mask">
+                <span className="drift-line">The tabs that pull</span>
+              </span>
+              <span className="drift-line-mask">
+                <span className="drift-line">you off task.</span>
+              </span>
+            </h2>
+          </div>
 
-          <div className="drift-stats">
-            <p className="drift-stat-item">
-              20 s dwell timer before Echo dials — never mid-click.
-            </p>
-            <p className="drift-stat-item">
-              41/42 tab accuracy across docs, tutorials &amp; noise.
-            </p>
-            <p className="drift-stat-item">
-              10 s countdown closes weak excuses cleanly.
-            </p>
+          <div className="drift-stats-parallax">
+            <div className="drift-stats">
+              <p className="drift-stat-item">
+                20 s dwell timer before Echo dials — never mid-click.
+              </p>
+              <p className="drift-stat-item">
+                41/42 tab accuracy across docs, tutorials &amp; noise.
+              </p>
+              <p className="drift-stat-item">
+                10 s countdown closes weak excuses cleanly.
+              </p>
+            </div>
           </div>
         </div>
 
@@ -71,15 +225,20 @@ export function MomentsCarousel() {
                   left: `${(app.x / STAGE_W) * 100}%`,
                   top: `${(app.y / STAGE_H) * 100}%`,
                   "--rot": `${app.rotate}deg`,
-                  "--delay": app.delay,
                   "--app-glow": app.glow,
                 } as CSSProperties
               }
             >
-              <div className="drift-app-aura" aria-hidden="true" />
-              <div className="drift-app-tile" role="img" aria-label={app.label}>
-                {app.icon}
-                <span className={`drift-badge drift-badge--${app.tone}`}>{app.badge}</span>
+              <div className="drift-app-parallax">
+                <div className="drift-app-entrance">
+                  <div className="drift-app-float">
+                    <div className="drift-app-aura" aria-hidden="true" />
+                    <div className="drift-app-tile" role="img" aria-label={app.label}>
+                      {app.icon}
+                      <span className={`drift-badge drift-badge--${app.tone}`}>{app.badge}</span>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           ))}

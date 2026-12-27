@@ -64,52 +64,69 @@
   --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --glass-blur: blur(20px) saturate(1.26);
 
-  /* ── Atmospheric Extension Gradients ── */
-  --grain-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  /* ── Atmospheric Extension Gradients (eased multi-stop + perceptual OKLab dithering) ── */
+  --grain-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
 
   --sky-fade:
-    radial-gradient(ellipse 78% 46% at 14% 98%, rgba(218, 224, 228, 0.88) 0%, rgba(190, 212, 222, 0.42) 48%, rgba(0, 0, 0, 0) 80%),
-    radial-gradient(ellipse 84% 50% at 86% 96%, rgba(194, 228, 234, 0.9) 0%, rgba(140, 200, 222, 0.46) 46%, rgba(0, 0, 0, 0) 78%),
-    radial-gradient(ellipse 108% 52% at 54% 54%, rgba(56, 148, 208, 0.62) 0%, rgba(16, 82, 138, 0.36) 50%, rgba(0, 0, 0, 0) 82%),
-    radial-gradient(ellipse 75% 48% at 6% 8%, rgba(2, 6, 10, 0.72) 0%, rgba(0, 0, 0, 0) 75%),
-    radial-gradient(ellipse 75% 48% at 94% 8%, rgba(2, 6, 10, 0.72) 0%, rgba(0, 0, 0, 0) 75%),
+    radial-gradient(ellipse 84% 50% at 12% 100%, rgba(224, 234, 240, 0.82) 0%, rgba(196, 218, 228, 0.42) 44%, rgba(0, 0, 0, 0) 78%),
+    radial-gradient(ellipse 88% 52% at 88% 98%, rgba(202, 232, 240, 0.84) 0%, rgba(146, 204, 226, 0.44) 44%, rgba(0, 0, 0, 0) 78%),
+    radial-gradient(ellipse 116% 58% at 52% 52%, rgba(56, 148, 208, 0.42) 0%, rgba(18, 86, 144, 0.24) 48%, rgba(0, 0, 0, 0) 80%),
+    radial-gradient(ellipse 80% 50% at 4% 6%, rgba(2, 6, 10, 0.58) 0%, rgba(0, 0, 0, 0) 72%),
+    radial-gradient(ellipse 80% 50% at 96% 6%, rgba(2, 6, 10, 0.58) 0%, rgba(0, 0, 0, 0) 72%),
     linear-gradient(
       to top,
       #cbdde2 0%,
-      #a8cfe4 16%,
-      #6cb2da 32%,
-      #2a7db8 48%,
-      #0c497e 64%,
-      #052746 78%,
-      #041320 90%,
+      #bcd6e2 6%,
+      #a8cfe4 13%,
+      #90c3e0 21%,
+      #73b4da 29%,
+      #529ecc 37%,
+      #3484bd 45%,
+      #1e6ba6 53%,
+      #10528c 61%,
+      #093c6d 69%,
+      #062c50 76%,
+      #05203a 83%,
+      #041525 90%,
+      #040c14 95%,
       #05090d 100%
     );
 
   --sea-fade:
-    radial-gradient(ellipse 88% 50% at 50% 98%, rgba(208, 238, 234, 0.82) 0%, rgba(126, 202, 196, 0.4) 48%, rgba(0, 0, 0, 0) 80%),
-    radial-gradient(ellipse 102% 52% at 50% 54%, rgba(44, 146, 142, 0.56) 0%, rgba(0, 0, 0, 0) 80%),
+    radial-gradient(ellipse 92% 54% at 50% 100%, rgba(212, 240, 236, 0.8) 0%, rgba(132, 206, 200, 0.38) 46%, rgba(0, 0, 0, 0) 80%),
+    radial-gradient(ellipse 108% 56% at 50% 54%, rgba(44, 146, 142, 0.42) 0%, rgba(0, 0, 0, 0) 78%),
     linear-gradient(
       to top,
       #c9e4e1 0%,
-      #96cfca 20%,
-      #45a29d 42%,
-      #165e61 64%,
-      #072b30 82%,
-      #040c0f 94%,
+      #b4dad6 9%,
+      #99cfc9 19%,
+      #76beb8 29%,
+      #52aba6 39%,
+      #34908d 49%,
+      #1f7272 59%,
+      #125457 69%,
+      #0a3b3f 78%,
+      #06262a 86%,
+      #041418 93%,
       #04080b 100%
     );
 
   --coral-fade:
-    radial-gradient(ellipse 88% 50% at 50% 98%, rgba(244, 214, 206, 0.84) 0%, rgba(226, 134, 110, 0.42) 48%, rgba(0, 0, 0, 0) 80%),
-    radial-gradient(ellipse 102% 52% at 50% 54%, rgba(164, 54, 34, 0.58) 0%, rgba(0, 0, 0, 0) 80%),
+    radial-gradient(ellipse 92% 54% at 50% 100%, rgba(246, 218, 210, 0.82) 0%, rgba(228, 142, 118, 0.4) 46%, rgba(0, 0, 0, 0) 80%),
+    radial-gradient(ellipse 108% 56% at 50% 54%, rgba(164, 54, 34, 0.42) 0%, rgba(0, 0, 0, 0) 78%),
     linear-gradient(
       to top,
       #f0cfc4 0%,
-      #df9782 20%,
-      #a84a36 42%,
-      #591f16 64%,
-      #220b09 82%,
-      #0a0506 94%,
+      #e9baa9 9%,
+      #dfa08b 19%,
+      #cb7d66 29%,
+      #b25e49 39%,
+      #924433 49%,
+      #723124 59%,
+      #522119 69%,
+      #371510 78%,
+      #200d0b 86%,
+      #0f0708 93%,
       #040608 100%
     );
 

@@ -1,7 +1,11 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { YouTubeIcon } from "./AppIcons";
 import { ListeningWave } from "./ListeningWave";
 import { ECHO_ORB_COLORS, SignalOrb } from "./SignalOrb";
+
+gsap.registerPlugin(ScrollTrigger);
 
 const VOICE_STACK = [
   {
@@ -69,170 +73,394 @@ const VERDICT_STACK = [
   },
 ];
 
-function clamp01(n: number): number {
-  return n < 0 ? 0 : n > 1 ? 1 : n;
-}
-
-function easeOutCubic(t: number): number {
-  const k = 1 - clamp01(t);
-  return 1 - k * k * k;
-}
-
-/** Reads scroll progress (0..1) inside a sticky track and writes compositor transform variables directly. */
-function useStackScrollProgress(
-  trackRef: React.RefObject<HTMLDivElement | null>,
-  apply: (progress: number) => void
-) {
-  useEffect(() => {
-    const track = trackRef.current;
-    if (!track) return;
-
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduceMotion) {
-      apply(1);
-      return;
-    }
-
-    let rafId = 0;
-    const update = () => {
-      rafId = 0;
-      const rect = track.getBoundingClientRect();
-      const scrollable = Math.max(1, rect.height - window.innerHeight * 0.72);
-      const passed = -rect.top + window.innerHeight * 0.14;
-      apply(clamp01(passed / scrollable));
-    };
-
-    const onScroll = () => {
-      if (!rafId) rafId = requestAnimationFrame(update);
-    };
-
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
-    return () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-    };
-  }, [trackRef, apply]);
-}
-
 export function BentoFeaturesSection() {
+  const sectionRef = useRef<HTMLElement | null>(null);
   const voiceTrackRef = useRef<HTMLDivElement | null>(null);
   const verdictTrackRef = useRef<HTMLDivElement | null>(null);
-  const voiceStageRef = useRef<HTMLDivElement | null>(null);
-  const verdictStageRef = useRef<HTMLDivElement | null>(null);
+  const voiceStageRef = useRef<HTMLElement | null>(null);
+  const verdictStageRef = useRef<HTMLElement | null>(null);
+  const aquaScoreRef = useRef<HTMLSpanElement | null>(null);
+  const coralScoreRef = useRef<HTMLSpanElement | null>(null);
 
-  const applyVoiceProgress = useRef((p: number) => {
-    const el = voiceStageRef.current;
-    if (!el) return;
-    // Card 1 enters from left (0..0.28), Card 2 overlaps (0.28..0.62), Card 3 overlaps (0.62..0.94)
-    const e1 = easeOutCubic(p / 0.28);
-    const e2 = easeOutCubic((p - 0.28) / 0.34);
-    const e3 = easeOutCubic((p - 0.62) / 0.32);
+  useLayoutEffect(() => {
+    const section = sectionRef.current;
+    const voiceTrack = voiceTrackRef.current;
+    const verdictTrack = verdictTrackRef.current;
+    const voiceStage = voiceStageRef.current;
+    const verdictStage = verdictStageRef.current;
+    if (!section) return;
 
-    el.style.setProperty("--c1-x", `${((1 - e1) * -84).toFixed(2)}px`);
-    el.style.setProperty("--c1-o", e1.toFixed(3));
-    el.style.setProperty("--c1-s", (1 - e2 * 0.045 - e3 * 0.035).toFixed(3));
+    const mm = gsap.matchMedia();
 
-    el.style.setProperty("--c2-y", `${((1 - e2) * 112).toFixed(2)}%`);
-    el.style.setProperty("--c2-o", clamp01(e2 * 2.2).toFixed(3));
-    el.style.setProperty("--c2-s", (1 - e3 * 0.04).toFixed(3));
+    mm.add(
+      {
+        motion: "(prefers-reduced-motion: no-preference)",
+        desktop: "(min-width: 901px)",
+      },
+      (context) => {
+        const { motion, desktop } = context.conditions ?? {};
+        if (!motion) return;
 
-    el.style.setProperty("--c3-y", `${((1 - e3) * 116).toFixed(2)}%`);
-    el.style.setProperty("--c3-o", clamp01(e3 * 2.2).toFixed(3));
+        const ctx = gsap.context(() => {
+          // Section header entrance + parallax glide
+          const headerIntro = gsap.timeline({
+            defaults: { ease: "power3.out" },
+            scrollTrigger: {
+              trigger: ".features-header-parallax",
+              start: "top 86%",
+              once: true,
+            },
+          });
 
-    const activeIdx = e3 > 0.35 ? 2 : e2 > 0.35 ? 1 : 0;
-    el.dataset.active = String(activeIdx);
-  }).current;
+          headerIntro
+            .from(".features-line", {
+              yPercent: 112,
+              opacity: 0,
+              duration: 0.9,
+              stagger: 0.1,
+            })
+            .from(
+              ".features-lead",
+              {
+                y: 22,
+                opacity: 0,
+                duration: 0.75,
+              },
+              "-=0.5"
+            );
 
-  const applyVerdictProgress = useRef((p: number) => {
-    const el = verdictStageRef.current;
-    if (!el) return;
-    // Verdict cards slide in from right sequentially and overlap neatly
-    const e1 = easeOutCubic(p / 0.3);
-    const e2 = easeOutCubic((p - 0.3) / 0.34);
-    const e3 = easeOutCubic((p - 0.62) / 0.32);
+          gsap.fromTo(
+            ".features-header-parallax",
+            { y: 42 },
+            {
+              y: -42,
+              ease: "none",
+              scrollTrigger: {
+                trigger: ".features-header-parallax",
+                start: "top bottom",
+                end: "bottom top",
+                scrub: 0.3,
+                invalidateOnRefresh: true,
+              },
+            }
+          );
 
-    el.style.setProperty("--v1-x", `${((1 - e1) * 96).toFixed(2)}px`);
-    el.style.setProperty("--v1-o", e1.toFixed(3));
-    el.style.setProperty("--v1-s", (1 - e2 * 0.045 - e3 * 0.035).toFixed(3));
+          // Row 01 · Intent comparison copy & YouTube card parallax + meter fill animation
+          const row01Intro = gsap.timeline({
+            defaults: { ease: "power3.out" },
+            scrollTrigger: {
+              trigger: ".intent-row",
+              start: "top 80%",
+              once: true,
+            },
+          });
 
-    el.style.setProperty("--v2-x", `${((1 - e2) * 110).toFixed(2)}%`);
-    el.style.setProperty("--v2-o", clamp01(e2 * 2.2).toFixed(3));
-    el.style.setProperty("--v2-s", (1 - e3 * 0.04).toFixed(3));
+          row01Intro
+            .from(".intent-copy-inner", {
+              y: 28,
+              opacity: 0,
+              duration: 0.8,
+            })
+            .from(
+              ".intent-meter-fill--aqua",
+              {
+                scaleX: 0,
+                transformOrigin: "left center",
+                duration: 0.9,
+                ease: "power3.out",
+              },
+              "-=0.45"
+            )
+            .from(
+              ".intent-meter-fill--coral",
+              {
+                scaleX: 0,
+                transformOrigin: "left center",
+                duration: 1.15,
+                ease: "power3.out",
+              },
+              "-=0.75"
+            );
 
-    el.style.setProperty("--v3-x", `${((1 - e3) * 112).toFixed(2)}%`);
-    el.style.setProperty("--v3-o", clamp01(e3 * 2.2).toFixed(3));
+          // Crisp numeric count-up for drift scores
+          const scoreProxy = { aqua: 0, coral: 0 };
+          row01Intro.to(
+            scoreProxy,
+            {
+              aqua: 14,
+              coral: 91,
+              duration: 1.15,
+              ease: "power2.out",
+              onUpdate: () => {
+                if (aquaScoreRef.current) {
+                  aquaScoreRef.current.textContent = `${Math.round(scoreProxy.aqua)}%`;
+                }
+                if (coralScoreRef.current) {
+                  coralScoreRef.current.textContent = `${Math.round(scoreProxy.coral)}%`;
+                }
+              },
+            },
+            "<"
+          );
 
-    const activeIdx = e3 > 0.35 ? 2 : e2 > 0.35 ? 1 : 0;
-    el.dataset.active = String(activeIdx);
-  }).current;
+          gsap.fromTo(
+            ".intent-copy-parallax",
+            { y: 46 },
+            {
+              y: -40,
+              ease: "none",
+              scrollTrigger: {
+                trigger: ".intent-row",
+                start: "top bottom",
+                end: "bottom top",
+                scrub: 0.3,
+                invalidateOnRefresh: true,
+              },
+            }
+          );
 
-  useStackScrollProgress(voiceTrackRef, applyVoiceProgress);
-  useStackScrollProgress(verdictTrackRef, applyVerdictProgress);
+          gsap.fromTo(
+            ".intent-card-depth",
+            { y: desktop ? 56 : 30 },
+            {
+              y: desktop ? -46 : -26,
+              ease: "none",
+              scrollTrigger: {
+                trigger: ".intent-row",
+                start: "top bottom",
+                end: "bottom top",
+                scrub: 0.3,
+                invalidateOnRefresh: true,
+              },
+            }
+          );
+
+          if (desktop) {
+            gsap.fromTo(
+              ".intent-card",
+              { x: 96, rotate: 2.2, opacity: 0.2 },
+              {
+                x: 0,
+                rotate: 0,
+                opacity: 1,
+                ease: "none",
+                scrollTrigger: {
+                  trigger: ".intent-row",
+                  start: "top 92%",
+                  end: "center 52%",
+                  scrub: 0.35,
+                  invalidateOnRefresh: true,
+                },
+              }
+            );
+          }
+
+          // Rows 02 & 03 · Smooth GSAP-scrubbed sticky overlapping card stacks (desktop)
+          if (desktop && voiceTrack && voiceStage) {
+            const voiceTl = gsap.timeline({
+              defaults: { ease: "power2.out" },
+              scrollTrigger: {
+                trigger: voiceTrack,
+                start: "top 14%",
+                end: "bottom 72%",
+                scrub: 0.35,
+                invalidateOnRefresh: true,
+                onUpdate: (self) => {
+                  const p = self.progress;
+                  voiceStage.dataset.active = p > 0.68 ? "2" : p > 0.34 ? "1" : "0";
+                },
+              },
+            });
+
+            voiceTl
+              // Card 1 slides in from LEFT
+              .fromTo(
+                ".stack-card--voice-1",
+                { x: -112, opacity: 0, rotate: -2.2 },
+                { x: 0, opacity: 1, rotate: 0, duration: 0.28 },
+                0
+              )
+              // Card 2 rises upward to overlap Card 1
+              .fromTo(
+                ".stack-card--voice-2",
+                { yPercent: 112, y: 12, opacity: 0, scale: 1.03 },
+                { yPercent: 0, y: 12, opacity: 1, scale: 1, duration: 0.34 },
+                0.28
+              )
+              .to(
+                ".stack-card--voice-1",
+                { y: -14, scale: 0.945, duration: 0.34, ease: "none" },
+                0.28
+              )
+              // Card 3 rises upward to crown the stack
+              .fromTo(
+                ".stack-card--voice-3",
+                { yPercent: 116, y: 24, opacity: 0, scale: 1.03 },
+                { yPercent: 0, y: 24, opacity: 1, scale: 1, duration: 0.34 },
+                0.62
+              )
+              .to(
+                ".stack-card--voice-1",
+                { y: -26, scale: 0.905, duration: 0.34, ease: "none" },
+                0.62
+              )
+              .to(
+                ".stack-card--voice-2",
+                { y: -2, scale: 0.955, duration: 0.34, ease: "none" },
+                0.62
+              )
+              // Subtle vertical parallax drift on sticky copy column
+              .fromTo(
+                ".voice-copy-parallax",
+                { y: 30 },
+                { y: -30, duration: 0.96, ease: "none" },
+                0
+              );
+          }
+
+          if (desktop && verdictTrack && verdictStage) {
+            const verdictTl = gsap.timeline({
+              defaults: { ease: "power2.out" },
+              scrollTrigger: {
+                trigger: verdictTrack,
+                start: "top 14%",
+                end: "bottom 72%",
+                scrub: 0.35,
+                invalidateOnRefresh: true,
+                onUpdate: (self) => {
+                  const p = self.progress;
+                  verdictStage.dataset.active = p > 0.68 ? "2" : p > 0.34 ? "1" : "0";
+                },
+              },
+            });
+
+            verdictTl
+              // Card 1 glides in from RIGHT
+              .fromTo(
+                ".stack-card--verdict-1",
+                { x: 116, opacity: 0, rotate: 2.2 },
+                { x: 0, opacity: 1, rotate: 0, duration: 0.3 },
+                0
+              )
+              // Card 2 glides in from RIGHT to overlap Card 1
+              .fromTo(
+                ".stack-card--verdict-2",
+                { xPercent: 110, y: 12, opacity: 0, scale: 1.03 },
+                { xPercent: 0, y: 12, opacity: 1, scale: 1, duration: 0.34 },
+                0.3
+              )
+              .to(
+                ".stack-card--verdict-1",
+                { y: -14, scale: 0.945, duration: 0.34, ease: "none" },
+                0.3
+              )
+              // Card 3 glides in from RIGHT to crown the stack
+              .fromTo(
+                ".stack-card--verdict-3",
+                { xPercent: 112, y: 24, opacity: 0, scale: 1.03 },
+                { xPercent: 0, y: 24, opacity: 1, scale: 1, duration: 0.32 },
+                0.64
+              )
+              .to(
+                ".stack-card--verdict-1",
+                { y: -26, scale: 0.905, duration: 0.32, ease: "none" },
+                0.64
+              )
+              .to(
+                ".stack-card--verdict-2",
+                { y: -2, scale: 0.955, duration: 0.32, ease: "none" },
+                0.64
+              )
+              // Subtle vertical parallax drift on sticky copy column
+              .fromTo(
+                ".verdict-copy-parallax",
+                { y: 30 },
+                { y: -30, duration: 0.96, ease: "none" },
+                0
+              );
+          }
+        }, section);
+
+        return () => ctx.revert();
+      }
+    );
+
+    return () => mm.revert();
+  }, []);
 
   return (
-    <section id="features" className="container features-scroll-section" aria-labelledby="features-heading">
-      <div className="section-header-center reveal-on-scroll">
-        <h2 id="features-heading" className="display-lg">
-          Built to think before it blocks.
-        </h2>
-        <p className="lead-copy">
-          Scroll through Echo&apos;s three systems — intent, voice, and verdict.
-        </p>
+    <section ref={sectionRef} id="features" className="container features-scroll-section" aria-labelledby="features-heading">
+      <div className="features-header-parallax">
+        <div className="section-header-center">
+          <h2 id="features-heading" className="display-lg">
+            <span className="features-line-mask">
+              <span className="features-line">Built to think before it blocks.</span>
+            </span>
+          </h2>
+          <p className="lead-copy features-lead">
+            Scroll through Echo&apos;s three systems — intent, voice, and verdict.
+          </p>
+        </div>
       </div>
 
       <div className="editorial-features">
         {/* 01 · YouTube card glides in from RIGHT on scroll */}
-        <article className="editorial-row">
-          <div className="editorial-copy reveal-on-scroll">
-            <span className="editorial-num mono">01 · SARVAM PRISM</span>
-            <h3 className="display-card">Same app. Two verdicts.</h3>
-            <p className="body-copy">
-              Reads host, title, and YouTube channel against your active task — tutorials stay open while detours trigger a call.
-            </p>
-            <div className="editorial-meta mono">
-              41/42 eval tabs · 83 ms avg · 0 false drifts
+        <article className="editorial-row intent-row">
+          <div className="intent-copy-parallax">
+            <div className="editorial-copy intent-copy-inner">
+              <span className="editorial-num mono">01 · SARVAM PRISM</span>
+              <h3 className="display-card">Same app. Two verdicts.</h3>
+              <p className="body-copy">
+                Reads host, title, and YouTube channel against your active task — tutorials stay open while detours trigger a call.
+              </p>
+              <div className="editorial-meta mono">
+                41/42 eval tabs · 83 ms avg · 0 false drifts
+              </div>
             </div>
           </div>
 
-          <div
-            className="scroll-card scroll-slide-right intent-card"
-            aria-label="YouTube tutorial vs gaming edit drift comparison"
-          >
-            <div className="intent-meter-header">
-              <YouTubeIcon size={42} />
-              <div>
-                <div className="intent-meter-domain">youtube.com</div>
-                <div className="caption-meta">Task: “fix React login bug”</div>
-              </div>
-            </div>
-
-            <div className="intent-meter-list">
-              <div className="intent-meter-item">
-                <div className="intent-meter-top">
-                  <div>
-                    <div className="intent-meter-title">useEffect Loop Explained</div>
-                    <div className="caption-meta">Web Dev Simplified · Passes</div>
-                  </div>
-                  <span className="intent-meter-score tone-aqua tabular">14%</span>
-                </div>
-                <div className="intent-meter-track">
-                  <div className="intent-meter-fill intent-meter-fill--aqua" style={{ width: "14%" }} />
+          <div className="intent-card-depth">
+            <div
+              className="scroll-card intent-card"
+              aria-label="YouTube tutorial vs gaming edit drift comparison"
+            >
+              <div className="intent-meter-header">
+                <YouTubeIcon size={42} />
+                <div>
+                  <div className="intent-meter-domain">youtube.com</div>
+                  <div className="caption-meta">Task: “fix React login bug”</div>
                 </div>
               </div>
 
-              <div className="intent-meter-item">
-                <div className="intent-meter-top">
-                  <div>
-                    <div className="intent-meter-title">GTA 6 Insane Edit 4K</div>
-                    <div className="caption-meta">EditZone · Triggers call</div>
+              <div className="intent-meter-list">
+                <div className="intent-meter-item">
+                  <div className="intent-meter-top">
+                    <div>
+                      <div className="intent-meter-title">useEffect Loop Explained</div>
+                      <div className="caption-meta">Web Dev Simplified · Passes</div>
+                    </div>
+                    <span ref={aquaScoreRef} className="intent-meter-score tone-aqua tabular">
+                      14%
+                    </span>
                   </div>
-                  <span className="intent-meter-score tone-coral tabular">91%</span>
+                  <div className="intent-meter-track">
+                    <div className="intent-meter-fill intent-meter-fill--aqua" style={{ width: "14%" }} />
+                  </div>
                 </div>
-                <div className="intent-meter-track">
-                  <div className="intent-meter-fill intent-meter-fill--coral" style={{ width: "91%" }} />
+
+                <div className="intent-meter-item">
+                  <div className="intent-meter-top">
+                    <div>
+                      <div className="intent-meter-title">GTA 6 Insane Edit 4K</div>
+                      <div className="caption-meta">EditZone · Triggers call</div>
+                    </div>
+                    <span ref={coralScoreRef} className="intent-meter-score tone-coral tabular">
+                      91%
+                    </span>
+                  </div>
+                  <div className="intent-meter-track">
+                    <div className="intent-meter-fill intent-meter-fill--coral" style={{ width: "91%" }} />
+                  </div>
                 </div>
               </div>
             </div>
@@ -277,18 +505,20 @@ export function BentoFeaturesSection() {
               ))}
             </div>
 
-            <div className="editorial-copy">
-              <span className="editorial-num mono">02 · VOICE CLONING &amp; SAARAS V4</span>
-              <h3 className="display-card">Your own voice calls.</h3>
-              <p className="body-copy">
-                Clone yourself from one consented clip — or pick from 8 Bulbul v3 voices across 10 Indian languages, English, and Hinglish.
-              </p>
-              <div className="stack-progress-labels" aria-hidden="true">
-                {VOICE_STACK.map((card, idx) => (
-                  <span key={card.id} className={`stack-progress-label stack-progress-label--${idx}`}>
-                    {card.label}
-                  </span>
-                ))}
+            <div className="voice-copy-parallax">
+              <div className="editorial-copy">
+                <span className="editorial-num mono">02 · VOICE CLONING &amp; SAARAS V4</span>
+                <h3 className="display-card">Your own voice calls.</h3>
+                <p className="body-copy">
+                  Clone yourself from one consented clip — or pick from 8 Bulbul v3 voices across 10 Indian languages, English, and Hinglish.
+                </p>
+                <div className="stack-progress-labels" aria-hidden="true">
+                  {VOICE_STACK.map((card, idx) => (
+                    <span key={card.id} className={`stack-progress-label stack-progress-label--${idx}`}>
+                      {card.label}
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
           </article>
@@ -297,18 +527,20 @@ export function BentoFeaturesSection() {
         {/* 03 · Verdict cards glide in from RIGHT on scroll and overlap */}
         <div ref={verdictTrackRef} className="stack-scroll-track">
           <article ref={verdictStageRef} className="stack-sticky-row" data-active="0">
-            <div className="editorial-copy">
-              <span className="editorial-num mono">03 · SARVAM 105B &amp; MEMORY</span>
-              <h3 className="display-card">Excuses have consequences.</h3>
-              <p className="body-copy">
-                Solid reasons earn breathing room. Reuse an excuse in the same session and Echo remembers.
-              </p>
-              <div className="stack-progress-labels" aria-hidden="true">
-                {VERDICT_STACK.map((card, idx) => (
-                  <span key={card.id} className={`stack-progress-label stack-progress-label--${idx}`}>
-                    {card.step}
-                  </span>
-                ))}
+            <div className="verdict-copy-parallax">
+              <div className="editorial-copy">
+                <span className="editorial-num mono">03 · SARVAM 105B &amp; MEMORY</span>
+                <h3 className="display-card">Excuses have consequences.</h3>
+                <p className="body-copy">
+                  Solid reasons earn breathing room. Reuse an excuse in the same session and Echo remembers.
+                </p>
+                <div className="stack-progress-labels" aria-hidden="true">
+                  {VERDICT_STACK.map((card, idx) => (
+                    <span key={card.id} className={`stack-progress-label stack-progress-label--${idx}`}>
+                      {card.step}
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
 
