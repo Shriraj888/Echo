@@ -26,26 +26,21 @@ class WindowsSettingsScreen extends StatelessWidget {
         : 'Windows Chrome extension bridge';
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 36),
+      padding: const EdgeInsets.fromLTRB(26, 8, 28, 36),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1080),
+          constraints: const BoxConstraints(maxWidth: 1220),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Settings & privacy',
-                style: EchoWindowsTypography.displayHeading(size: 34),
-              ),
-              const SizedBox(height: 6),
-              Text(
                 'Inspect monitoring readiness, Chrome extension pairing, protected apps, and local data retention.',
                 style: EchoWindowsTypography.uiBody(
-                  size: 14,
+                  size: 13.5,
                   color: EchoWindowsColors.ink60,
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               LayoutBuilder(
                 builder: (context, constraints) {
                   final twoCol = constraints.maxWidth >= 860;
@@ -903,7 +898,7 @@ class _AboutBentoCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Version 0.1.0+1 · Windows desktop companion UI.\nSarvam API keys remain strictly server-side on the Express backend.',
+            'Version 0.1.0+1 — Windows desktop companion UI.\nSarvam API keys remain strictly server-side on the Express backend.',
             style: EchoWindowsTypography.uiBody(
               size: 12.5,
               color: EchoWindowsColors.ink60,

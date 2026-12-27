@@ -3,25 +3,25 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/echo_windows_theme.dart';
 
 enum EchoButtonVariant {
-  /// High-contrast light conversion pill (`#eef6fb` / `#061826`, `web` primary).
+  /// Crisp high-contrast pure white pill CTA (`#FFFFFF` / `#111113`).
   primary,
 
-  /// Dark abyss pill for controls over the bright misty bottom (`popup-cta-dark`).
+  /// High-contrast white pill retained for cohesive bottom action bars.
   darkMist,
 
-  /// Translucent frosted pill over dark glass (`pill-btn--ghost`).
+  /// Subtle translucent warm-glass pill.
   ghost,
 
   /// Quiet borderless ghost link button.
   text,
 
-  /// Frosted dark-ink pill over bright misty bottom (`popup-secondary-cream`).
+  /// Dark charcoal secondary pill.
   mistSecondary,
 
-  /// Calm coral warning pill (`btn-coral-soft`).
+  /// Soft warm terracotta warning pill.
   coralSoft,
 
-  /// Solid vermillion destructive confirm (`btn-coral-solid`).
+  /// Solid terracotta destructive confirm.
   coralSolid,
 }
 
@@ -64,17 +64,11 @@ class _EchoPillButtonState extends State<EchoPillButton> {
   Widget build(BuildContext context) {
     final reduce = EchoWindowsMotion.reduceMotion(context);
     final (bg, bgHover, fg, border) = switch (widget.variant) {
-      EchoButtonVariant.primary => (
+      EchoButtonVariant.primary || EchoButtonVariant.darkMist => (
         EchoWindowsColors.charcoal,
         Colors.white,
         EchoWindowsColors.btnInk,
         const Color(0xA6FFFFFF),
-      ),
-      EchoButtonVariant.darkMist => (
-        EchoWindowsColors.mistCtaBg,
-        EchoWindowsColors.mistCtaHover,
-        EchoWindowsColors.ink,
-        const Color(0xF0051826),
       ),
       EchoButtonVariant.ghost => (
         EchoWindowsColors.glassBgSoft,
@@ -91,8 +85,8 @@ class _EchoPillButtonState extends State<EchoPillButton> {
       EchoButtonVariant.mistSecondary => (
         EchoWindowsColors.mistSecondaryBg,
         EchoWindowsColors.mistSecondaryHover,
-        EchoWindowsColors.creamInk,
-        const Color(0x3D071926),
+        EchoWindowsColors.ink95,
+        EchoWindowsColors.glassBorder,
       ),
       EchoButtonVariant.coralSoft => (
         EchoWindowsColors.coralSoft,
@@ -108,12 +102,8 @@ class _EchoPillButtonState extends State<EchoPillButton> {
       ),
     };
 
-    final disabledBg = widget.variant == EchoButtonVariant.darkMist
-        ? const Color(0x6B071A28)
-        : bg.withValues(alpha: bg.a * 0.45);
-    final disabledFg = widget.variant == EchoButtonVariant.darkMist
-        ? const Color(0xD1F2F8FC)
-        : fg.withValues(alpha: 0.42);
+    final disabledBg = bg.withValues(alpha: bg.a * 0.42);
+    final disabledFg = fg.withValues(alpha: 0.42);
 
     final effectiveBg = !_enabled ? disabledBg : (_hovered ? bgHover : bg);
     final effectiveFg = !_enabled
@@ -123,8 +113,8 @@ class _EchoPillButtonState extends State<EchoPillButton> {
               : fg);
 
     final padding = widget.compact
-        ? const EdgeInsets.symmetric(horizontal: 13, vertical: 7)
-        : const EdgeInsets.symmetric(horizontal: 18, vertical: 11);
+        ? const EdgeInsets.symmetric(horizontal: 14, vertical: 8)
+        : const EdgeInsets.symmetric(horizontal: 22, vertical: 12);
 
     final buttonCore = Semantics(
       button: true,
@@ -154,7 +144,7 @@ class _EchoPillButtonState extends State<EchoPillButton> {
           child: AnimatedScale(
             duration: reduce ? Duration.zero : EchoWindowsMotion.fast,
             curve: EchoWindowsMotion.easeOut,
-            scale: _pressed && !reduce ? 0.975 : 1.0,
+            scale: _pressed && !reduce ? 0.97 : 1.0,
             child: AnimatedContainer(
               duration: reduce ? Duration.zero : EchoWindowsMotion.standard,
               curve: EchoWindowsMotion.easeOut,
@@ -170,11 +160,12 @@ class _EchoPillButtonState extends State<EchoPillButton> {
                 ),
                 boxShadow:
                     _enabled &&
-                        widget.variant == EchoButtonVariant.darkMist &&
+                        (widget.variant == EchoButtonVariant.primary ||
+                            widget.variant == EchoButtonVariant.darkMist) &&
                         _hovered
                     ? const [
                         BoxShadow(
-                          color: Color(0x38041624),
+                          color: Color(0x33000000),
                           blurRadius: 18,
                           offset: Offset(0, 6),
                         ),
@@ -199,7 +190,7 @@ class _EchoPillButtonState extends State<EchoPillButton> {
                   ] else if (widget.icon != null) ...[
                     Icon(
                       widget.icon,
-                      size: widget.compact ? 14 : 16,
+                      size: widget.compact ? 14.5 : 16.5,
                       color: effectiveFg,
                     ),
                     const SizedBox(width: 7),

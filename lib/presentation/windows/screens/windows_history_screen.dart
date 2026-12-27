@@ -8,60 +8,80 @@ import '../components/echo_dialog.dart';
 import '../components/echo_glass_card.dart';
 import '../components/echo_horizon_background.dart';
 import '../components/echo_pill_button.dart';
+import '../components/echo_session_row_tile.dart';
 import '../components/echo_signal_orb.dart';
-import '../components/echo_status_badge.dart';
 import '../theme/echo_windows_theme.dart';
 
-/// Windows Session History screen adapting `E:\Echo\web` bento cards and
-/// `E:\Echo\extension`'s celebration recap dialog.
-class WindowsHistoryScreen extends StatelessWidget {
+enum _HistorySort { recent, focusPct, duration, prompts }
+
+/// Windows Session History screen with the frosted 4-KPI summary strip and
+/// full-width rounded pill-row table matching the redesigned Home dashboard.
+class WindowsHistoryScreen extends StatefulWidget {
   const WindowsHistoryScreen({super.key});
+
+  @override
+  State<WindowsHistoryScreen> createState() => _WindowsHistoryScreenState();
+}
+
+class _WindowsHistoryScreenState extends State<WindowsHistoryScreen> {
+  _HistorySort _sort = _HistorySort.recent;
+
+  List<SessionRecap> _sorted(List<SessionRecap> source) {
+    final copy = List<SessionRecap>.from(source);
+    switch (_sort) {
+      case _HistorySort.recent:
+        return copy;
+      case _HistorySort.focusPct:
+        copy.sort(
+          (a, b) => computeEchoRecapPresentation(b).focusPct
+              .compareTo(computeEchoRecapPresentation(a).focusPct),
+        );
+      case _HistorySort.duration:
+        copy.sort((a, b) => b.actualDuration.compareTo(a.actualDuration));
+      case _HistorySort.prompts:
+        copy.sort((a, b) => b.promptCount.compareTo(a.promptCount));
+    }
+    return copy;
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = EchoScope.of(context).appController;
-    final recaps = app.history;
+    final recaps = _sorted(app.history);
 
-    final completedCount = recaps
+    final completedCount = app.history
         .where((r) => r.endState == SessionState.completed)
         .length;
-    final totalFocus = recaps.fold<Duration>(
+    final totalFocus = app.history.fold<Duration>(
       Duration.zero,
       (sum, r) => sum + r.actualDuration,
     );
-    final totalPrompts = recaps.fold<int>(0, (sum, r) => sum + r.promptCount);
+    final totalPrompts = app.history.fold<int>(
+      0,
+      (sum, r) => sum + r.promptCount,
+    );
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+      padding: const EdgeInsets.fromLTRB(26, 8, 28, 32),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1080),
+          constraints: const BoxConstraints(maxWidth: 1220),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Session history',
-                          style: EchoWindowsTypography.displayHeading(size: 34),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Neutral summaries of observed session signals, saved locally on this device.',
-                          style: EchoWindowsTypography.uiBody(
-                            size: 14,
-                            color: EchoWindowsColors.ink60,
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      'Neutral summaries of observed session signals, stored locally on this device.',
+                      style: EchoWindowsTypography.uiBody(
+                        size: 13.5,
+                        color: EchoWindowsColors.ink60,
+                      ),
                     ),
                   ),
-                  if (recaps.isNotEmpty)
+                  if (recaps.isNotEmpty) ...[
+                    const SizedBox(width: 12),
                     EchoPillButton(
                       label: 'Clear history',
                       icon: Icons.delete_outline_rounded,
@@ -81,50 +101,60 @@ class WindowsHistoryScreen extends StatelessWidget {
                         }
                       },
                     ),
+                  ],
                 ],
               ),
               if (recaps.isNotEmpty) ...[
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _KpiBento(
-                        label: 'SESSIONS',
-                        value: '${recaps.length}',
+                const SizedBox(height: 18),
+                EchoGlassCard(
+                  variant: EchoCardVariant.bento,
+                  radius: 26,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 20,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _HistoryKpi(
+                          label: 'Sessions',
+                          value: '${app.history.length}',
+                          accentColor: EchoWindowsColors.dotBlue,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _KpiBento(
-                        label: 'COMPLETED',
-                        value: '$completedCount',
+                      Expanded(
+                        child: _HistoryKpi(
+                          label: 'Completed',
+                          value: '$completedCount',
+                          accentColor: EchoWindowsColors.dotMint,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _KpiBento(
-                        label: 'TOTAL FOCUS',
-                        value: _fmtShort(totalFocus),
+                      Expanded(
+                        child: _HistoryKpi(
+                          label: 'Total focus',
+                          value: _fmtShort(totalFocus),
+                          accentColor: EchoWindowsColors.dotSage,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _KpiBento(
-                        label: 'PROMPTS',
-                        value: '$totalPrompts',
+                      Expanded(
+                        child: _HistoryKpi(
+                          label: 'Prompts',
+                          value: '$totalPrompts',
+                          accentColor: EchoWindowsColors.dotPeach,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               if (recaps.isEmpty)
                 EchoGlassCard(
-                  variant: EchoCardVariant.glassDeep,
-                  radius: 24,
+                  variant: EchoCardVariant.bento,
+                  radius: 28,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 28,
-                    vertical: 42,
+                    vertical: 48,
                   ),
                   child: Column(
                     children: [
@@ -152,7 +182,7 @@ class WindowsHistoryScreen extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 22),
                       EchoPillButton(
                         label: 'Start focus session',
                         icon: Icons.play_arrow_rounded,
@@ -164,19 +194,104 @@ class WindowsHistoryScreen extends StatelessWidget {
                   ),
                 )
               else
-                for (var i = 0; i < recaps.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 12),
-                  _RecapBentoCard(
-                    recap: recaps[i],
-                    onOpenRecap: () => _openRecap(context, recaps[i]),
+                EchoGlassCard(
+                  variant: EchoCardVariant.bento,
+                  radius: 26,
+                  padding: const EdgeInsets.all(22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'All sessions (${recaps.length})',
+                              style: EchoWindowsTypography.uiTitle(size: 16),
+                            ),
+                          ),
+                          PopupMenuButton<_HistorySort>(
+                            tooltip: 'Sort history',
+                            onSelected: (next) => setState(() => _sort = next),
+                            color: EchoWindowsColors.dialogBg,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              side: const BorderSide(
+                                color: EchoWindowsColors.glassBorderStrong,
+                              ),
+                            ),
+                            itemBuilder: (_) => [
+                              for (final s in _HistorySort.values)
+                                PopupMenuItem<_HistorySort>(
+                                  value: s,
+                                  child: Text(
+                                    _sortLabel(s),
+                                    style: EchoWindowsTypography.uiLabel(
+                                      size: 13,
+                                      color: s == _sort
+                                          ? EchoWindowsColors.dotAmber
+                                          : EchoWindowsColors.ink95,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 9,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0x1AD6EEFF),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: EchoWindowsColors.glassBorder,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _sortLabel(_sort),
+                                    style: EchoWindowsTypography.uiLabel(
+                                      size: 12.5,
+                                      color: EchoWindowsColors.ink95,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  const Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    size: 17,
+                                    color: EchoWindowsColors.ink90,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      for (var i = 0; i < recaps.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 10),
+                        EchoSessionRowTile(
+                          recap: recaps[i],
+                          onTap: () => _openRecap(context, recaps[i]),
+                        ),
+                      ],
+                    ],
                   ),
-                ],
+                ),
             ],
           ),
         ),
       ),
     );
   }
+
+  static String _sortLabel(_HistorySort s) => switch (s) {
+    _HistorySort.recent => 'Newest',
+    _HistorySort.focusPct => 'Highest Focus',
+    _HistorySort.duration => 'Longest',
+    _HistorySort.prompts => 'Most Prompts',
+  };
 
   void _openRecap(BuildContext context, SessionRecap recap) {
     final presentation = computeEchoRecapPresentation(recap);
@@ -190,7 +305,7 @@ class WindowsHistoryScreen extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560, maxHeight: 720),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(28),
               child: Material(
                 color: Colors.transparent,
                 child: EchoHorizonBackground(
@@ -220,165 +335,47 @@ class WindowsHistoryScreen extends StatelessWidget {
   }
 }
 
-class _KpiBento extends StatelessWidget {
-  const _KpiBento({required this.label, required this.value});
+class _HistoryKpi extends StatelessWidget {
+  const _HistoryKpi({
+    required this.label,
+    required this.value,
+    required this.accentColor,
+  });
 
   final String label;
   final String value;
+  final Color accentColor;
 
   @override
   Widget build(BuildContext context) {
-    return EchoGlassCard(
-      variant: EchoCardVariant.bento,
-      radius: 18,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: EchoWindowsTypography.uiLabel(
-              size: 10.5,
-              color: EchoWindowsColors.stone,
-            ).copyWith(letterSpacing: 0.5),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: EchoWindowsTypography.tabularNum(
+            size: 28,
+            color: EchoWindowsColors.ink,
+          ).copyWith(letterSpacing: -0.7),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          label,
+          style: EchoWindowsTypography.uiLabel(
+            size: 11.5,
+            color: EchoWindowsColors.ink90,
           ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: EchoWindowsTypography.tabularNum(
-              size: 26,
-              color: EchoWindowsColors.ink,
-            ).copyWith(letterSpacing: -0.6),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          width: 48,
+          height: 2,
+          decoration: BoxDecoration(
+            color: accentColor.withValues(alpha: 0.72),
+            borderRadius: BorderRadius.circular(999),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RecapBentoCard extends StatelessWidget {
-  const _RecapBentoCard({required this.recap, required this.onOpenRecap});
-
-  final SessionRecap recap;
-  final VoidCallback onOpenRecap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = computeEchoRecapPresentation(recap);
-    final badgeTone = switch (p.tone) {
-      EchoHorizonTone.sea => EchoBadgeTone.aqua,
-      EchoHorizonTone.coral => EchoBadgeTone.coral,
-      EchoHorizonTone.sky => EchoBadgeTone.cerulean,
-    };
-
-    return EchoGlassCard(
-      variant: EchoCardVariant.bento,
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0x14D6EEFF),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: EchoWindowsColors.ink12),
-                ),
-                child: Text(
-                  '${p.focusPct}%',
-                  style: EchoWindowsTypography.uiLabel(
-                    size: 12.5,
-                    color: EchoWindowsColors.ink,
-                  ).copyWith(
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  recap.taskDescription,
-                  style: EchoWindowsTypography.editorialQuote(
-                    size: 17,
-                    color: EchoWindowsColors.ink,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              EchoStatusBadge(label: p.badge, tone: badgeTone, compact: true),
-              const SizedBox(width: 10),
-              EchoPillButton(
-                label: 'Recap',
-                trailingIcon: Icons.arrow_forward_rounded,
-                variant: EchoButtonVariant.ghost,
-                compact: true,
-                onPressed: onOpenRecap,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            recap.summaryMessage,
-            style: EchoWindowsTypography.uiBody(
-              size: 13.5,
-              color: EchoWindowsColors.ink60,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _MetricTag(
-                'Focus: ${_fmt(recap.actualDuration)} / ${_fmt(recap.plannedDuration)}',
-              ),
-              _MetricTag('Prompts: ${recap.promptCount}'),
-              _MetricTag('Accepted: ${recap.acceptedCount}'),
-              _MetricTag('Probed: ${recap.probedCount}'),
-              _MetricTag('Rejected: ${recap.rejectedCount}'),
-              _MetricTag('Grace: ${_fmt(recap.totalGraceGranted)}'),
-              _MetricTag('Pauses: ${recap.pauseCount}'),
-              if (recap.totalPausedDuration > Duration.zero)
-                _MetricTag('Paused: ${_fmt(recap.totalPausedDuration)}'),
-              if (recap.interruptionDuration > Duration.zero)
-                _MetricTag('Interrupted: ${_fmt(recap.interruptionDuration)}'),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  static String _fmt(Duration d) {
-    if (d.inMinutes >= 1) return '${d.inMinutes}m ${d.inSeconds % 60}s';
-    return '${d.inSeconds}s';
-  }
-}
-
-class _MetricTag extends StatelessWidget {
-  const _MetricTag(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: EchoWindowsColors.surfaceInset,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: EchoWindowsColors.ink08),
-      ),
-      child: Text(
-        label,
-        style: EchoWindowsTypography.uiLabel(
-          size: 11.5,
-          color: EchoWindowsColors.ink60,
-        ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-      ),
+        ),
+      ],
     );
   }
 }

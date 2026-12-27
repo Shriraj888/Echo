@@ -3,11 +3,15 @@ import 'package:material_ui/material_ui.dart';
 /// Atmospheric horizon mood synchronized with session state and recap tier.
 enum EchoHorizonTone { sky, sea, coral }
 
-/// Design tokens and dark [ThemeData] for the Windows desktop UI, adapted from
-/// `E:\Echo\extension\src\styles\theme.css` and `E:\Echo\web\src\styles\tokens.css`.
+/// Design tokens and dark [ThemeData] for the Windows desktop UI using Echo's
+/// signature deep-abyss, sky-cerulean, aqua, and coral horizon palette paired
+/// with the slim-rail bento analytics layout.
 abstract final class EchoWindowsColors {
-  // Deep horizon canvas
+  // Deep horizon canvas & sleek translucent sapphire-glass icon rail
   static const Color canvas = Color(0xFF04080B);
+  static const Color railBg = Color(0x9E081B2E); // rgba(8, 27, 46, 0.62)
+  static const Color railActiveBg = Color(0x3D62AEF0); // cerulean pill highlight
+  static const Color railBorder = Color(0x38D6EEFF);
 
   // Light ink hierarchy (dark/cobalt upper zones & smoked glass cards)
   static const Color ink = Color(0xFFF2F8FC);
@@ -20,12 +24,12 @@ abstract final class EchoWindowsColors {
   static const Color ink08 = Color(0x1AD4ECFC); // 0.10
   static const Color ink04 = Color(0x0FD4ECFC); // 0.06
 
-  // Adaptive abyss ink (for controls sitting over the bright misty bottom zone)
-  static const Color creamInk = Color(0xFF071926);
-  static const Color creamInkMuted = Color(0xB8071926); // 0.72
-  static const Color creamInkLine = Color(0x24071926); // 0.14
+  // Cohesive light-on-dark surface aliases inside the dark smoked bento cards
+  static const Color creamInk = Color(0xFFF2F8FC);
+  static const Color creamInkMuted = Color(0xB8E2F1FA);
+  static const Color creamInkLine = Color(0x26D4ECFC);
 
-  // Cool neutrals & conversion pills
+  // Cool icy white primary conversion pills
   static const Color charcoal = Color(0xFFEEF6FB);
   static const Color btnInk = Color(0xFF061826);
   static const Color stone = Color(0xA3CEE4F2); // 0.64
@@ -38,6 +42,14 @@ abstract final class EchoWindowsColors {
   static const Color accentSoft = Color(0x2E62AEF0); // 0.18
   static const Color accentLine = Color(0x7084C6FA); // 0.44
   static const Color accentText = Color(0xFFCFE9FF);
+
+  // Micro semantic dots & chart series harmonized to Echo's ocean-horizon palette
+  static const Color dotBlue = Color(0xFF62AEF0); // sky cerulean
+  static const Color dotRose = Color(0xFFA7B8FF); // cool periwinkle
+  static const Color dotSage = Color(0xFFB2EBE4); // luminous sea-glass mint
+  static const Color dotMint = Color(0xFF5FC4BC); // semantic aqua
+  static const Color dotAmber = Color(0xFF7EC9FF); // icy sky highlight
+  static const Color dotPeach = Color(0xFFFF8670); // soft coral
 
   // Semantic aqua (on-task / accept / ready / connected)
   static const Color aqua = Color(0xFF5FC4BC);
@@ -52,42 +64,43 @@ abstract final class EchoWindowsColors {
   static const Color vermillion = Color(0xFFE32D14);
   static const Color coralText = Color(0xFFFFCBC0);
 
-  // Smoked midnight glass surfaces (extension)
-  static const Color glassBg = Color(0x6105121E); // rgba(5, 18, 30, 0.38)
-  static const Color glassBgDeep = Color(0x80030C16); // rgba(3, 12, 22, 0.50)
-  static const Color glassBgSoft = Color(0x12D6EEFF); // rgba(214, 238, 255, 0.07)
-  static const Color glassBgHover = Color(0x21D6EEFF); // rgba(214, 238, 255, 0.13)
-  static const Color glassBorder = Color(0x29D6EEFF); // rgba(214, 238, 255, 0.16)
-  static const Color glassBorderStrong = Color(0x47E0F4FF); // rgba(224, 244, 255, 0.28)
-  static const Color glassHighlight = Color(0x24ECF8FF); // rgba(236, 248, 255, 0.14)
-  static const Color glassAccentBg = Color(0x7A083056); // rgba(8, 48, 86, 0.48)
+  // Luminous frosted sea-glass surfaces (lets Echo's blue horizon glow through)
+  static const Color glassBg = Color(0x52123554); // rgba(18, 53, 84, 0.32)
+  static const Color glassBgDeep = Color(0x660E2A45); // rgba(14, 42, 69, 0.40)
+  static const Color glassBgSoft = Color(0x1FD6EEFF); // rgba(214, 238, 255, 0.12)
+  static const Color glassBgHover = Color(0x30D6EEFF); // rgba(214, 238, 255, 0.19)
+  static const Color glassBorder = Color(0x38D6EEFF); // rgba(214, 238, 255, 0.22)
+  static const Color glassBorderStrong = Color(0x57E8F6FF); // rgba(232, 246, 255, 0.34)
+  static const Color glassHighlight = Color(0x47F2FAFF); // rgba(242, 250, 255, 0.28)
+  static const Color glassAccentBg = Color(0x6E12487A); // luminous cerulean glass
 
-  // Adaptive frosted mist card (sits over bright misty bottom)
-  static const Color mistCardBg = Color(0x5CE8F4F8); // rgba(232, 244, 248, 0.36)
-  static const Color mistCardBorder = Color(0x24071926);
-  static const Color mistCtaBg = Color(0xE0051826); // rgba(5, 24, 38, 0.88)
-  static const Color mistCtaHover = Color(0xF2082438);
-  static const Color mistSecondaryBg = Color(0x1F071926); // rgba(7, 25, 38, 0.12)
-  static const Color mistSecondaryHover = Color(0x33071926);
+  // Frosted sapphire-slate card surface matching upper & lower horizon zones
+  static const Color mistCardBg = Color(0x66123350);
+  static const Color mistCardBorder = Color(0x3BD6EEFF);
+  static const Color mistCtaBg = Color(0xFFEEF6FB);
+  static const Color mistCtaHover = Color(0xFFFFFFFF);
+  static const Color mistSecondaryBg = Color(0x26D6EEFF);
+  static const Color mistSecondaryHover = Color(0x3BD6EEFF);
 
-  // Adaptive smoked glass surfaces letting the horizon linear gradient breathe through
-  static const Color surfaceBento = Color(0x8F05121E); // rgba(5, 18, 30, 0.56)
-  static const Color surfaceBentoSolid = Color(0xFF111317);
-  static const Color surfaceBentoElevated = Color(0xA60D1C2C);
-  static const Color surfaceInset = Color(0x6B030C16); // rgba(3, 12, 22, 0.42)
-  static const Color navScrolledBg = Color(0x8005121E); // rgba(5, 18, 30, 0.50)
-  static const Color dialogBg = Color(0xE6081624); // rgba(8, 22, 36, 0.90)
+  // Primary bento cards & crisp airy frosted inset rows
+  static const Color surfaceBento = Color(0x6B102E4A); // rgba(16, 46, 74, 0.42)
+  static const Color surfaceBentoSolid = Color(0xFF123250);
+  static const Color surfaceBentoElevated = Color(0x80184369);
+  static const Color surfaceRow = Color(0x26E0F2FF); // airy icy frosted row
+  static const Color surfaceRowHover = Color(0x38E0F2FF);
+  static const Color surfaceInset = Color(0x470C243B); // translucent recessed slot
+  static const Color navScrolledBg = railBg;
+  static const Color dialogBg = Color(0xE00C2238);
 
   // Input fill
-  static const Color inputBg = Color(0x57030C16); // rgba(3, 12, 22, 0.34)
-  static const Color inputHoverBg = Color(0x70030C16);
-  static const Color inputFocusBg = Color(0x85030C16);
+  static const Color inputBg = Color(0x470A2036);
+  static const Color inputHoverBg = Color(0x5C0E2A45);
+  static const Color inputFocusBg = Color(0x70123554);
 
-  // React Bits <SignalOrb /> default palette for idle, listening, thinking, speaking
+  // Echo signature React Bits <SignalOrb /> blue palette
   static const Color orbPrimaryTint = Color(0xFF2852F5);
   static const Color orbPrimaryLight = Color(0xFF7EC9FF);
 
-  // Orb color palettes
   static const (Color, Color) orbDefault = (orbPrimaryTint, orbPrimaryLight);
   static const (Color, Color) orbListening = (orbPrimaryTint, orbPrimaryLight);
   static const (Color, Color) orbThinking = (orbPrimaryTint, orbPrimaryLight);
@@ -105,11 +118,12 @@ abstract final class EchoWindowsTypography {
     'Arial',
   ];
 
-  static const String serif = 'Georgia';
-  static const List<String> serifFallback = [
-    'Source Serif 4',
-    'Palatino Linotype',
-    'Times New Roman',
+  // Clean geometric sans display styling preserving the redesigned bento look.
+  static const String display = 'Segoe UI Variable';
+  static const List<String> displayFallback = [
+    'Segoe UI',
+    'Inter',
+    'Arial',
   ];
 
   static const String mono = 'Cascadia Code';
@@ -121,38 +135,38 @@ abstract final class EchoWindowsTypography {
 
   static TextStyle displayHero({double size = 44, Color color = EchoWindowsColors.ink}) =>
       TextStyle(
-        fontFamily: serif,
-        fontFamilyFallback: serifFallback,
+        fontFamily: display,
+        fontFamilyFallback: displayFallback,
+        fontSize: size,
+        fontWeight: FontWeight.w700,
+        height: 1.06,
+        letterSpacing: -1.1,
+        color: color,
+      );
+
+  static TextStyle displayHeading({double size = 30, Color color = EchoWindowsColors.ink}) =>
+      TextStyle(
+        fontFamily: display,
+        fontFamilyFallback: displayFallback,
+        fontSize: size,
+        fontWeight: FontWeight.w700,
+        height: 1.12,
+        letterSpacing: -0.7,
+        color: color,
+      );
+
+  static TextStyle editorialQuote({double size = 16.5, Color color = EchoWindowsColors.ink90}) =>
+      TextStyle(
+        fontFamily: sans,
+        fontFamilyFallback: sansFallback,
         fontSize: size,
         fontWeight: FontWeight.w500,
-        height: 1.05,
-        letterSpacing: -0.9,
+        height: 1.48,
+        letterSpacing: -0.15,
         color: color,
       );
 
-  static TextStyle displayHeading({double size = 32, Color color = EchoWindowsColors.ink}) =>
-      TextStyle(
-        fontFamily: serif,
-        fontFamilyFallback: serifFallback,
-        fontSize: size,
-        fontWeight: FontWeight.w500,
-        height: 1.1,
-        letterSpacing: -0.6,
-        color: color,
-      );
-
-  static TextStyle editorialQuote({double size = 17, Color color = EchoWindowsColors.ink90}) =>
-      TextStyle(
-        fontFamily: serif,
-        fontFamilyFallback: serifFallback,
-        fontSize: size,
-        fontWeight: FontWeight.w400,
-        height: 1.5,
-        letterSpacing: -0.1,
-        color: color,
-      );
-
-  static TextStyle uiTitle({double size = 18, Color color = EchoWindowsColors.ink}) =>
+  static TextStyle uiTitle({double size = 17, Color color = EchoWindowsColors.ink}) =>
       TextStyle(
         fontFamily: sans,
         fontFamilyFallback: sansFallback,
@@ -163,13 +177,13 @@ abstract final class EchoWindowsTypography {
         color: color,
       );
 
-  static TextStyle uiBody({double size = 14, Color color = EchoWindowsColors.ink60}) =>
+  static TextStyle uiBody({double size = 13.5, Color color = EchoWindowsColors.ink60}) =>
       TextStyle(
         fontFamily: sans,
         fontFamilyFallback: sansFallback,
         fontSize: size,
         fontWeight: FontWeight.w400,
-        height: 1.48,
+        height: 1.46,
         color: color,
       );
 
@@ -180,22 +194,22 @@ abstract final class EchoWindowsTypography {
         fontSize: size,
         fontWeight: FontWeight.w500,
         height: 1.25,
-        letterSpacing: 0.15,
+        letterSpacing: 0.1,
         color: color,
       );
 
   static TextStyle tabularNum({
-    double size = 54,
+    double size = 48,
     FontWeight weight = FontWeight.w700,
     Color color = EchoWindowsColors.ink,
   }) =>
       TextStyle(
-        fontFamily: sans,
-        fontFamilyFallback: sansFallback,
+        fontFamily: display,
+        fontFamilyFallback: displayFallback,
         fontSize: size,
         fontWeight: weight,
         height: 1.0,
-        letterSpacing: -1.8,
+        letterSpacing: -1.4,
         color: color,
         fontFeatures: const [FontFeature.tabularFigures()],
       );
@@ -255,14 +269,14 @@ abstract final class EchoWindowsTheme {
       fontFamily: EchoWindowsTypography.sans,
       fontFamilyFallback: EchoWindowsTypography.sansFallback,
       textTheme: TextTheme(
-        displaySmall: EchoWindowsTypography.tabularNum(size: 42),
-        headlineMedium: EchoWindowsTypography.displayHeading(size: 32),
-        headlineSmall: EchoWindowsTypography.displayHeading(size: 24),
-        titleLarge: EchoWindowsTypography.uiTitle(size: 20),
+        displaySmall: EchoWindowsTypography.tabularNum(size: 40),
+        headlineMedium: EchoWindowsTypography.displayHeading(size: 30),
+        headlineSmall: EchoWindowsTypography.displayHeading(size: 22),
+        titleLarge: EchoWindowsTypography.uiTitle(size: 19),
         titleMedium: EchoWindowsTypography.uiTitle(size: 16),
         titleSmall: EchoWindowsTypography.uiTitle(size: 14),
-        bodyLarge: EchoWindowsTypography.uiBody(size: 15, color: EchoWindowsColors.ink90),
-        bodyMedium: EchoWindowsTypography.uiBody(size: 14, color: EchoWindowsColors.ink90),
+        bodyLarge: EchoWindowsTypography.uiBody(size: 14.5, color: EchoWindowsColors.ink90),
+        bodyMedium: EchoWindowsTypography.uiBody(size: 13.5, color: EchoWindowsColors.ink90),
         bodySmall: EchoWindowsTypography.uiBody(size: 12.5, color: EchoWindowsColors.ink60),
         labelLarge: EchoWindowsTypography.uiLabel(size: 13.5, color: EchoWindowsColors.ink95),
         labelMedium: EchoWindowsTypography.uiLabel(size: 12, color: EchoWindowsColors.ink60),
@@ -280,19 +294,19 @@ abstract final class EchoWindowsTheme {
         labelStyle: const TextStyle(color: EchoWindowsColors.ink60),
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: EchoWindowsColors.ink12),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: EchoWindowsColors.ink12),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: EchoWindowsColors.accentLine, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: EchoWindowsColors.coralLine),
         ),
       ),
@@ -322,7 +336,7 @@ abstract final class EchoWindowsTheme {
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: EchoWindowsColors.dialogBg,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: EchoWindowsColors.glassBorder),
         ),
         textStyle: EchoWindowsTypography.uiLabel(size: 12, color: EchoWindowsColors.ink95),
@@ -336,7 +350,7 @@ abstract final class EchoWindowsTheme {
         backgroundColor: EchoWindowsColors.dialogBg,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(24),
           side: const BorderSide(color: EchoWindowsColors.glassBorderStrong),
         ),
       ),

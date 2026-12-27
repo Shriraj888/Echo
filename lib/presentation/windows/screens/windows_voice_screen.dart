@@ -526,7 +526,7 @@ class _WindowsVoiceScreenState extends State<WindowsVoiceScreen> {
     ) = switch (_mode) {
       VoiceSource.bulbul when _loadingPreviewSpeaker != null => (
         EchoOrbPhase.thinking,
-        const (Color(0xFF1C5E91), Color(0xFF99CBE8)),
+        EchoWindowsColors.orbThinking,
         1.0,
         1.0,
         1.0,
@@ -536,7 +536,7 @@ class _WindowsVoiceScreenState extends State<WindowsVoiceScreen> {
       ),
       VoiceSource.bulbul when _previewingSpeaker != null => (
         EchoOrbPhase.speaking,
-        const (Color(0xFF2D98EE), Color(0xFFD4F1FF)),
+        EchoWindowsColors.orbSpeaking,
         1.06,
         1.6,
         1.4,
@@ -555,14 +555,14 @@ class _WindowsVoiceScreenState extends State<WindowsVoiceScreen> {
         null,
         defaultVoiceSaved
             ? '${selectedDefaultVoice?.name ?? profile.displayName} saved — ready to use'
-            : '${selectedDefaultVoice?.name ?? profile.displayName} selected · preview or save',
+            : '${selectedDefaultVoice?.name ?? profile.displayName} selected — preview or save',
         defaultVoiceSaved
             ? EchoWindowsColors.aquaText
             : EchoWindowsColors.ink60,
       ),
       VoiceSource.clone when app.uploadingVoiceClone => (
         EchoOrbPhase.thinking,
-        const (Color(0xFF1C5E91), Color(0xFF99CBE8)),
+        EchoWindowsColors.orbThinking,
         1.0,
         1.0,
         1.1,
@@ -572,7 +572,7 @@ class _WindowsVoiceScreenState extends State<WindowsVoiceScreen> {
       ),
       VoiceSource.clone when _finishingSample => (
         EchoOrbPhase.thinking,
-        const (Color(0xFF1C5E91), Color(0xFF99CBE8)),
+        EchoWindowsColors.orbThinking,
         1.0,
         1.0,
         1.1,
@@ -588,7 +588,7 @@ class _WindowsVoiceScreenState extends State<WindowsVoiceScreen> {
         1.6,
         _liveMicLevel,
         timeWarning
-            ? 'Finish line · ${(maxSeconds - _recordedSeconds).clamp(0, maxSeconds)}s left'
+            ? 'Finish line — ${(maxSeconds - _recordedSeconds).clamp(0, maxSeconds)}s left'
             : (_wordIndex == 0
                   ? (_isSpeaking ? 'Following your voice' : 'Start reading')
                   : '$wordsLeft ${wordsLeft == 1 ? 'word' : 'words'} left'),
@@ -656,7 +656,7 @@ class _WindowsVoiceScreenState extends State<WindowsVoiceScreen> {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: EchoWindowsColors.accent,
+                              color: EchoWindowsColors.dotAmber,
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
@@ -796,7 +796,7 @@ class _WindowsVoiceScreenState extends State<WindowsVoiceScreen> {
           padding: const EdgeInsets.symmetric(vertical: 18),
           decoration: const BoxDecoration(
             border: Border.symmetric(
-              horizontal: BorderSide(color: Color(0x24E2F2FF)),
+              horizontal: BorderSide(color: Color(0x1FFFFFFF)),
             ),
           ),
           child: Column(
@@ -901,13 +901,13 @@ class _WindowsVoiceScreenState extends State<WindowsVoiceScreen> {
           padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
           decoration: BoxDecoration(
             color: isSelected
-                ? const Color(0x2962AEF0)
-                : const Color(0x3D051422),
-            borderRadius: BorderRadius.circular(14),
+                ? EchoWindowsColors.accentSoft
+                : EchoWindowsColors.surfaceRow,
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: isSelected
                   ? EchoWindowsColors.accentLine
-                  : const Color(0x24E2F2FF),
+                  : EchoWindowsColors.ink12,
             ),
           ),
           child: Row(
@@ -934,7 +934,7 @@ class _WindowsVoiceScreenState extends State<WindowsVoiceScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${voice.gender} · ${voice.tone}',
+                      '${voice.gender}, ${voice.tone}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: EchoWindowsTypography.uiLabel(
@@ -955,12 +955,12 @@ class _WindowsVoiceScreenState extends State<WindowsVoiceScreen> {
                       : () => unawaited(_handlePreviewVoice(app, voice)),
                   style: IconButton.styleFrom(
                     backgroundColor: isPlaying
-                        ? EchoWindowsColors.accent
-                        : const Color(0x14D6EEFF),
+                        ? EchoWindowsColors.dotAmber
+                        : const Color(0x1FFFFFFF),
                     side: BorderSide(
                       color: isPlaying
-                          ? EchoWindowsColors.accent
-                          : const Color(0x33E2F2FF),
+                          ? EchoWindowsColors.dotAmber
+                          : EchoWindowsColors.glassBorder,
                     ),
                   ),
                   icon: isLoading
@@ -1121,10 +1121,10 @@ class _WindowsVoiceScreenState extends State<WindowsVoiceScreen> {
                     children: [
                       Checkbox(
                         value: profile.cloneConsentGranted,
-                        activeColor: EchoWindowsColors.creamInk,
-                        checkColor: EchoWindowsColors.ink,
+                        activeColor: EchoWindowsColors.charcoal,
+                        checkColor: EchoWindowsColors.btnInk,
                         side: const BorderSide(
-                          color: EchoWindowsColors.creamInk,
+                          color: EchoWindowsColors.ink60,
                           width: 1.5,
                         ),
                         onChanged: (v) => app.updateCloneConsent(v ?? false),
@@ -1281,13 +1281,12 @@ class _StepTrail extends StatelessWidget {
       children: [
         for (var i = 0; i < steps.length; i++) ...[
           if (i > 0)
-            Container(
-              width: 3,
-              height: 3,
-              margin: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: const BoxDecoration(
-                color: EchoWindowsColors.ink20,
-                shape: BoxShape.circle,
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 6),
+              child: Icon(
+                Icons.chevron_right_rounded,
+                size: 14,
+                color: EchoWindowsColors.ink40,
               ),
             ),
           Container(

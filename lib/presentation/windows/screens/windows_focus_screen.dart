@@ -113,193 +113,199 @@ class _WindowsFocusScreenState extends State<WindowsFocusScreen> {
       builder: (context, constraints) {
         return SingleChildScrollView(
           key: const ValueKey('setup_session_list'),
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
+          padding: const EdgeInsets.fromLTRB(26, 12, 28, 32),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              minHeight: (constraints.maxHeight - 52).clamp(0, double.infinity),
+              minHeight: (constraints.maxHeight - 44).clamp(0, double.infinity),
             ),
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'What are you focusing on?',
-                          style: EchoWindowsTypography.editorialQuote(
-                            size: 16,
-                            color: EchoWindowsColors.ink60,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        TextField(
-                          controller: _taskController,
-                          textInputAction: TextInputAction.done,
-                          maxLength: 300,
-                          style: EchoWindowsTypography.uiTitle(
-                            size: 24,
-                            color: EchoWindowsColors.ink,
-                          ).copyWith(letterSpacing: -0.5),
-                          cursorColor: EchoWindowsColors.accent,
-                          decoration: const InputDecoration(
-                            hintText: 'e.g. Review Echo architecture',
-                            hintStyle: TextStyle(
-                              color: Color(0x5CD2E8F6),
-                              fontWeight: FontWeight.w500,
-                            ),
-                            counterText: '',
-                            filled: false,
-                            contentPadding: EdgeInsets.symmetric(vertical: 12),
-                            border: UnderlineInputBorder(
-                              borderSide: BorderSide(
-                                color: EchoWindowsColors.ink20,
-                                width: 1.5,
-                              ),
-                            ),
-                            enabledBorder: UnderlineInputBorder(
-                              borderSide: BorderSide(
-                                color: EchoWindowsColors.ink20,
-                                width: 1.5,
-                              ),
-                            ),
-                            focusedBorder: UnderlineInputBorder(
-                              borderSide: BorderSide(
-                                color: EchoWindowsColors.accent,
-                                width: 1.8,
-                              ),
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: EchoGlassCard(
+                  variant: EchoCardVariant.bento,
+                  radius: 28,
+                  blur: true,
+                  padding: const EdgeInsets.fromLTRB(32, 30, 32, 28),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'What are you focusing on?',
+                            style: EchoWindowsTypography.editorialQuote(
+                              size: 15,
+                              color: EchoWindowsColors.ink60,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 34),
-                      child: EchoDurationDial(
-                        controller: _customDurationController,
-                        minutes: _selectedMinutes,
-                        presets: deps.defaults.durationPresetsMinutes,
-                        minMinutes: deps.defaults.minDurationMinutes,
-                        maxMinutes: deps.defaults.maxDurationMinutes,
-                        onChanged: (next) {
-                          setState(() => _selectedMinutes = next);
-                        },
-                      ),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        EchoGlassCard(
-                          variant: EchoCardVariant.glass,
-                          radius: 14,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 11,
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.desktop_windows_rounded,
-                                size: 17,
-                                color: EchoWindowsColors.accent,
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: _taskController,
+                            textInputAction: TextInputAction.done,
+                            maxLength: 300,
+                            style: EchoWindowsTypography.uiTitle(
+                              size: 24,
+                              color: EchoWindowsColors.ink,
+                            ).copyWith(letterSpacing: -0.5),
+                            cursorColor: EchoWindowsColors.accent,
+                            decoration: const InputDecoration(
+                              hintText: 'e.g. Review Echo architecture',
+                              hintStyle: TextStyle(
+                                color: Color(0x5CD2E8F6),
+                                fontWeight: FontWeight.w500,
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  deps.activityMonitor.isSimulated
-                                      ? 'On Windows, Echo pairs with the Chrome extension for tab context. Currently using the simulated collector.'
-                                      : 'Monitors foreground Windows apps and paired Chrome tabs only while active — incognito and protected sites stay excluded.',
-                                  style: EchoWindowsTypography.uiLabel(
-                                    size: 12,
-                                    color: EchoWindowsColors.ink60,
-                                  ),
+                              counterText: '',
+                              filled: false,
+                              contentPadding: EdgeInsets.symmetric(vertical: 12),
+                              border: UnderlineInputBorder(
+                                borderSide: BorderSide(
+                                  color: EchoWindowsColors.ink20,
+                                  width: 1.5,
                                 ),
                               ),
-                            ],
+                              enabledBorder: UnderlineInputBorder(
+                                borderSide: BorderSide(
+                                  color: EchoWindowsColors.ink20,
+                                  width: 1.5,
+                                ),
+                              ),
+                              focusedBorder: UnderlineInputBorder(
+                                borderSide: BorderSide(
+                                  color: EchoWindowsColors.accent,
+                                  width: 1.8,
+                                ),
+                              ),
+                            ),
                           ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 30),
+                        child: EchoDurationDial(
+                          controller: _customDurationController,
+                          minutes: _selectedMinutes,
+                          presets: deps.defaults.durationPresetsMinutes,
+                          minMinutes: deps.defaults.minDurationMinutes,
+                          maxMinutes: deps.defaults.maxDurationMinutes,
+                          onChanged: (next) {
+                            setState(() => _selectedMinutes = next);
+                          },
                         ),
-                        if (controller.startError != null) ...[
-                          const SizedBox(height: 12),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
                           EchoGlassCard(
-                            variant: EchoCardVariant.glass,
-                            borderColor: EchoWindowsColors.coralLine,
-                            radius: 12,
+                            variant: EchoCardVariant.bentoInset,
+                            radius: 16,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 14,
-                              vertical: 10,
+                              vertical: 11,
                             ),
                             child: Row(
                               children: [
                                 const Icon(
-                                  Icons.error_outline_rounded,
-                                  size: 16,
-                                  color: EchoWindowsColors.coralText,
+                                  Icons.desktop_windows_rounded,
+                                  size: 17,
+                                  color: EchoWindowsColors.accent,
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    controller.startError!,
+                                    deps.activityMonitor.isSimulated
+                                        ? 'On Windows, Echo pairs with the Chrome extension for tab context. Currently using the simulated collector.'
+                                        : 'Monitors foreground Windows apps and paired Chrome tabs only while active — incognito and protected sites stay excluded.',
                                     style: EchoWindowsTypography.uiLabel(
-                                      size: 12.5,
-                                      color: EchoWindowsColors.coralText,
+                                      size: 12,
+                                      color: EchoWindowsColors.ink60,
                                     ),
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        ],
-                        const SizedBox(height: 18),
-                        // Adaptive frosted mist dock sitting over the luminous bottom horizon
-                        Row(
-                          children: [
-                            EchoLanguageMenu(
-                              value: app.settings.languageMode,
-                              onChanged: app.updateLanguage,
-                              mistStyle: true,
-                              compact: true,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: EchoPillButton(
-                                label: 'Start focus session',
-                                icon: Icons.play_arrow_rounded,
-                                variant: EchoButtonVariant.darkMist,
-                                expand: true,
-                                onPressed: durationValid
-                                    ? () async {
-                                        final config = SessionConfig(
-                                          taskDescription: _taskController.text,
-                                          plannedDuration: Duration(
-                                            minutes: _selectedMinutes,
-                                          ),
-                                          languageMode:
-                                              app.settings.languageMode,
-                                          voiceProfile:
-                                              app.settings.voiceProfile,
-                                        );
-                                        await controller.startSession(config);
-                                        if (mounted) _syncTickTimer();
-                                      }
-                                    : null,
+                          if (controller.startError != null) ...[
+                            const SizedBox(height: 12),
+                            EchoGlassCard(
+                              variant: EchoCardVariant.glass,
+                              borderColor: EchoWindowsColors.coralLine,
+                              radius: 12,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.error_outline_rounded,
+                                    size: 16,
+                                    color: EchoWindowsColors.coralText,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      controller.startError!,
+                                      style: EchoWindowsTypography.uiLabel(
+                                        size: 12.5,
+                                        color: EchoWindowsColors.coralText,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
-                        ),
-                        if (app.history.isNotEmpty) ...[
-                          const SizedBox(height: 14),
-                          _LastRecapStrip(
-                            recap: app.history.first,
-                            onViewHistory: () =>
-                                app.selectDestination(EchoDestination.history),
+                          const SizedBox(height: 18),
+                          Row(
+                            children: [
+                              EchoLanguageMenu(
+                                value: app.settings.languageMode,
+                                onChanged: app.updateLanguage,
+                                mistStyle: false,
+                                compact: true,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: EchoPillButton(
+                                  label: 'Start focus session',
+                                  icon: Icons.play_arrow_rounded,
+                                  variant: EchoButtonVariant.primary,
+                                  expand: true,
+                                  onPressed: durationValid
+                                      ? () async {
+                                          final config = SessionConfig(
+                                            taskDescription:
+                                                _taskController.text,
+                                            plannedDuration: Duration(
+                                              minutes: _selectedMinutes,
+                                            ),
+                                            languageMode:
+                                                app.settings.languageMode,
+                                            voiceProfile:
+                                                app.settings.voiceProfile,
+                                          );
+                                          await controller.startSession(config);
+                                          if (mounted) _syncTickTimer();
+                                        }
+                                      : null,
+                                ),
+                              ),
+                            ],
                           ),
+                          if (app.history.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            _LastRecapStrip(
+                              recap: app.history.first,
+                              onViewHistory: () =>
+                                  app.selectDestination(EchoDestination.history),
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -330,7 +336,7 @@ class _LastRecapStrip extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              'Last: ${p.focusPct}% focus · ${recap.promptCount} ${recap.promptCount == 1 ? 'prompt' : 'prompts'} · ${p.badge}',
+              'Last: ${p.focusPct}% focus, ${recap.promptCount} ${recap.promptCount == 1 ? 'prompt' : 'prompts'}, ${p.badge}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: EchoWindowsTypography.uiLabel(
@@ -529,24 +535,24 @@ class _ActiveFocusStage extends StatelessWidget {
                           'Prompts ${session.callCount}/${deps.defaults.maxCallsPerSession}',
                           style: EchoWindowsTypography.uiLabel(
                             size: 12.5,
-                            color: const Color(0xC7EBF8FF),
+                            color: EchoWindowsColors.ink90,
                           ).copyWith(
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
-                        const _MetaDot(),
+                        const SizedBox(width: 14),
                         Text(
                           'elapsed ${_formatClock(elapsed)}',
                           style: EchoWindowsTypography.uiLabel(
                             size: 12.5,
-                            color: const Color(0xC7EBF8FF),
+                            color: EchoWindowsColors.ink90,
                           ).copyWith(
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                         if (session.suspectUntil != null &&
                             session.state == SessionState.suspect) ...[
-                          const _MetaDot(),
+                          const SizedBox(width: 14),
                           Text(
                             'Dwell: ${_remainingSeconds(session.suspectUntil!, now)}s',
                             style: EchoWindowsTypography.uiLabel(
@@ -777,22 +783,6 @@ class _ActiveFocusStage extends StatelessWidget {
   }
 }
 
-class _MetaDot extends StatelessWidget {
-  const _MetaDot();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 3,
-      height: 3,
-      decoration: const BoxDecoration(
-        color: Color(0x66EBF8FF),
-        shape: BoxShape.circle,
-      ),
-    );
-  }
-}
-
 class _CallInteractionCard extends StatelessWidget {
   const _CallInteractionCard({
     required this.session,
@@ -957,7 +947,7 @@ class _CallInteractionCard extends StatelessWidget {
         child: Column(
           children: [
             Text(
-              'Incoming check-in · ${session.voiceProfile.displayName}',
+              'Incoming check-in — ${session.voiceProfile.displayName}',
               style: EchoWindowsTypography.uiLabel(
                 size: 12,
                 color: EchoWindowsColors.ink60,

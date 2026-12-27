@@ -218,10 +218,10 @@ class _EchoDurationDialState extends State<EchoDurationDial>
           )
         else
           Text(
-            '${widget.minMinutes}–${widget.maxMinutes} min · click number to edit',
+            '${widget.minMinutes}–${widget.maxMinutes} min — click number to edit',
             style: EchoWindowsTypography.uiLabel(
               size: 11.5,
-              color: const Color(0x99E2F1FA),
+              color: EchoWindowsColors.ink60,
             ),
           ),
       ],
@@ -273,12 +273,12 @@ class _CircleStepButtonState extends State<_CircleStepButton> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: _hovered && enabled
-                    ? const Color(0x29D6EEFF)
-                    : const Color(0x42051422),
+                    ? const Color(0x29FFFFFF)
+                    : const Color(0x3D1A181A),
                 border: Border.all(
                   color: _hovered && enabled
-                      ? const Color(0x6BEBF8FF)
-                      : const Color(0x38EBF8FF),
+                      ? const Color(0x5CFFFFFF)
+                      : const Color(0x29FFFFFF),
                 ),
               ),
               child: Icon(
@@ -330,15 +330,15 @@ class _PresetChipState extends State<_PresetChip> {
             color: widget.selected
                 ? EchoWindowsColors.ink
                 : (_hovered
-                      ? const Color(0x24D6EEFF)
-                      : const Color(0x33051422)),
+                      ? const Color(0x21FFFFFF)
+                      : const Color(0x381A181A)),
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
               color: widget.selected
                   ? EchoWindowsColors.ink
                   : (_hovered
-                        ? const Color(0x57E2F2FF)
-                        : const Color(0x29E2F2FF)),
+                        ? const Color(0x47FFFFFF)
+                        : const Color(0x21FFFFFF)),
             ),
           ),
           child: Text(

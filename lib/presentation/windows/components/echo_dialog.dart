@@ -3,8 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/echo_windows_theme.dart';
 import 'echo_pill_button.dart';
 
-/// Smoked-glass confirmation modal styled after `dialog.echo-dialog` in
-/// `E:\Echo\extension\src\styles\theme.css`.
+/// Warm obsidian glass confirmation modal styled for the redesigned Windows UI.
 Future<bool?> showEchoConfirmDialog(
   BuildContext context, {
   required String title,
@@ -26,7 +25,7 @@ Future<bool?> showEchoConfirmDialog(
         child: Material(
           color: Colors.transparent,
           child: EchoDialogFrame(
-            maxWidth: 390,
+            maxWidth: 400,
             title: title,
             actions: [
               EchoPillButton(
@@ -94,7 +93,7 @@ class EchoDialogFrame extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
           color: EchoWindowsColors.dialogBg,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(24),
           border: Border.all(color: EchoWindowsColors.glassBorderStrong),
           boxShadow: const [
             BoxShadow(
@@ -111,14 +110,14 @@ class EchoDialogFrame extends StatelessWidget {
             Text(
               title,
               style: EchoWindowsTypography.uiTitle(
-                size: 17,
+                size: 17.5,
                 color: EchoWindowsColors.ink,
               ),
             ),
             const SizedBox(height: 10),
             child,
             if (actions.isNotEmpty) ...[
-              const SizedBox(height: 20),
+              const SizedBox(height: 22),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [

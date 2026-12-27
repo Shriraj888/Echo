@@ -27,43 +27,51 @@ class _EchoHorizonBackgroundState extends State<EchoHorizonBackground>
   static ui.Image? _grainTile;
   static bool _grainGenerating = false;
 
-  late final AnimationController _riseController;
-  late final Animation<double> _riseOffset;
-  late final Animation<double> _riseOpacity;
+  AnimationController? _riseController;
+  Animation<double>? _riseOffset;
+  Animation<double>? _riseOpacity;
 
-  @override
-  void initState() {
-    super.initState();
-    _riseController = AnimationController(
+  void _ensureRiseAnimation() {
+    if (_riseController != null) return;
+    final controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2200),
     );
+    _riseController = controller;
     _riseOffset = Tween<double>(begin: 0.34, end: 0.0).animate(
       CurvedAnimation(
-        parent: _riseController,
+        parent: controller,
         curve: const Cubic(0.3, 0.02, 0.18, 1.0),
       ),
     );
     _riseOpacity = TweenSequence<double>([
       TweenSequenceItem(tween: Tween(begin: 0.80, end: 0.98), weight: 55),
       TweenSequenceItem(tween: Tween(begin: 0.98, end: 1.00), weight: 45),
-    ]).animate(_riseController);
+    ]).animate(controller);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _ensureRiseAnimation();
     _ensureGrainTile();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _ensureRiseAnimation();
+    final controller = _riseController!;
     if (EchoWindowsMotion.reduceMotion(context)) {
-      _riseController.value = 1.0;
-    } else if (_riseController.status == AnimationStatus.dismissed) {
-      _riseController.forward();
+      controller.value = 1.0;
+    } else if (controller.status == AnimationStatus.dismissed) {
+      controller.forward();
     }
   }
 
   @override
   void dispose() {
-    _riseController.dispose();
+    _riseController?.dispose();
     super.dispose();
   }
 
@@ -76,11 +84,10 @@ class _EchoHorizonBackgroundState extends State<EchoHorizonBackground>
     final canvas = Canvas(recorder);
     final paint = Paint();
 
-    // Fine anti-banding film grain approximating `--grain-svg` at 0.038 opacity.
     for (var y = 0; y < size; y += 2) {
       for (var x = 0; x < size; x += 2) {
         final v = rng.nextInt(256);
-        final alpha = rng.nextInt(10); // ~0..3.8% visual dithering
+        final alpha = rng.nextInt(10);
         if (alpha == 0) continue;
         paint.color = Color.fromARGB(alpha, v, v, v);
         canvas.drawRect(
@@ -105,6 +112,10 @@ class _EchoHorizonBackgroundState extends State<EchoHorizonBackground>
 
   @override
   Widget build(BuildContext context) {
+    _ensureRiseAnimation();
+    final controller = _riseController!;
+    final riseOffset = _riseOffset!;
+    final riseOpacity = _riseOpacity!;
     final reduce = EchoWindowsMotion.reduceMotion(context);
     return ColoredBox(
       color: EchoWindowsColors.canvas,
@@ -112,12 +123,12 @@ class _EchoHorizonBackgroundState extends State<EchoHorizonBackground>
         fit: StackFit.expand,
         children: [
           AnimatedBuilder(
-            animation: _riseController,
+            animation: controller,
             builder: (context, _) {
               return FractionalTranslation(
-                translation: Offset(0, reduce ? 0 : _riseOffset.value),
+                translation: Offset(0, reduce ? 0 : riseOffset.value),
                 child: Opacity(
-                  opacity: reduce ? 1.0 : _riseOpacity.value,
+                  opacity: reduce ? 1.0 : riseOpacity.value,
                   child: AnimatedSwitcher(
                     duration: reduce
                         ? Duration.zero
@@ -155,7 +166,6 @@ class _HorizonPainter extends CustomPainter {
 
   final EchoHorizonTone tone;
 
-  // Eased 15-stop `linear-gradient(to top, ...)` from UI reference tokens.css
   static const _skyColors = [
     Color(0xFFCBDDE2),
     Color(0xFFBCD6E2),
@@ -191,7 +201,6 @@ class _HorizonPainter extends CustomPainter {
     1.00,
   ];
 
-  // Eased 12-stop `--sea-fade` ramp
   static const _seaColors = [
     Color(0xFFC9E4E1),
     Color(0xFFB4DAD6),
@@ -221,7 +230,6 @@ class _HorizonPainter extends CustomPainter {
     1.00,
   ];
 
-  // Eased 12-stop `--coral-fade` ramp
   static const _coralColors = [
     Color(0xFFF0CFC4),
     Color(0xFFE9BAA9),
@@ -255,7 +263,6 @@ class _HorizonPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
 
-    // 1. Base vertical linear gradient (`to top` -> bottomCenter to topCenter)
     final (colors, stops) = switch (tone) {
       EchoHorizonTone.sky => (_skyColors, _skyStops),
       EchoHorizonTone.sea => (_seaColors, _seaStops),
@@ -273,11 +280,8 @@ class _HorizonPainter extends CustomPainter {
         ).createShader(rect),
     );
 
-    // 2. Layered atmospheric radial ellipses matching CSS layer order
-    // (bottom-most CSS layer drawn first, top-most drawn last)
     switch (tone) {
       case EchoHorizonTone.sky:
-        // Upper-right & upper-left deep charcoal vignettes
         _paintCssEllipse(
           canvas,
           size,
@@ -298,7 +302,6 @@ class _HorizonPainter extends CustomPainter {
           colors: const [Color(0xB802060A), Color(0x00000000)],
           stops: const [0.0, 0.75],
         );
-        // Luminous cerulean glow across the middle horizon
         _paintCssEllipse(
           canvas,
           size,
@@ -313,7 +316,6 @@ class _HorizonPainter extends CustomPainter {
           ],
           stops: const [0.0, 0.50, 0.82],
         );
-        // Bottom-right sea-glass aqua mist
         _paintCssEllipse(
           canvas,
           size,
@@ -328,7 +330,6 @@ class _HorizonPainter extends CustomPainter {
           ],
           stops: const [0.0, 0.46, 0.78],
         );
-        // Bottom-left pearl mist
         _paintCssEllipse(
           canvas,
           size,
@@ -398,7 +399,6 @@ class _HorizonPainter extends CustomPainter {
     }
   }
 
-  /// Renders CSS `radial-gradient(ellipse rx% ry% at fx% fy%, ...)`.
   void _paintCssEllipse(
     Canvas canvas,
     Size size, {

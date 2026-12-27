@@ -111,9 +111,9 @@ class EchoCelebrationView extends StatelessWidget {
       EchoHorizonTone.sky => EchoWindowsColors.orbDefault,
     };
     final ringColor = switch (p.tone) {
-      EchoHorizonTone.sea => const Color(0xFF7AE2D8),
-      EchoHorizonTone.coral => const Color(0xFFF49B85),
-      EchoHorizonTone.sky => EchoWindowsColors.accent,
+      EchoHorizonTone.sea => EchoWindowsColors.dotSage,
+      EchoHorizonTone.coral => EchoWindowsColors.coral,
+      EchoHorizonTone.sky => EchoWindowsColors.dotAmber,
     };
     final badgeTone = switch (p.tone) {
       EchoHorizonTone.sea => EchoBadgeTone.aqua,
@@ -176,10 +176,10 @@ class EchoCelebrationView extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xD6051624),
+                              color: EchoWindowsColors.railBg.withValues(alpha: 0.9),
                               borderRadius: BorderRadius.circular(999),
                               border: Border.all(
-                                color: const Color(0x47E2F2FF),
+                                color: EchoWindowsColors.glassBorderStrong,
                               ),
                             ),
                             child: Text(
@@ -241,7 +241,7 @@ class EchoCelebrationView extends StatelessWidget {
                           label: 'PROMPTS',
                           value: '${recap.promptCount}',
                           sub:
-                              '${recap.acceptedCount} pass · ${recap.rejectedCount} close',
+                              '${recap.acceptedCount} pass, ${recap.rejectedCount} close',
                         ),
                       ),
                     ],
@@ -288,7 +288,7 @@ class EchoCelebrationView extends StatelessWidget {
                           child: Text(
                             recap.interruptionDuration > Duration.zero
                                 ? 'Monitoring interrupted for ${_fmt(recap.interruptionDuration)}. Session ${recap.endState.displayLabel.toLowerCase()}.'
-                                : 'Session ${recap.endState.displayLabel.toLowerCase()} · ${recap.onTaskObservations} on-task, ${recap.unsureObservations} unsure, ${recap.driftingObservations} drifting signals.',
+                                : 'Session ${recap.endState.displayLabel.toLowerCase()} — ${recap.onTaskObservations} on-task, ${recap.unsureObservations} unsure, ${recap.driftingObservations} drifting signals.',
                             style: EchoWindowsTypography.uiLabel(
                               size: 12,
                               color: EchoWindowsColors.creamInk,
@@ -412,7 +412,7 @@ class _ScoreRingPainter extends CustomPainter {
       math.pi * 2,
       false,
       Paint()
-        ..color = const Color(0x24E2F2FF)
+        ..color = const Color(0x26FFFFFF)
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke,
     );

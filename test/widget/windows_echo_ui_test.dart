@@ -1,8 +1,11 @@
 import 'package:echo/app/app.dart';
 import 'package:echo/app/app_dependencies.dart';
 import 'package:echo/domain/models/activity_observation.dart';
+import 'package:echo/domain/models/session.dart';
 import 'package:echo/presentation/windows/components/echo_horizon_background.dart';
+import 'package:echo/presentation/windows/components/echo_session_row_tile.dart';
 import 'package:echo/presentation/windows/components/echo_signal_orb.dart';
+import 'package:echo/presentation/windows/components/echo_trend_chart_card.dart';
 import 'package:echo/presentation/windows/windows_echo_shell.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,8 +18,13 @@ Widget _wrapReducedMotion(Widget child, {Size size = const Size(1280, 720)}) {
   );
 }
 
+Future<void> _tapRail(WidgetTester tester, String label, String key) async {
+  await tester.tap(find.byTooltip('$label · Ctrl+$key'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  testWidgets('Windows shell navigates across all 5 destinations and shortcuts', (
+  testWidgets('Windows shell navigates across slim rail destinations and shortcuts', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 720);
@@ -35,11 +43,15 @@ void main() {
     expect(find.byType(WindowsEchoShell), findsOneWidget);
     expect(find.byType(EchoHorizonBackground), findsOneWidget);
     expect(find.byType(EchoSignalOrb), findsWidgets);
+    expect(find.byType(EchoTrendChartCard), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Focus Analytics'), findsOneWidget);
+    expect(find.text('Your recent sessions'), findsOneWidget);
+    expect(find.text('Start Now'), findsOneWidget);
 
     // Focus tab + duration stepper
-    await tester.tap(find.text('Focus'));
-    await tester.pumpAndSettle();
+    await _tapRail(tester, 'Focus', '2');
+    expect(find.text('Focus Session'), findsOneWidget);
     expect(find.text('What are you focusing on?'), findsOneWidget);
     await tester.tap(find.text('50m'));
     await tester.pumpAndSettle();
@@ -53,8 +65,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Voice studio toggle
-    await tester.tap(find.text('Voice'));
-    await tester.pumpAndSettle();
+    await _tapRail(tester, 'Voice', '3');
+    expect(find.text('Voice Studio'), findsOneWidget);
     expect(find.text('Default Bulbul v3 voices'), findsOneWidget);
     await tester.tap(find.text('Clone my voice'));
     await tester.pumpAndSettle();
@@ -66,14 +78,13 @@ void main() {
     );
 
     // History empty state
-    await tester.tap(find.text('History'));
-    await tester.pumpAndSettle();
+    await _tapRail(tester, 'History', '4');
+    expect(find.text('Session History'), findsOneWidget);
     expect(find.text('No session recaps yet'), findsOneWidget);
 
     // Settings (no Android-only Usage Access / overlay rows)
-    await tester.tap(find.text('Settings'));
-    await tester.pumpAndSettle();
-    expect(find.text('Settings & privacy'), findsOneWidget);
+    await _tapRail(tester, 'Settings', '5');
+    expect(find.text('Settings & Privacy'), findsOneWidget);
     expect(find.textContaining('Android Usage Access'), findsNothing);
     expect(
       find.text('Windows Chrome extension bridge (simulated)'),
@@ -85,7 +96,78 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
-    expect(find.text('Monitoring signal'), findsOneWidget);
+    expect(find.text('Focus Analytics'), findsOneWidget);
+    expect(find.text('Focus activity'), findsOneWidget);
+  });
+
+  testWidgets('Windows Home renders populated trend chart and session rows', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final deps = AppDependencies.phase1Default(
+      platformOverride: ActivityPlatform.windows,
+      usePersistentStorage: false,
+    );
+    addTearDown(deps.dispose);
+
+    final now = DateTime(2026, 12, 28, 10, 0);
+    await deps.sessionStore.saveRecap(
+      SessionRecap(
+        sessionId: 's1',
+        taskDescription: 'Draft Windows redesign specs',
+        startedAt: now.subtract(const Duration(minutes: 45)),
+        endedAt: now.subtract(const Duration(minutes: 20)),
+        plannedDuration: const Duration(minutes: 25),
+        actualDuration: const Duration(minutes: 25),
+        endState: SessionState.completed,
+        promptCount: 1,
+        onTaskObservations: 18,
+        unsureObservations: 2,
+        driftingObservations: 1,
+        acceptedCount: 1,
+        probedCount: 0,
+        rejectedCount: 0,
+        totalGraceGranted: const Duration(minutes: 2),
+        pauseCount: 0,
+        breakUsed: false,
+        interruptionDuration: Duration.zero,
+        summaryMessage: 'Steady focus session.',
+      ),
+    );
+    await deps.sessionStore.saveRecap(
+      SessionRecap(
+        sessionId: 's2',
+        taskDescription: 'Review PR comments',
+        startedAt: now.subtract(const Duration(minutes: 90)),
+        endedAt: now.subtract(const Duration(minutes: 60)),
+        plannedDuration: const Duration(minutes: 30),
+        actualDuration: const Duration(minutes: 30),
+        endState: SessionState.completed,
+        promptCount: 0,
+        onTaskObservations: 22,
+        unsureObservations: 0,
+        driftingObservations: 0,
+        acceptedCount: 0,
+        probedCount: 0,
+        rejectedCount: 0,
+        totalGraceGranted: Duration.zero,
+        pauseCount: 0,
+        breakUsed: false,
+        interruptionDuration: Duration.zero,
+        summaryMessage: 'Clean sweep.',
+      ),
+    );
+
+    await tester.pumpWidget(_wrapReducedMotion(EchoApp(dependencies: deps)));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(EchoSessionRowTile), findsNWidgets(2));
+    expect(find.text('Draft Windows redesign specs'), findsOneWidget);
+    expect(find.text('Review PR comments'), findsWidgets);
+    expect(find.text('Complete 2 sessions to plot trends'), findsNothing);
   });
 
   testWidgets('Windows UI lays out cleanly across desktop breakpoints', (
@@ -113,16 +195,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: 'Home at $size');
 
-      await tester.tap(find.text('Focus'));
-      await tester.pumpAndSettle();
+      await _tapRail(tester, 'Focus', '2');
       expect(tester.takeException(), isNull, reason: 'Focus at $size');
 
-      await tester.tap(find.text('Voice'));
-      await tester.pumpAndSettle();
+      await _tapRail(tester, 'Voice', '3');
       expect(tester.takeException(), isNull, reason: 'Voice at $size');
 
-      await tester.tap(find.text('Settings'));
-      await tester.pumpAndSettle();
+      await _tapRail(tester, 'History', '4');
+      expect(tester.takeException(), isNull, reason: 'History at $size');
+
+      await _tapRail(tester, 'Settings', '5');
       expect(tester.takeException(), isNull, reason: 'Settings at $size');
 
       await deps.dispose();

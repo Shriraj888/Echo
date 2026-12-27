@@ -34,9 +34,9 @@ class EchoSegmentedControl<T> extends StatelessWidget {
       height: 38,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: const Color(0x47051422),
+        color: EchoWindowsColors.railBg.withValues(alpha: 0.68),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: const Color(0x2EE2F2FF)),
+        border: Border.all(color: EchoWindowsColors.glassBorder),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -63,7 +63,7 @@ class EchoSegmentedControl<T> extends StatelessWidget {
                         : Border.all(color: EchoWindowsColors.ink12),
                     boxShadow: const [
                       BoxShadow(
-                        color: Color(0x3D030C16),
+                        color: Color(0x40000000),
                         blurRadius: 10,
                         offset: Offset(0, 2),
                       ),

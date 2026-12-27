@@ -13,8 +13,8 @@ enum EchoCardVariant {
   bentoInset,
 }
 
-/// Adaptive smoked-glass, mist, and bento surface containers matching
-/// `E:\Echo\extension` and `E:\Echo\web`.
+/// Warm translucent taupe-glass bento surface containers with crisp specular
+/// top highlights and large rounded corners matching the dashboard reference.
 class EchoGlassCard extends StatelessWidget {
   const EchoGlassCard({
     super.key,
@@ -32,7 +32,7 @@ class EchoGlassCard extends StatelessWidget {
   final double? radius;
   final Color? borderColor;
 
-  /// Enable `BackdropFilter` for floating/hero cards. Kept false by default
+  /// Enable `BackdropFilter` for hero/floating cards. Kept false by default
   /// inside dense scroll views to avoid Windows GPU overdraw stalls.
   final bool blur;
 
@@ -40,9 +40,11 @@ class EchoGlassCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final effectiveRadius = radius ??
         switch (variant) {
-          EchoCardVariant.bento => 24.0,
-          EchoCardVariant.bentoInset => 16.0,
-          _ => 18.0,
+          EchoCardVariant.bento => 26.0,
+          EchoCardVariant.glassDeep => 28.0,
+          EchoCardVariant.bentoInset => 18.0,
+          EchoCardVariant.mist => 22.0,
+          _ => 22.0,
         };
 
     final (fill, defaultBorder, highlight) = switch (variant) {
@@ -53,7 +55,7 @@ class EchoGlassCard extends StatelessWidget {
       ),
       EchoCardVariant.glassDeep => (
         EchoWindowsColors.glassBgDeep,
-        EchoWindowsColors.glassBorder,
+        EchoWindowsColors.glassBorderStrong,
         EchoWindowsColors.glassHighlight,
       ),
       EchoCardVariant.glassAccent => (
@@ -64,7 +66,7 @@ class EchoGlassCard extends StatelessWidget {
       EchoCardVariant.mist => (
         EchoWindowsColors.mistCardBg,
         EchoWindowsColors.mistCardBorder,
-        const Color(0x8FF8FCFF),
+        const Color(0x2EECF8FF),
       ),
       EchoCardVariant.bento => (
         EchoWindowsColors.surfaceBento,
@@ -73,24 +75,43 @@ class EchoGlassCard extends StatelessWidget {
       ),
       EchoCardVariant.bentoInset => (
         EchoWindowsColors.surfaceInset,
-        EchoWindowsColors.ink12,
+        EchoWindowsColors.ink08,
         Colors.transparent,
       ),
     };
 
     final borderRadius = BorderRadius.circular(effectiveRadius);
 
+    final useSheen =
+        variant == EchoCardVariant.bento ||
+        variant == EchoCardVariant.glassDeep ||
+        variant == EchoCardVariant.glass;
+
     Widget content = Container(
       decoration: BoxDecoration(
-        color: fill,
+        color: useSheen ? null : fill,
+        gradient: useSheen
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.alphaBlend(const Color(0x1FF0F8FF), fill),
+                  fill,
+                  Color.alphaBlend(const Color(0x1A04101C), fill),
+                ],
+                stops: const [0.0, 0.48, 1.0],
+              )
+            : null,
         borderRadius: borderRadius,
         border: Border.all(color: borderColor ?? defaultBorder),
-        boxShadow: variant == EchoCardVariant.bento
+        boxShadow:
+            (variant == EchoCardVariant.bento ||
+                variant == EchoCardVariant.glassDeep)
             ? const [
                 BoxShadow(
-                  color: Color(0x47000000),
-                  blurRadius: 28,
-                  offset: Offset(0, 10),
+                  color: Color(0x3304101C),
+                  blurRadius: 30,
+                  offset: Offset(0, 12),
                   spreadRadius: -10,
                 ),
               ]
@@ -103,15 +124,17 @@ class EchoGlassCard extends StatelessWidget {
               left: effectiveRadius * 0.55,
               right: effectiveRadius * 0.55,
               top: 0,
-              child: Container(
-                height: 1,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      highlight.withValues(alpha: 0),
-                      highlight,
-                      highlight.withValues(alpha: 0),
-                    ],
+              child: IgnorePointer(
+                child: Container(
+                  height: 1,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        highlight.withValues(alpha: 0),
+                        highlight,
+                        highlight.withValues(alpha: 0),
+                      ],
+                    ),
                   ),
                 ),
               ),

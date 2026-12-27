@@ -118,24 +118,17 @@ class _EchoLanguageMenuState extends State<EchoLanguageMenu> {
   @override
   Widget build(BuildContext context) {
     final (code, native) = _meta[widget.value] ?? ('EN', widget.value.displayName);
-    final isMist = widget.mistStyle;
 
-    final bg = isMist
-        ? (_isOpen
-              ? const Color(0x33071926)
-              : (_hovered ? const Color(0x2B071926) : const Color(0x1C071926)))
-        : (_isOpen
+    final bg = _isOpen
+        ? EchoWindowsColors.glassBgHover
+        : (_hovered
               ? EchoWindowsColors.glassBgHover
-              : (_hovered
-                    ? EchoWindowsColors.glassBgHover
-                    : EchoWindowsColors.glassBgSoft));
-    final border = isMist
-        ? (_isOpen || _hovered ? const Color(0x52071926) : const Color(0x33071926))
-        : (_isOpen || _hovered
-              ? EchoWindowsColors.glassBorderStrong
-              : EchoWindowsColors.glassBorder);
-    final fg = isMist ? EchoWindowsColors.creamInk : EchoWindowsColors.ink95;
-    final subFg = isMist ? const Color(0xBD071926) : EchoWindowsColors.ink60;
+              : EchoWindowsColors.glassBgSoft);
+    final border = _isOpen || _hovered
+        ? EchoWindowsColors.glassBorderStrong
+        : EchoWindowsColors.glassBorder;
+    final fg = EchoWindowsColors.ink95;
+    final subFg = EchoWindowsColors.ink60;
 
     return CompositedTransformTarget(
       link: _link,
@@ -252,12 +245,12 @@ class _EchoLanguageMenuState extends State<EchoLanguageMenu> {
               width: 440,
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: const Color(0xEB07131F),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0x24FFFFFF)),
+                color: EchoWindowsColors.dialogBg,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: EchoWindowsColors.glassBorderStrong),
                 boxShadow: const [
                   BoxShadow(
-                    color: Color(0x8000060E),
+                    color: Color(0x8F000000),
                     blurRadius: 44,
                     offset: Offset(0, 18),
                   ),
@@ -360,8 +353,8 @@ class _EchoLanguageMenuState extends State<EchoLanguageMenu> {
                   style: EchoWindowsTypography.uiLabel(
                     size: 11.5,
                     color: isSelected || isHovered
-                        ? const Color(0xC7E2F2FC)
-                        : const Color(0x8FD8ECF8),
+                        ? EchoWindowsColors.ink90
+                        : EchoWindowsColors.ink40,
                   ),
                 ),
               ),

@@ -20,6 +20,7 @@ class EchoHeroOrbStage extends StatefulWidget {
     this.showFrameRing = false,
     this.frameColor = EchoWindowsColors.accent,
     this.pointerOffset,
+    this.glowOpacity = 1.0,
     this.ariaLabel,
   });
 
@@ -41,6 +42,9 @@ class EchoHeroOrbStage extends StatefulWidget {
   /// Optional externally-driven pointer parallax offset (e.g. tracking over a
   /// wider Hero card). When null, tracks hover directly over the orb stage.
   final Offset? pointerOffset;
+
+  /// Scales the ambient radial halo behind the orb (`0.0..1.0`).
+  final double glowOpacity;
   final String? ariaLabel;
 
   @override
@@ -86,7 +90,8 @@ class _EchoHeroOrbStageState extends State<EchoHeroOrbStage>
         ? Offset.zero
         : (widget.pointerOffset ?? _localPointer);
 
-    final glowColor = widget.highlight.withValues(alpha: 0.34);
+    final glowScale = widget.glowOpacity.clamp(0.0, 1.0);
+    final glowColor = widget.highlight.withValues(alpha: 0.34 * glowScale);
 
     final stage = SizedBox(
       width: stageSize,
@@ -104,7 +109,7 @@ class _EchoHeroOrbStageState extends State<EchoHeroOrbStage>
                 gradient: RadialGradient(
                   colors: [
                     glowColor,
-                    widget.color.withValues(alpha: 0.14),
+                    widget.color.withValues(alpha: 0.14 * glowScale),
                     widget.color.withValues(alpha: 0.0),
                   ],
                   stops: const [0.0, 0.45, 0.78],

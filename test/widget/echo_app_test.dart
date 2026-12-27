@@ -74,10 +74,11 @@ void main() {
 
     expect(find.byType(NavigationRail), findsNothing);
     expect(find.byType(NavigationBar), findsNothing);
-    expect(find.text('Echo'), findsOneWidget);
-    expect(find.text('Your own voice,\ncalling you back.'), findsOneWidget);
+    expect(find.byTooltip('Echo'), findsOneWidget);
+    expect(find.text('Focus Analytics'), findsOneWidget);
+    expect(find.text('Start Now'), findsOneWidget);
 
-    await tester.tap(find.text('Focus'));
+    await tester.tap(find.byTooltip('Focus · Ctrl+2'));
     await tester.pumpAndSettle();
 
     await tester.enterText(

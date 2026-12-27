@@ -106,7 +106,7 @@ class EchoWordFollower extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 10),
       decoration: const BoxDecoration(
         border: Border.symmetric(
-          horizontal: BorderSide(color: Color(0x24E2F2FF)),
+          horizontal: BorderSide(color: Color(0x1FFFFFFF)),
         ),
       ),
       child: Column(
@@ -136,17 +136,6 @@ class EchoWordFollower extends StatelessWidget {
             if (isRecording) ...[
               Row(
                 children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: isSpeaking
-                          ? EchoWindowsColors.accent
-                          : EchoWindowsColors.ink40,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 7),
                   Text(
                     speechVerificationActive
                         ? (isSpeaking
@@ -171,9 +160,9 @@ class EchoWordFollower extends StatelessWidget {
                       child: LinearProgressIndicator(
                         value: micLevel.clamp(0.0, 1.0),
                         minHeight: 4,
-                        backgroundColor: const Color(0x24E2F2FF),
+                        backgroundColor: const Color(0x1FFFFFFF),
                         color: isSpeaking
-                            ? EchoWindowsColors.accent
+                            ? EchoWindowsColors.dotAmber
                             : EchoWindowsColors.ink40,
                       ),
                     ),
@@ -190,8 +179,8 @@ class EchoWordFollower extends StatelessWidget {
                     child: LinearProgressIndicator(
                       value: progress,
                       minHeight: 3.5,
-                      backgroundColor: const Color(0x29E2F2FF),
-                      color: EchoWindowsColors.accent,
+                      backgroundColor: const Color(0x1FFFFFFF),
+                      color: EchoWindowsColors.dotAmber,
                     ),
                   ),
                 ),
@@ -235,7 +224,7 @@ class EchoWordFollower extends StatelessWidget {
                         : 'English uses live Windows word verification; other languages fall back to voice activity if no Windows speech pack is installed.',
                     style: EchoWindowsTypography.uiLabel(
                       size: 11.5,
-                      color: const Color(0x9EE2F2FF),
+                      color: EchoWindowsColors.ink60,
                     ),
                   ),
                 ),
@@ -286,7 +275,7 @@ class _WordTokenPill extends StatelessWidget {
       ),
       _WordState.unread => (
         Colors.transparent,
-        const Color(0x9EEBF6FF),
+        const Color(0x8FEAE6E2),
         FontWeight.w400,
         1.0,
       ),
