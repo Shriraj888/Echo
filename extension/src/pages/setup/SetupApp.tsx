@@ -8,6 +8,7 @@ import {
   ShieldIcon,
   StopIcon,
 } from "../../components/Icons";
+import { LanguageSelect } from "../../components/LanguageSelect";
 import { ECHO_ORB_COLORS, SignalOrb, type SignalOrbPhase } from "../../components/SignalOrb";
 import {
   ApiError,
@@ -27,7 +28,6 @@ import {
 } from "../../lib/speech-follower";
 import { getProfile, saveProfile } from "../../lib/storage";
 import {
-  LANGUAGE_OPTIONS,
   resolveVoice,
   toSpeechLanguageCode,
   type BulbulVoiceOption,
@@ -161,8 +161,6 @@ export function SetupApp() {
   const [error, setError] = useState<string | null>(null);
   const [serverStatus, setServerStatus] = useState<"checking" | "ok" | "offline" | "unconfigured">("checking");
 
-  const activeLangOption =
-    LANGUAGE_OPTIONS.find((opt) => opt.code === language) ?? LANGUAGE_OPTIONS[0]!;
   const activePassage = PASSAGES[language][passageIdx % PASSAGES[language].length] ?? PASSAGES[language][0]!;
   const displayWords = useMemo(() => splitDisplayWords(activePassage), [activePassage]);
   // Map each display word to its normalized token index so punctuation/em-dashes stay clean visually.
@@ -1315,30 +1313,12 @@ export function SetupApp() {
 
             <div className="set2-controls">
               <div className="set2-controls-left">
-                <label
-                  className="pop2-lang-select-wrap pop2-lang-select-wide"
-                  title={`${activeLangOption.label}${activeLangOption.nativeLabel !== activeLangOption.label ? ` · ${activeLangOption.nativeLabel}` : ""}`}
-                >
-                  <span className="pop2-lang-select-display" aria-hidden="true">
-                    <span>{activeLangOption.label}</span>
-                    {activeLangOption.nativeLabel !== activeLangOption.label && (
-                      <span className="pop2-lang-select-sub">{activeLangOption.nativeLabel}</span>
-                    )}
-                    <span className="pop2-chevron">▾</span>
-                  </span>
-                  <select
-                    className="pop2-lang-select-native"
-                    aria-label="Preview and default language"
-                    value={language}
-                    onChange={(e) => switchLanguage(e.target.value as LanguageCode)}
-                  >
-                    {LANGUAGE_OPTIONS.map((opt) => (
-                      <option key={opt.code} value={opt.code}>
-                        {opt.nativeLabel !== opt.label ? `${opt.label} · ${opt.nativeLabel}` : opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <LanguageSelect
+                  variant="wide"
+                  ariaLabel="Preview and default language"
+                  value={language}
+                  onChange={switchLanguage}
+                />
 
                 <button
                   type="button"
@@ -1446,32 +1426,13 @@ export function SetupApp() {
 
             <div className="set2-controls">
               <div className="set2-controls-left">
-                <label
-                  className="pop2-lang-select-wrap pop2-lang-select-wide"
-                  data-disabled={recording ? "true" : "false"}
-                  title={`${activeLangOption.label}${activeLangOption.nativeLabel !== activeLangOption.label ? ` · ${activeLangOption.nativeLabel}` : ""}`}
-                >
-                  <span className="pop2-lang-select-display" aria-hidden="true">
-                    <span>{activeLangOption.label}</span>
-                    {activeLangOption.nativeLabel !== activeLangOption.label && (
-                      <span className="pop2-lang-select-sub">{activeLangOption.nativeLabel}</span>
-                    )}
-                    <span className="pop2-chevron">▾</span>
-                  </span>
-                  <select
-                    className="pop2-lang-select-native"
-                    aria-label="Language"
-                    disabled={recording}
-                    value={language}
-                    onChange={(e) => switchLanguage(e.target.value as LanguageCode)}
-                  >
-                    {LANGUAGE_OPTIONS.map((opt) => (
-                      <option key={opt.code} value={opt.code}>
-                        {opt.nativeLabel !== opt.label ? `${opt.label} · ${opt.nativeLabel}` : opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <LanguageSelect
+                  variant="wide"
+                  ariaLabel="Language"
+                  disabled={recording}
+                  value={language}
+                  onChange={switchLanguage}
+                />
 
                 <button
                   type="button"

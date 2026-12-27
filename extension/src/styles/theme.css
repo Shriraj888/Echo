@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  interpolate-size: allow-keywords;
 
   /* Core deep horizon canvas */
   --canvas: #04080b;
@@ -2201,86 +2202,339 @@ dialog.echo-dialog[open]::backdrop {
   color: var(--cream-ink);
 }
 
-/* Compact glassmorphic language selector pill (supports 12 Indian languages) */
-.pop2-lang-select-wrap {
+/* Quiet editorial language menu (matches Echo's restrained glass UI) */
+.ld-trigger {
   position: relative;
   display: inline-flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   flex-shrink: 0;
   height: 40px;
-  padding: 0 12px 0 14px;
+  padding: 0 13px 0 14px;
   border-radius: var(--radius-pill);
-  background: rgba(7, 25, 38, 0.12);
-  border: 1px solid rgba(7, 25, 38, 0.18);
-  backdrop-filter: blur(12px);
+  background: rgba(7, 25, 38, 0.11);
+  border: 1px solid rgba(7, 25, 38, 0.2);
+  box-shadow: inset 0 1px 0 rgba(240, 250, 255, 0.36);
+  backdrop-filter: blur(14px);
   color: var(--cream-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    transform 120ms ease,
+    opacity 180ms ease;
 }
 
-.pop2-lang-select-wrap:hover:not([data-disabled="true"]) {
-  background: rgba(7, 25, 38, 0.16);
-  border-color: rgba(7, 25, 38, 0.28);
+.ld-trigger-compact {
+  min-width: 112px;
+  max-width: 162px;
 }
 
-.pop2-lang-select-wrap:focus-within {
-  outline: 2px solid var(--sky, #63a4d8);
+.ld-trigger-wide {
+  min-width: 152px;
+  max-width: 224px;
+}
+
+.ld-trigger:hover:not(:disabled) {
+  background: rgba(7, 25, 38, 0.17);
+  border-color: rgba(7, 25, 38, 0.32);
+}
+
+.ld-trigger:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.ld-trigger[data-open="true"] {
+  background: rgba(7, 25, 38, 0.2);
+  border-color: rgba(7, 25, 38, 0.36);
+}
+
+.ld-trigger:focus-visible {
+  outline: 2px solid var(--accent-solid);
   outline-offset: 2px;
 }
 
-.pop2-lang-select-wrap[data-disabled="true"] {
-  opacity: 0.55;
+.ld-trigger:disabled {
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
-.pop2-lang-select-wide {
-  min-width: 158px;
-}
-
-.pop2-lang-select-display {
+.ld-trigger-label {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 6px;
-  width: 100%;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  pointer-events: none;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  animation: ld-label-fade 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.pop2-lang-select-sub {
+.ld-trigger-code {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--cream-ink);
+  flex-shrink: 0;
+}
+
+.ld-trigger-text {
+  font-size: 12.5px;
   font-weight: 500;
-  opacity: 0.72;
-  max-width: 82px;
+  color: rgba(7, 25, 38, 0.82);
+  max-width: 86px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.pop2-lang-select-display .pop2-chevron {
-  margin-left: auto;
-  font-size: 10px;
-  opacity: 0.7;
+.ld-trigger-text-strong {
+  font-weight: 600;
+  color: var(--cream-ink);
 }
 
-.pop2-lang-select-native {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+.ld-trigger-sub {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: rgba(7, 25, 38, 0.72);
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ld-trigger-chevron {
+  flex-shrink: 0;
+  color: rgba(7, 25, 38, 0.72);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ld-trigger[data-open="true"] .ld-trigger-chevron {
+  transform: rotate(180deg);
+}
+
+/* Minimal smoked glass popover sheet */
+.ld-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: 200;
+  width: 382px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 6px;
+  border-radius: 16px;
+  background: rgba(7, 19, 31, 0.86);
+  color: var(--ink-95);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 18px 44px rgba(0, 6, 14, 0.48),
+    0 2px 10px rgba(0, 6, 14, 0.24);
+  backdrop-filter: blur(30px) saturate(1.32);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: rgba(214, 238, 255, 0.32) transparent;
   opacity: 0;
-  cursor: pointer;
+  transform: translate3d(0, 6px, 0) scale(0.97);
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition:
+    opacity 170ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ld-menu::backdrop {
+  background: transparent;
+  pointer-events: none;
+}
+
+.ld-menu[data-state="open"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  pointer-events: auto;
+}
+
+.ld-menu[data-state="closing"] {
+  opacity: 0;
+  transform: translate3d(0, 4px, 0) scale(0.98);
+  pointer-events: none;
+  transition:
+    opacity 125ms cubic-bezier(0.4, 0, 1, 1),
+    transform 135ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.ld-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.ld-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 6px;
+  row-gap: 1px;
+}
+
+.ld-divider {
+  height: 1px;
+  margin: 5px 8px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Single borderless hover/focus highlight gliding smoothly between rows */
+.ld-highlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.075);
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    transform 185ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 185ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 185ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 120ms ease;
+}
+
+.ld-highlight[data-visible="true"] {
+  opacity: 1;
+}
+
+/* Clean typographic language rows — no boxes, no redundant badges */
+.ld-item {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px 0 9px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+  color: var(--ink-90);
   font-size: 13px;
-  color: #0f172a;
-  background: #ffffff;
+  font-weight: 400;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    background-color 140ms ease;
 }
 
-.pop2-lang-select-native:disabled {
-  cursor: not-allowed;
+.ld-item:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  color: #ffffff;
 }
 
-.pop2-lang-select-native option {
-  color: #0f172a;
-  background: #ffffff;
+.ld-item:active:not(:disabled) {
+  transform: none;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.ld-item:focus-visible {
+  outline: 1.5px solid rgba(154, 208, 252, 0.55);
+  outline-offset: -1px;
+}
+
+.ld-item[data-selected="true"] {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.ld-item-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: #8cc8f8;
+  opacity: 0;
+  transform: scale(0.65);
+  transition:
+    opacity 160ms ease,
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ld-item[data-selected="true"] .ld-item-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.ld-item-name {
+  flex-shrink: 0;
+  letter-spacing: -0.005em;
+}
+
+.ld-item-native {
+  margin-left: auto;
+  padding-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: rgba(216, 236, 248, 0.56);
+  white-space: nowrap;
+  transition: color 140ms ease;
+}
+
+.ld-item:hover .ld-item-native,
+.ld-item[data-selected="true"] .ld-item-native {
+  color: rgba(226, 242, 252, 0.78);
+}
+
+@keyframes ld-label-fade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 3px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (max-width: 390px) {
+  .ld-menu {
+    width: calc(100vw - 20px);
+  }
+  .ld-item {
+    padding: 0 8px 0 7px;
+    gap: 5px;
+    font-size: 12.5px;
+  }
+  .ld-item-native {
+    font-size: 11.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ld-trigger,
+  .ld-trigger-chevron,
+  .ld-menu,
+  .ld-highlight,
+  .ld-item,
+  .ld-item-check,
+  .ld-item-native {
+    transition: none !important;
+  }
+  .ld-trigger-label {
+    animation: none !important;
+  }
 }
 
 .pop2-start-btn {
