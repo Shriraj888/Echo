@@ -7,6 +7,7 @@ import '../../domain/models/activity_observation.dart';
 import '../../domain/models/permission_status.dart';
 import '../../domain/models/protected_app_request.dart';
 import '../state/app_controller.dart';
+import '../widgets/echo_ui_parts.dart';
 import '../widgets/section_card.dart';
 import '../widgets/status_pill.dart';
 
@@ -50,9 +51,42 @@ class SettingsScreen extends StatelessWidget {
           'Inspect monitoring readiness, protected-app requests, and data retention.',
           style: textTheme.bodyLarge?.copyWith(color: EchoPalette.ink60),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
+        // Highlighted top status card mirroring the reference Settings screen
+        EchoListRowCard(
+          icon: !app.settings.useLiveBackend
+              ? Icons.tune_rounded
+              : (app.backendHealth?.isReady == true
+                    ? Icons.cloud_done_outlined
+                    : Icons.cloud_off_outlined),
+          title: !app.settings.useLiveBackend
+              ? 'Local mock mode active'
+              : (app.backendHealth?.isReady == true
+                    ? 'Backend connected'
+                    : 'Backend attention needed'),
+          subtitle: app.settings.backendBaseUrl,
+          meta: !app.settings.useLiveBackend
+              ? 'Switch on live backend below'
+              : (app.backendHealth?.isReady == true
+                    ? 'Sarvam ready'
+                    : (app.backendError ?? 'Tap to test')),
+          tone: !app.settings.useLiveBackend
+              ? EchoTileTone.sky
+              : (app.backendHealth?.isReady == true
+                    ? EchoTileTone.aqua
+                    : EchoTileTone.coral),
+          highlighted: true,
+          showChevron: false,
+          trailing: TextButton(
+            onPressed: app.checkingBackend ? null : app.checkBackendConnection,
+            child: Text(app.checkingBackend ? 'Checking…' : 'Test'),
+          ),
+        ),
+        const SizedBox(height: 16),
         SectionCard(
           tone: SectionCardTone.deep,
+          borderRadius: 22,
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -205,7 +239,6 @@ class SettingsScreen extends StatelessWidget {
                     style: OutlinedButton.styleFrom(
                       foregroundColor: EchoPalette.coralText,
                       backgroundColor: EchoPalette.coralSoft,
-                      side: const BorderSide(color: EchoPalette.coralLine),
                     ),
                     icon: const Icon(Icons.delete_forever_outlined, size: 17),
                     label: const Text('Reset local data'),
@@ -474,11 +507,10 @@ class _WindowsBridgeCard extends StatelessWidget {
           const SizedBox(height: 12),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0x66030C16),
-              borderRadius: BorderRadius.circular(EchoPalette.radiusBtn),
-              border: Border.all(color: EchoPalette.ink12),
+              color: const Color(0x59020A12),
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -824,11 +856,30 @@ class _ReadinessRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ok = status.allowsMonitoring;
+    final lower = title.toLowerCase();
+    final icon = lower.contains('mic')
+        ? Icons.mic_none_rounded
+        : lower.contains('notif')
+        ? Icons.notifications_none_rounded
+        : lower.contains('overlay')
+        ? Icons.layers_outlined
+        : lower.contains('backend')
+        ? Icons.cloud_outlined
+        : Icons.visibility_outlined;
+
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 11),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          EchoIconTile(
+            icon: icon,
+            tone: ok ? EchoTileTone.aqua : EchoTileTone.muted,
+            size: 40,
+            borderRadius: 12,
+            iconSize: 19,
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -837,6 +888,7 @@ class _ReadinessRow extends StatelessWidget {
                   title,
                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                     fontWeight: FontWeight.w600,
+                    fontSize: 14.5,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -849,7 +901,7 @@ class _ReadinessRow extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [

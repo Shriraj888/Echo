@@ -6,6 +6,7 @@ import '../../app/app_dependencies.dart';
 import '../../app/theme.dart';
 import '../../domain/models/language_mode.dart';
 import '../../domain/models/voice_profile.dart';
+import '../widgets/echo_ui_parts.dart';
 import '../widgets/section_card.dart';
 import '../widgets/signal_orb.dart';
 import '../widgets/status_pill.dart';
@@ -166,20 +167,15 @@ class _VoiceScreenState extends State<VoiceScreen> {
               ),
               const SizedBox(height: 12),
               Material(
-                color: EchoPalette.glassBgSoft,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(EchoPalette.radiusBtn),
-                  side: BorderSide(
-                    color: profile.cloneConsentGranted
-                        ? EchoPalette.accentLine
-                        : EchoPalette.ink12,
-                  ),
-                ),
+                color: profile.cloneConsentGranted
+                    ? EchoPalette.accentSoft
+                    : EchoPalette.glassBgSoft,
+                borderRadius: BorderRadius.circular(18),
                 clipBehavior: Clip.antiAlias,
                 child: CheckboxListTile(
                   contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
+                    horizontal: 12,
+                    vertical: 6,
                   ),
                   value: profile.cloneConsentGranted,
                   onChanged: (value) => app.updateCloneConsent(value ?? false),
@@ -197,11 +193,10 @@ class _VoiceScreenState extends State<VoiceScreen> {
                 const SizedBox(height: 14),
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: const Color(0x52030C16),
-                    borderRadius: BorderRadius.circular(EchoPalette.radiusCard),
-                    border: Border.all(color: EchoPalette.ink12),
+                    color: const Color(0x59020A12),
+                    borderRadius: BorderRadius.circular(20),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -436,25 +431,22 @@ class _VoiceOptionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: selected ? EchoPalette.accentSoft : EchoPalette.glassBgSoft,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(EchoPalette.radiusBtn),
-        side: BorderSide(
-          color: selected ? EchoPalette.accentLine : EchoPalette.ink12,
-        ),
-      ),
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(EchoPalette.radiusBtn),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
-              Icon(
-                selected
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked,
-                size: 20,
-                color: selected ? EchoPalette.accent : EchoPalette.ink40,
+              EchoIconTile(
+                icon: selected
+                    ? Icons.graphic_eq_rounded
+                    : Icons.record_voice_over_outlined,
+                tone: selected ? EchoTileTone.sky : EchoTileTone.muted,
+                size: 40,
+                borderRadius: 12,
+                iconSize: 19,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -491,6 +483,14 @@ class _VoiceOptionRow extends StatelessWidget {
                   icon: Icons.star_outline_rounded,
                   tone: StatusTone.sky,
                 ),
+              const SizedBox(width: 2),
+              Icon(
+                selected
+                    ? Icons.check_circle_rounded
+                    : Icons.chevron_right_rounded,
+                size: 19,
+                color: selected ? EchoPalette.accentText : EchoPalette.ink40,
+              ),
             ],
           ),
         ),

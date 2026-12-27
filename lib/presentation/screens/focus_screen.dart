@@ -11,6 +11,7 @@ import '../../domain/models/session.dart';
 import '../../platform/fake/fake_activity_monitor.dart';
 import '../state/app_controller.dart';
 import '../widgets/countdown_ring.dart';
+import '../widgets/echo_ui_parts.dart';
 import '../widgets/section_card.dart';
 import '../widgets/signal_orb.dart';
 import '../widgets/status_pill.dart';
@@ -105,8 +106,8 @@ class _FocusScreenState extends State<FocusScreen> {
           'Focus session',
           style: EchoText.serif(
             context,
-            fontSize: isWide ? 30 : 26,
-            letterSpacing: -0.7,
+            fontSize: isWide ? 32 : 29,
+            letterSpacing: -0.5,
           ),
         ),
         const SizedBox(height: 4),
@@ -121,20 +122,21 @@ class _FocusScreenState extends State<FocusScreen> {
           _RecapBanner(recap: controller.lastRecap!),
           const SizedBox(height: 14),
         ],
-        // Primary setup panel mirroring Echo's popup dial experience
+        // Primary setup panel — open & borderless (no nested box around Duration!)
         SectionCard(
           tone: SectionCardTone.deep,
-          borderRadius: EchoPalette.radiusPanel,
-          padding: EdgeInsets.all(isWide ? 22 : 18),
+          borderRadius: 28,
+          padding: EdgeInsets.all(isWide ? 24 : 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 'What are you working on?',
-                style: EchoText.serif(
+                style: EchoText.display(
                   context,
                   fontSize: 20,
-                  letterSpacing: -0.4,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.5,
                 ),
               ),
               const SizedBox(height: 10),
@@ -142,6 +144,7 @@ class _FocusScreenState extends State<FocusScreen> {
                 controller: _taskController,
                 textInputAction: TextInputAction.done,
                 style: const TextStyle(
+                  fontFamily: EchoPalette.displayFamily,
                   fontSize: 15.5,
                   color: EchoPalette.ink,
                 ),
@@ -151,126 +154,111 @@ class _FocusScreenState extends State<FocusScreen> {
                 ),
                 maxLength: 300,
               ),
-              const SizedBox(height: 12),
-              // Echo's iconic circular duration dial stage
-              Container(
-                width: double.infinity,
-                padding: EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: isWide ? 16 : 16,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0x47030C16),
-                  borderRadius: BorderRadius.circular(EchoPalette.radiusCard),
-                  border: Border.all(color: EchoPalette.ink12),
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      'Duration',
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: EchoPalette.ink60,
+              const SizedBox(height: 14),
+              // Open floating dial directly inside sheet (zero inner wireframe box!)
+              Column(
+                children: [
+                  Text(
+                    'Duration',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: EchoPalette.ink60,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _DialStepButton(
+                        icon: Icons.remove_rounded,
+                        tooltip: 'Decrease duration by 5 minutes',
+                        onPressed: () => _stepMinutes(-5, minM, maxM),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _DialStepButton(
-                          icon: Icons.remove_rounded,
-                          tooltip: 'Decrease duration by 5 minutes',
-                          onPressed: () => _stepMinutes(-5, minM, maxM),
-                        ),
-                        const SizedBox(width: 22),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
-                          children: [
-                            Text(
-                              '$_selectedMinutes',
-                              style: EchoText.tabular(
-                                TextStyle(
-                                  fontSize: isWide ? 52 : 46,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.0,
-                                  letterSpacing: -2.0,
-                                  color: EchoPalette.ink,
-                                ),
-                              ),
+                      const SizedBox(width: 24),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            '$_selectedMinutes',
+                            style: EchoText.numeral(
+                              fontSize: isWide ? 62 : 56,
+                              fontWeight: FontWeight.w300,
+                              letterSpacing: -2.8,
                             ),
-                            const SizedBox(width: 6),
-                            const Text(
-                              'min',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w500,
-                                color: EchoPalette.ink60,
-                              ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
+                            'min',
+                            style: TextStyle(
+                              fontFamily: EchoPalette.displayFamily,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: EchoPalette.ink60,
                             ),
-                          ],
-                        ),
-                        const SizedBox(width: 22),
-                        _DialStepButton(
-                          icon: Icons.add_rounded,
-                          tooltip: 'Increase duration by 5 minutes',
-                          onPressed: () => _stepMinutes(5, minM, maxM),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final preset in deps.defaults.durationPresetsMinutes)
-                          ChoiceChip(
-                            label: Text('$preset min'),
-                            selected: _selectedMinutes == preset,
-                            onSelected: (_) {
-                              setState(() {
-                                _selectedMinutes = preset;
-                                _customDurationController.text = '$preset';
-                              });
-                            },
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: 196,
-                      child: TextField(
-                        controller: _customDurationController,
-                        keyboardType: TextInputType.number,
-                        textAlign: TextAlign.center,
-                        style: EchoText.tabular(
-                          const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: EchoPalette.ink,
-                          ),
-                        ),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          labelText: 'Custom ($minM–$maxM min)',
-                          suffixText: 'min',
-                        ),
-                        onChanged: (raw) {
-                          final parsed = int.tryParse(raw.trim());
-                          if (parsed != null) {
-                            setState(() => _selectedMinutes = parsed);
-                          }
-                        },
+                        ],
                       ),
+                      const SizedBox(width: 24),
+                      _DialStepButton(
+                        icon: Icons.add_rounded,
+                        tooltip: 'Increase duration by 5 minutes',
+                        onPressed: () => _stepMinutes(5, minM, maxM),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final preset in deps.defaults.durationPresetsMinutes)
+                        ChoiceChip(
+                          label: Text('$preset min'),
+                          selected: _selectedMinutes == preset,
+                          onSelected: (_) {
+                            setState(() {
+                              _selectedMinutes = preset;
+                              _customDurationController.text = '$preset';
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: 196,
+                    child: TextField(
+                      controller: _customDurationController,
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.center,
+                      style: EchoText.tabular(
+                        const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: EchoPalette.ink,
+                        ),
+                      ),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        labelText: 'Custom ($minM–$maxM min)',
+                        suffixText: 'min',
+                      ),
+                      onChanged: (raw) {
+                        final parsed = int.tryParse(raw.trim());
+                        if (parsed != null) {
+                          setState(() => _selectedMinutes = parsed);
+                        }
+                      },
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               Text(
                 'Language mode',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: EchoPalette.ink90,
+                  color: EchoPalette.ink60,
                 ),
               ),
               const SizedBox(height: 8),
@@ -288,42 +276,32 @@ class _FocusScreenState extends State<FocusScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: EchoPalette.glassBgSoft,
-                  borderRadius: BorderRadius.circular(EchoPalette.radiusBtn),
-                  border: Border.all(color: EchoPalette.ink12),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    deps.activityMonitor.platform == ActivityPlatform.android
+                        ? Icons.phone_android_rounded
+                        : Icons.desktop_windows_rounded,
+                    size: 16,
+                    color: EchoPalette.accentText,
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
                       deps.activityMonitor.platform == ActivityPlatform.android
-                          ? Icons.phone_android_rounded
-                          : Icons.desktop_windows_rounded,
-                      size: 18,
-                      color: EchoPalette.accentText,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        deps.activityMonitor.platform ==
-                                ActivityPlatform.android
-                            ? (deps.activityMonitor.isSimulated
-                                  ? 'On Android, Echo monitors foreground app usage (not browser URLs or screen contents). Currently using the simulated collector.'
-                                  : 'On Android, Echo monitors foreground app usage via Usage Access during active sessions — never browser URLs or screen contents.')
-                            : (deps.activityMonitor.isSimulated
-                                  ? 'On Windows, Echo is designed to receive browser tab context from the Chrome extension. Currently using the simulated collector.'
-                                  : 'On Windows, Echo receives active browser tab context from the paired Chrome extension (incognito and protected sites stay excluded).'),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: EchoPalette.ink60,
-                        ),
+                          ? (deps.activityMonitor.isSimulated
+                                ? 'On Android, Echo monitors foreground app usage (not browser URLs or screen contents). Currently using the simulated collector.'
+                                : 'On Android, Echo monitors foreground app usage via Usage Access during active sessions — never browser URLs or screen contents.')
+                          : (deps.activityMonitor.isSimulated
+                                ? 'On Windows, Echo is designed to receive browser tab context from the Chrome extension. Currently using the simulated collector.'
+                                : 'On Windows, Echo receives active browser tab context from the paired Chrome extension (incognito and protected sites stay excluded).'),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: EchoPalette.ink60,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
               if (controller.startError != null) ...[
                 const SizedBox(height: 14),
@@ -406,11 +384,9 @@ class _DialStepButton extends StatelessWidget {
       message: tooltip,
       child: Material(
         color: EchoPalette.glassBgSoft,
-        shape: const CircleBorder(
-          side: BorderSide(color: EchoPalette.glassBorderStrong),
-        ),
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          customBorder: const CircleBorder(),
           onTap: onPressed,
           child: SizedBox(
             width: 44,
@@ -535,14 +511,10 @@ class _ActiveSessionView extends StatelessWidget {
               const SizedBox(height: 18),
               Text(
                 _formatClock(remaining),
-                style: EchoText.tabular(
-                  TextStyle(
-                    fontSize: isWide ? 56 : 46,
-                    fontWeight: FontWeight.w700,
-                    height: 1.0,
-                    letterSpacing: -2.0,
-                    color: EchoPalette.ink,
-                  ),
+                style: EchoText.numeral(
+                  fontSize: isWide ? 62 : 52,
+                  fontWeight: FontWeight.w300,
+                  letterSpacing: -2.6,
                 ),
               ),
               const SizedBox(height: 6),
@@ -562,30 +534,36 @@ class _ActiveSessionView extends StatelessWidget {
                   letterSpacing: -0.3,
                 ),
               ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: EchoPalette.glassBgSoft,
-                  borderRadius: BorderRadius.circular(EchoPalette.radiusPill),
-                  border: Border.all(color: EchoPalette.ink12),
-                ),
-                child: Text(
-                  session.currentActivity != null
-                      ? 'Current signal (${session.currentActivity!.granularity.name}): ${session.currentActivity!.readableLabel}'
-                      : 'Waiting for first activity observation…',
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: EchoPalette.ink90,
+              const SizedBox(height: 18),
+              // Compact metadata chips row inspired by the reference call view
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  EchoMetaChip(
+                    icon: Icons.timer_outlined,
+                    label: 'Elapsed ${_formatClock(elapsed)}',
                   ),
-                ),
+                  EchoMetaChip(
+                    icon: Icons.graphic_eq_rounded,
+                    label: session.voiceProfile.displayName,
+                    tone: EchoTileTone.sky,
+                  ),
+                  EchoMetaChip(
+                    icon: Icons.sensors_rounded,
+                    label: session.currentActivity != null
+                        ? session.currentActivity!.readableLabel
+                        : 'Waiting for signal…',
+                    tone: session.state == SessionState.grace
+                        ? EchoTileTone.aqua
+                        : EchoTileTone.muted,
+                  ),
+                ],
               ),
               if (session.suspectUntil != null &&
                   session.state == SessionState.suspect) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Text(
                   'Dwell timer: ${_remainingSeconds(session.suspectUntil!, now)}s before check-in',
                   style: EchoText.tabular(
@@ -617,56 +595,130 @@ class _ActiveSessionView extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 24),
-              const Divider(),
-              const SizedBox(height: 18),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  if (session.state == SessionState.paused ||
-                      session.state == SessionState.interrupted)
-                    FilledButton.icon(
-                      onPressed: controller.resume,
-                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                      label: const Text('Resume'),
-                    )
-                  else ...[
-                    OutlinedButton.icon(
-                      onPressed: controller.pause,
-                      icon: const Icon(Icons.pause_rounded, size: 18),
-                      label: const Text('Pause'),
+              const SizedBox(height: 22),
+              // Reference-style curved obsidian call dock (Pause • timer • wave • End)
+              EchoCurvedDock(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                borderRadius: 24,
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                session.voiceProfile.displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: EchoPalette.ink,
+                                ),
+                              ),
+                              Text(
+                                session.state.displayLabel,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: switch (statusTone) {
+                                    StatusTone.aqua => EchoPalette.aquaText,
+                                    StatusTone.coral => EchoPalette.coralText,
+                                    _ => EchoPalette.accentText,
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: session.breakUsed
+                              ? 'Break used'
+                              : '5m break',
+                          onPressed:
+                              session.breakUsed ||
+                                  session.state == SessionState.paused ||
+                                  session.state == SessionState.interrupted
+                              ? null
+                              : controller.takeBreak,
+                          style: IconButton.styleFrom(
+                            backgroundColor: EchoPalette.glassBgSoft,
+                            foregroundColor: session.breakUsed
+                                ? EchoPalette.ink40
+                                : EchoPalette.ink90,
+                          ),
+                          icon: const Icon(Icons.coffee_outlined, size: 19),
+                        ),
+                        const SizedBox(width: 6),
+                        IconButton(
+                          tooltip: 'Emergency stop',
+                          onPressed: controller.emergencyStop,
+                          style: IconButton.styleFrom(
+                            backgroundColor: EchoPalette.coralSoft,
+                            foregroundColor: EchoPalette.coralText,
+                          ),
+                          icon: const Icon(Icons.emergency_outlined, size: 19),
+                        ),
+                      ],
                     ),
-                    OutlinedButton.icon(
-                      onPressed: session.breakUsed
-                          ? null
-                          : controller.takeBreak,
-                      icon: const Icon(Icons.coffee_outlined, size: 17),
-                      label: Text(
-                        session.breakUsed ? 'Break used' : '5m break',
-                      ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        if (session.state == SessionState.paused ||
+                            session.state == SessionState.interrupted)
+                          EchoDockActionButton(
+                            icon: Icons.play_arrow_rounded,
+                            tooltip: 'Resume',
+                            tone: EchoTileTone.sky,
+                            onPressed: controller.resume,
+                          )
+                        else
+                          EchoDockActionButton(
+                            icon: Icons.pause_rounded,
+                            tooltip: 'Pause',
+                            tone: EchoTileTone.muted,
+                            onPressed: controller.pause,
+                          ),
+                        const SizedBox(width: 12),
+                        Text(
+                          _formatClock(remaining),
+                          style: EchoText.tabular(
+                            const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: EchoPalette.ink,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: EchoWaveformBars(
+                            barCount: 22,
+                            height: 22,
+                            active:
+                                session.state != SessionState.paused &&
+                                session.state != SessionState.interrupted,
+                            color: switch (statusTone) {
+                              StatusTone.aqua => EchoPalette.aqua,
+                              StatusTone.coral => EchoPalette.coral,
+                              _ => EchoPalette.accent,
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        EchoDockActionButton(
+                          icon: Icons.call_end_rounded,
+                          tooltip: 'End session',
+                          label: 'End session',
+                          tone: EchoTileTone.coral,
+                          onPressed: controller.endSession,
+                        ),
+                      ],
                     ),
                   ],
-                  OutlinedButton.icon(
-                    onPressed: controller.endSession,
-                    icon: const Icon(Icons.stop_circle_outlined, size: 17),
-                    label: const Text('End session'),
-                  ),
-                  TextButton.icon(
-                    onPressed: controller.emergencyStop,
-                    style: TextButton.styleFrom(
-                      foregroundColor: EchoPalette.coralText,
-                      backgroundColor: EchoPalette.coralSoft,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 11,
-                      ),
-                    ),
-                    icon: const Icon(Icons.emergency_outlined, size: 17),
-                    label: const Text('Emergency stop'),
-                  ),
-                ],
+                ),
               ),
             ],
           ),

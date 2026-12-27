@@ -136,12 +136,22 @@ class EchoShell extends StatelessWidget {
                     ],
                   ),
                   body: SafeArea(bottom: false, child: page),
-                  bottomNavigationBar: DecoratedBox(
+                  // Sweeping curved dark obsidian dock inspired by reference UI
+                  bottomNavigationBar: Container(
                     decoration: const BoxDecoration(
-                      border: Border(
-                        top: BorderSide(color: EchoPalette.ink12),
+                      color: Color(0xF5030910),
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(28),
                       ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Color(0x66000408),
+                          blurRadius: 26,
+                          offset: Offset(0, -8),
+                        ),
+                      ],
                     ),
+                    clipBehavior: Clip.antiAlias,
                     child: NavigationBar(
                       selectedIndex: currentIndex,
                       onDestinationSelected: (index) => appController
@@ -164,76 +174,71 @@ class EchoShell extends StatelessWidget {
                 body: SafeArea(
                   child: Row(
                     children: [
-                      DecoratedBox(
-                        decoration: const BoxDecoration(
-                          border: Border(
-                            right: BorderSide(color: EchoPalette.ink12),
+                      NavigationRail(
+                        extended: isExpanded,
+                        minWidth: 78,
+                        minExtendedWidth: 236,
+                        groupAlignment: -0.92,
+                        selectedIndex: currentIndex,
+                        onDestinationSelected: (index) => appController
+                            .selectDestination(_items[index].destination),
+                        leading: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            isExpanded ? 18 : 0,
+                            22,
+                            isExpanded ? 18 : 0,
+                            24,
                           ),
-                        ),
-                        child: NavigationRail(
-                          extended: isExpanded,
-                          minWidth: 78,
-                          minExtendedWidth: 236,
-                          groupAlignment: -0.92,
-                          selectedIndex: currentIndex,
-                          onDestinationSelected: (index) => appController
-                              .selectDestination(_items[index].destination),
-                          leading: Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              isExpanded ? 18 : 0,
-                              22,
-                              isExpanded ? 18 : 0,
-                              24,
-                            ),
-                            child: isExpanded
-                                ? Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Row(
-                                        children: [
-                                          EchoLogoMark(size: 32),
-                                          SizedBox(width: 11),
-                                          Text(
-                                            'Echo',
-                                            style: TextStyle(
-                                              fontSize: 20,
-                                              fontWeight: FontWeight.w700,
-                                              letterSpacing: -0.6,
-                                              color: EchoPalette.ink,
-                                            ),
+                          child: isExpanded
+                              ? Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    const Row(
+                                      children: [
+                                        EchoLogoMark(size: 32),
+                                        SizedBox(width: 11),
+                                        Text(
+                                          'Echo',
+                                          style: TextStyle(
+                                            fontFamily:
+                                                EchoPalette.displayFamily,
+                                            fontSize: 21,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: -0.8,
+                                            color: EchoPalette.ink,
                                           ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 14),
-                                      StatusPill(
-                                        label: sessionState.isActive
-                                            ? sessionState.displayLabel
-                                            : 'Ready',
-                                        icon: sessionState.isActive
-                                            ? Icons.radio_button_checked
-                                            : Icons.check_circle_outline,
-                                        tone: sessionState.isActive
-                                            ? _statusToneFor(sessionState)
-                                            : StatusTone.aqua,
-                                        showDot: true,
-                                      ),
-                                    ],
-                                  )
-                                : const EchoLogoMark(size: 30),
-                          ),
-                          destinations: [
-                            for (final item in _items)
-                              NavigationRailDestination(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 2,
-                                ),
-                                icon: Icon(item.icon),
-                                selectedIcon: Icon(item.selectedIcon),
-                                label: Text(item.label),
-                              ),
-                          ],
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 14),
+                                    StatusPill(
+                                      label: sessionState.isActive
+                                          ? sessionState.displayLabel
+                                          : 'Ready',
+                                      icon: sessionState.isActive
+                                          ? Icons.radio_button_checked
+                                          : Icons.check_circle_outline,
+                                      tone: sessionState.isActive
+                                          ? _statusToneFor(sessionState)
+                                          : StatusTone.aqua,
+                                      showDot: true,
+                                    ),
+                                  ],
+                                )
+                              : const EchoLogoMark(size: 30),
                         ),
+                        destinations: [
+                          for (final item in _items)
+                            NavigationRailDestination(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 3,
+                              ),
+                              icon: Icon(item.icon),
+                              selectedIcon: Icon(item.selectedIcon),
+                              label: Text(item.label),
+                            ),
+                        ],
                       ),
                       Expanded(
                         child: Align(

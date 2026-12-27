@@ -6,6 +6,7 @@ import '../../domain/models/activity_observation.dart';
 import '../../domain/models/session.dart';
 import '../state/app_controller.dart';
 import '../widgets/countdown_ring.dart';
+import '../widgets/echo_ui_parts.dart';
 import '../widgets/section_card.dart';
 import '../widgets/signal_orb.dart';
 import '../widgets/status_pill.dart';
@@ -32,698 +33,367 @@ class HomeScreen extends StatelessWidget {
     final isWide = MediaQuery.sizeOf(context).width >= 760;
     final hasActiveSession = session != null && session.state.isActive;
 
+    final avgRatio = app.history.isEmpty
+        ? 0.0
+        : app.history
+                  .map(
+                    (r) => r.plannedDuration.inSeconds > 0
+                        ? (r.actualDuration.inSeconds /
+                                  r.plannedDuration.inSeconds)
+                              .clamp(0.0, 1.0)
+                        : 0.0,
+                  )
+                  .reduce((a, b) => a + b) /
+              app.history.length;
+    final avgPct = (avgRatio * 100).round();
+
     return ListView(
       padding: EdgeInsets.fromLTRB(
-        isWide ? 32 : 16,
-        isWide ? 28 : 12,
-        isWide ? 32 : 16,
-        28,
+        isWide ? 34 : 18,
+        isWide ? 24 : 10,
+        isWide ? 34 : 18,
+        32,
       ),
       children: [
-        if (!app.settings.onboardingCompleted) ...[
-          _HeroOnboardingCard(
-            platformNote: platformNote,
-            isWide: isWide,
-            onStart: () {
-              app.completeOnboarding();
-              app.selectDestination(EchoDestination.focus);
-            },
-            onDismiss: app.completeOnboarding,
-          ),
-          const SizedBox(height: 18),
-        ] else ...[
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Ready to focus',
-                      style: EchoText.serif(
-                        context,
-                        fontSize: isWide ? 34 : 28,
-                        letterSpacing: -0.7,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Your own voice, calling you back.',
-                      style: textTheme.bodyLarge?.copyWith(
-                        color: EchoPalette.ink60,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (isWide)
-                const EchoSignalOrb(
-                  size: 74,
-                  phase: SignalOrbPhase.idle,
-                  tone: SignalOrbTone.sky,
-                ),
-            ],
-          ),
-          const SizedBox(height: 20),
-        ],
-        if (app.lastInterventionBanner != null) ...[
-          SectionCard(
-            tone: SectionCardTone.coral,
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.notifications_active_outlined,
-                  color: EchoPalette.coralText,
-                  size: 20,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    app.lastInterventionBanner!,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: EchoPalette.coralText,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Dismiss notice',
-                  onPressed: () => app.setInterventionBanner(null),
-                  icon: const Icon(
-                    Icons.close,
-                    color: EchoPalette.coralText,
-                    size: 18,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
-        if (hasActiveSession) ...[
-          _ActiveSessionHeroCard(
-            session: session,
-            maxCalls: deps.defaults.maxCallsPerSession,
-            onOpen: () => app.selectDestination(EchoDestination.focus),
-          ),
-          const SizedBox(height: 18),
-        ] else ...[
-          SectionCard(
-            tone: SectionCardTone.deep,
-            padding: EdgeInsets.all(isWide ? 24 : 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const StatusPill(
-                      label: 'Idle',
-                      icon: Icons.circle_outlined,
-                      tone: StatusTone.muted,
-                      showDot: true,
-                    ),
-                    const Spacer(),
-                    Text(
-                      app.settings.languageMode.displayName,
-                      style: textTheme.labelMedium?.copyWith(
-                        color: EchoPalette.ink60,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'Begin a focus session',
-                  style: textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.4,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Choose a concrete task and duration. Echo only monitors while your session is active.',
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: EchoPalette.ink60,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 10,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: () =>
-                          app.selectDestination(EchoDestination.focus),
-                      icon: const Icon(
-                        Icons.center_focus_strong_rounded,
-                        size: 18,
-                      ),
-                      label: const Text('Configure session'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () =>
-                          app.selectDestination(EchoDestination.voice),
-                      icon: const Icon(Icons.graphic_eq_rounded, size: 18),
-                      label: Text(app.settings.voiceProfile.displayName),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-        ],
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final tiles = [
-              _SummaryTile(
-                title: 'Monitoring signal',
-                value: monitor.signalDescription,
-                icon: monitor.platform == ActivityPlatform.android
-                    ? Icons.phone_android_rounded
-                    : Icons.desktop_windows_rounded,
-                pillLabel: app.monitoringPermission.displayLabel,
-                tone: app.monitoringPermission.allowsMonitoring
-                    ? StatusTone.aqua
-                    : StatusTone.muted,
-              ),
-              _SummaryTile(
-                title: 'Voice & language',
-                value:
-                    '${app.settings.voiceProfile.displayName} · ${app.settings.languageMode.displayName}',
-                icon: Icons.record_voice_over_outlined,
-                pillLabel: app.settings.voiceProfile.isReady
-                    ? 'Ready'
-                    : 'Setup needed',
-                tone: app.settings.voiceProfile.isReady
-                    ? StatusTone.aqua
-                    : StatusTone.coral,
-              ),
-              _SummaryTile(
-                title: 'Backend status',
-                value: !app.settings.useLiveBackend
-                    ? 'Local mock mode'
-                    : (app.backendHealth?.isReady == true
-                          ? 'Connected · Sarvam ready'
-                          : (app.backendHealth?.ok == true
-                                ? 'Connected · Sarvam key missing'
-                                : (app.backendError ?? 'Not checked yet'))),
-                icon: app.backendHealth?.isReady == true
-                    ? Icons.cloud_done_outlined
-                    : Icons.cloud_off_outlined,
-                pillLabel: !app.settings.useLiveBackend
-                    ? 'Mock'
-                    : (app.backendHealth?.isReady == true
-                          ? 'Live'
-                          : 'Offline'),
-                tone: !app.settings.useLiveBackend
-                    ? StatusTone.muted
-                    : (app.backendHealth?.isReady == true
-                          ? StatusTone.sky
-                          : StatusTone.coral),
-              ),
-            ];
-
-            if (constraints.maxWidth >= 700) {
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: tiles[0]),
-                  const SizedBox(width: 14),
-                  Expanded(child: tiles[1]),
-                  const SizedBox(width: 14),
-                  Expanded(child: tiles[2]),
-                ],
-              );
-            }
-
-            return Column(
-              children: [
-                tiles[0],
-                const SizedBox(height: 12),
-                tiles[1],
-                const SizedBox(height: 12),
-                tiles[2],
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 18),
-        _LatestRecapCard(
-          recap: lastRecap,
-          onViewHistory: () => app.selectDestination(EchoDestination.history),
-        ),
-      ],
-    );
-  }
-}
-
-class _HeroOnboardingCard extends StatelessWidget {
-  const _HeroOnboardingCard({
-    required this.platformNote,
-    required this.isWide,
-    required this.onStart,
-    required this.onDismiss,
-  });
-
-  final String platformNote;
-  final bool isWide;
-  final VoidCallback onStart;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final copy = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const StatusPill(
-          label: 'Voice accountability',
-          icon: Icons.waves_rounded,
-          tone: StatusTone.sky,
-          showDot: true,
-        ),
-        const SizedBox(height: 14),
-        Text(
-          'Your own voice, calling you back.',
-          style: EchoText.serif(
-            context,
-            fontSize: isWide ? 36 : 29,
-            height: 1.12,
-            letterSpacing: -0.7,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'Echo compares your current activity against the task you chose, asks for context before intervening, and lets you pause or stop anytime.',
-          style: textTheme.bodyMedium?.copyWith(
-            color: EchoPalette.ink60,
-            height: 1.55,
-          ),
-        ),
-        const SizedBox(height: 10),
+        // Open sky header — zero box around it (mirrors Image 2 top zone)
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            const Icon(
-              Icons.shield_outlined,
-              size: 15,
-              color: EchoPalette.aquaText,
-            ),
-            const SizedBox(width: 7),
-            Expanded(
-              child: Text(
-                platformNote,
-                style: textTheme.bodySmall?.copyWith(
-                  color: EchoPalette.ink60,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        Wrap(
-          spacing: 12,
-          runSpacing: 10,
-          children: [
-            FilledButton.icon(
-              onPressed: onStart,
-              icon: const Icon(Icons.play_arrow_rounded, size: 19),
-              label: const Text('Start focus session'),
-            ),
-            OutlinedButton(
-              onPressed: onDismiss,
-              child: const Text('Dismiss'),
-            ),
-          ],
-        ),
-      ],
-    );
-
-    return SectionCard(
-      tone: SectionCardTone.accent,
-      borderRadius: EchoPalette.radiusPanel,
-      padding: EdgeInsets.all(isWide ? 28 : 22),
-      child: isWide
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(child: copy),
-                const SizedBox(width: 28),
-                const EchoSignalOrb(
-                  size: 156,
-                  phase: SignalOrbPhase.listening,
-                  tone: SignalOrbTone.sky,
-                ),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: 18),
-                    child: EchoSignalOrb(
-                      size: 112,
-                      phase: SignalOrbPhase.listening,
-                      tone: SignalOrbTone.sky,
-                    ),
-                  ),
-                ),
-                copy,
-              ],
-            ),
-    );
-  }
-}
-
-class _ActiveSessionHeroCard extends StatelessWidget {
-  const _ActiveSessionHeroCard({
-    required this.session,
-    required this.maxCalls,
-    required this.onOpen,
-  });
-
-  final Session session;
-  final int maxCalls;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final (tone, orbTone, orbPhase) = switch (session.state) {
-      SessionState.grace => (
-        SectionCardTone.aqua,
-        SignalOrbTone.aqua,
-        SignalOrbPhase.speaking,
-      ),
-      SessionState.closing || SessionState.interrupted => (
-        SectionCardTone.coral,
-        SignalOrbTone.coral,
-        SignalOrbPhase.idle,
-      ),
-      SessionState.suspect || SessionState.judging => (
-        SectionCardTone.accent,
-        SignalOrbTone.sky,
-        SignalOrbPhase.thinking,
-      ),
-      _ => (
-        SectionCardTone.accent,
-        SignalOrbTone.sky,
-        SignalOrbPhase.listening,
-      ),
-    };
-
-    return SectionCard(
-      tone: tone,
-      borderRadius: EchoPalette.radiusPanel,
-      padding: const EdgeInsets.all(22),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          EchoSignalOrb(
-            size: 72,
-            phase: orbPhase,
-            tone: orbTone,
-          ),
-          const SizedBox(width: 18),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    StatusPill(
-                      label: session.state.displayLabel,
-                      icon: Icons.radio_button_checked,
-                      tone: switch (orbTone) {
-                        SignalOrbTone.aqua => StatusTone.aqua,
-                        SignalOrbTone.coral => StatusTone.coral,
-                        _ => StatusTone.sky,
-                      },
-                      showDot: true,
-                    ),
-                    Text(
-                      '${session.callCount}/$maxCalls prompts',
-                      style: EchoText.tabular(
-                        textTheme.labelMedium!.copyWith(
-                          color: EchoPalette.ink60,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  session.taskDescription,
-                  style: textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  session.currentActivity != null
-                      ? 'Current signal: ${session.currentActivity!.readableLabel}'
-                      : 'Waiting for activity observations…',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: EchoPalette.ink60,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: onOpen,
-                  icon: const Icon(Icons.open_in_new_rounded, size: 17),
-                  label: const Text('Open active session'),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SummaryTile extends StatelessWidget {
-  const _SummaryTile({
-    required this.title,
-    required this.value,
-    required this.icon,
-    required this.pillLabel,
-    required this.tone,
-  });
-
-  final String title;
-  final String value;
-  final IconData icon;
-  final String pillLabel;
-  final StatusTone tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final iconColor = switch (tone) {
-      StatusTone.aqua => EchoPalette.aquaText,
-      StatusTone.coral => EchoPalette.coralText,
-      StatusTone.sky => EchoPalette.accentText,
-      StatusTone.muted => EchoPalette.ink60,
-    };
-
-    return SectionCard(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: EchoPalette.glassBgSoft,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: EchoPalette.ink12),
-                ),
-                child: Icon(icon, size: 17, color: iconColor),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title,
-                  style: textTheme.labelLarge?.copyWith(
-                    color: EchoPalette.ink60,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            value,
-            style: textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: EchoPalette.ink95,
-            ),
-          ),
-          const SizedBox(height: 12),
-          StatusPill(
-            label: pillLabel,
-            icon: Icons.circle,
-            tone: tone,
-            showDot: true,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LatestRecapCard extends StatelessWidget {
-  const _LatestRecapCard({
-    required this.recap,
-    required this.onViewHistory,
-  });
-
-  final SessionRecap? recap;
-  final VoidCallback onViewHistory;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    if (recap == null) {
-      return SectionCard(
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: EchoPalette.glassBgSoft,
-                border: Border.all(color: EchoPalette.ink12),
-              ),
-              child: const Icon(
-                Icons.history_rounded,
-                size: 21,
-                color: EchoPalette.accentText,
-              ),
-            ),
-            const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Latest session recap',
-                    style: textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                    app.settings.onboardingCompleted ? 'Ready to focus' : 'Today',
+                    style: EchoText.serif(
+                      context,
+                      fontSize: isWide ? 34 : 30,
+                      letterSpacing: -0.5,
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 4),
                   Text(
-                    'No sessions recorded yet. Finish a session on the Focus tab to see a calm recap here.',
-                    style: textTheme.bodySmall?.copyWith(
+                    'Your own voice, calling you back.',
+                    style: textTheme.bodyMedium?.copyWith(
                       color: EchoPalette.ink60,
                     ),
                   ),
                 ],
               ),
             ),
-          ],
-        ),
-      );
-    }
-
-    final item = recap!;
-    final ratio = item.plannedDuration.inSeconds > 0
-        ? (item.actualDuration.inSeconds / item.plannedDuration.inSeconds)
-              .clamp(0.0, 1.0)
-        : 0.0;
-    final pct = (ratio * 100).round();
-    final ringColor = item.endState == SessionState.completed
-        ? EchoPalette.aqua
-        : EchoPalette.accent;
-
-    return SectionCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                'Latest session recap',
-                style: textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const Spacer(),
-              TextButton(
-                onPressed: onViewHistory,
-                child: const Text('View history'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              EchoProgressRing(
-                progress: ratio,
-                color: ringColor,
-                size: 62,
-                strokeWidth: 4,
-                fillColor: EchoPalette.glassBgSoft,
-                child: Text(
-                  '$pct%',
-                  style: EchoText.tabular(
-                    const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: EchoPalette.ink,
+            const SizedBox(width: 14),
+            EchoProgressRing(
+              progress: hasActiveSession
+                  ? (session.callCount / deps.defaults.maxCallsPerSession)
+                        .clamp(0.0, 1.0)
+                  : avgRatio,
+              color: hasActiveSession ? EchoPalette.accent : EchoPalette.aqua,
+              trackColor: EchoPalette.ink20,
+              size: 62,
+              strokeWidth: 3.5,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    hasActiveSession
+                        ? '${session.callCount}/${deps.defaults.maxCallsPerSession}'
+                        : (app.history.isEmpty ? '0%' : '$avgPct%'),
+                    style: EchoText.tabular(
+                      const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: EchoPalette.ink,
+                        height: 1.0,
+                      ),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 2),
+                  Text(
+                    hasActiveSession ? 'calls' : 'avg',
+                    style: const TextStyle(
+                      fontSize: 9.5,
+                      color: EchoPalette.ink60,
+                      height: 1.0,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        // Airy horizontal borderless pill stats (mirrors Image 1)
+        EchoPillStatStrip(
+          items: [
+            (
+              value: '${app.settings.defaultDurationMinutes}m',
+              label: 'Default',
+              tone: EchoTileTone.muted,
+            ),
+            (
+              value: app.history.length.toString().padLeft(2, '0'),
+              label: 'Sessions',
+              tone: EchoTileTone.muted,
+            ),
+            (
+              value: !app.settings.useLiveBackend
+                  ? 'Mock'
+                  : (app.backendHealth?.isReady == true ? 'Live' : 'Offline'),
+              label: 'Backend',
+              tone: !app.settings.useLiveBackend
+                  ? EchoTileTone.sky
+                  : (app.backendHealth?.isReady == true
+                        ? EchoTileTone.aqua
+                        : EchoTileTone.coral),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        if (app.lastInterventionBanner != null) ...[
+          EchoListRowCard(
+            icon: Icons.notifications_active_outlined,
+            title: app.lastInterventionBanner!,
+            tone: EchoTileTone.coral,
+            highlighted: true,
+            showChevron: false,
+            trailing: IconButton(
+              tooltip: 'Dismiss notice',
+              onPressed: () => app.setInterventionBanner(null),
+              icon: const Icon(
+                Icons.close,
+                color: EchoPalette.coralText,
+                size: 18,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+        // Signature sculptural stacked mist focal card (Image 2 geometry in Echo's palette)
+        if (hasActiveSession)
+          EchoStackedFocusCard(
+            topLeftLabel: session.state.displayLabel,
+            topRightLabel:
+                '${session.callCount}/${deps.defaults.maxCallsPerSession} prompts',
+            eyebrow: 'Active session',
+            headline: session.taskDescription,
+            body: session.currentActivity != null
+                ? 'Current signal: ${session.currentActivity!.readableLabel}'
+                : 'Monitoring quietly until you switch away.',
+            trailingBadge: EchoSignalOrb(
+              size: 46,
+              phase: session.state == SessionState.suspect ||
+                      session.state == SessionState.judging
+                  ? SignalOrbPhase.thinking
+                  : SignalOrbPhase.listening,
+              tone: session.state == SessionState.grace
+                  ? SignalOrbTone.aqua
+                  : (session.state == SessionState.closing ||
+                            session.state == SessionState.interrupted
+                        ? SignalOrbTone.coral
+                        : SignalOrbTone.sky),
+              showFrameRing: false,
+            ),
+            primaryLabel: 'Open active session',
+            primaryIcon: Icons.open_in_new_rounded,
+            onPrimary: () => app.selectDestination(EchoDestination.focus),
+            footerPrefix: 'Voice',
+            footerText:
+                '${session.voiceProfile.displayName} · ${session.languageMode.displayName}',
+          )
+        else if (!app.settings.onboardingCompleted)
+          EchoStackedFocusCard(
+            topLeftLabel: app.settings.voiceProfile.isReady
+                ? 'Voice ready'
+                : 'Setup needed',
+            topRightLabel: '${app.settings.defaultDurationMinutes} min',
+            eyebrow: 'Echo focus',
+            headline: 'Stay on the task you picked.',
+            body:
+                'Echo compares your current activity against your task, asks for context before intervening, and lets you pause or stop anytime.',
+            noteText: platformNote,
+            trailingBadge: const EchoSignalOrb(
+              size: 46,
+              phase: SignalOrbPhase.listening,
+              tone: SignalOrbTone.sky,
+              showFrameRing: false,
+            ),
+            primaryLabel: 'Start focus session',
+            onPrimary: () {
+              app.completeOnboarding();
+              app.selectDestination(EchoDestination.focus);
+            },
+            secondaryLabel: 'Dismiss',
+            onSecondary: app.completeOnboarding,
+            footerPrefix: 'Voice',
+            footerText:
+                '${app.settings.voiceProfile.displayName} · ${app.settings.languageMode.displayName}',
+            onFooterTap: () => app.selectDestination(EchoDestination.voice),
+          )
+        else
+          EchoStackedFocusCard(
+            topLeftLabel: app.monitoringPermission.allowsMonitoring
+                ? 'Ready to watch'
+                : app.monitoringPermission.displayLabel,
+            topRightLabel: '${app.settings.defaultDurationMinutes} min',
+            eyebrow: 'Next session',
+            headline: 'Begin a focus session',
+            body:
+                'Choose a concrete task and duration. Echo only monitors while your session is active.',
+            trailingBadge: const EchoSignalOrb(
+              size: 46,
+              phase: SignalOrbPhase.idle,
+              tone: SignalOrbTone.sky,
+              showFrameRing: false,
+            ),
+            primaryLabel: 'Configure session',
+            primaryIcon: Icons.center_focus_strong_rounded,
+            onPrimary: () => app.selectDestination(EchoDestination.focus),
+            secondaryLabel: app.settings.voiceProfile.displayName,
+            onSecondary: () => app.selectDestination(EchoDestination.voice),
+            footerPrefix: 'Latest',
+            footerText: lastRecap?.taskDescription ?? 'No sessions yet',
+            onFooterTap: () => app.selectDestination(EchoDestination.history),
+          ),
+        const SizedBox(height: 24),
+        // Borderless vertical-tick session overview card (Image 3 style)
+        if (app.history.isNotEmpty) ...[
+          SectionCard(
+            borderRadius: 26,
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
                     Text(
-                      item.taskDescription,
-                      style: textTheme.bodyLarge?.copyWith(
+                      'Focus rhythm',
+                      style: textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const Spacer(),
                     Text(
-                      '${_formatDuration(item.actualDuration)} of ${_formatDuration(item.plannedDuration)} · '
-                      '${item.promptCount} prompt${item.promptCount == 1 ? '' : 's'} · '
-                      '${item.acceptedCount} accepted, ${item.rejectedCount} rejected',
+                      '$avgPct%',
                       style: EchoText.tabular(
-                        textTheme.bodySmall!.copyWith(
-                          color: EchoPalette.ink60,
+                        const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: EchoPalette.aquaText,
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      item.summaryMessage,
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: EchoPalette.ink60,
                       ),
                     ),
                   ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 14),
+                EchoVerticalBarChart(
+                  height: 62,
+                  values: [
+                    for (final r in app.history.take(14).toList().reversed)
+                      r.plannedDuration.inSeconds > 0
+                          ? (r.actualDuration.inSeconds /
+                                    r.plannedDuration.inSeconds)
+                                .clamp(0.08, 1.0)
+                          : 0.25,
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  lastRecap != null
+                      ? 'Latest: ${lastRecap.taskDescription} · ${_formatDuration(lastRecap.actualDuration)}'
+                      : 'Recent session completion trend',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: EchoPalette.ink60,
+                  ),
+                ),
+              ],
+            ),
           ),
+          const SizedBox(height: 20),
         ],
-      ),
+        // Clean borderless readiness rows (zero nested box clutter)
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 10),
+          child: Text(
+            'Readiness',
+            style: textTheme.titleSmall?.copyWith(
+              color: EchoPalette.ink60,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        EchoListRowCard(
+          icon: monitor.platform == ActivityPlatform.android
+              ? Icons.phone_android_rounded
+              : Icons.desktop_windows_rounded,
+          title: 'Monitoring signal',
+          subtitle: monitor.signalDescription,
+          tone: app.monitoringPermission.allowsMonitoring
+              ? EchoTileTone.aqua
+              : EchoTileTone.muted,
+          trailing: StatusPill(
+            label: app.monitoringPermission.displayLabel,
+            icon: Icons.circle,
+            tone: app.monitoringPermission.allowsMonitoring
+                ? StatusTone.aqua
+                : StatusTone.muted,
+            showDot: true,
+          ),
+          onTap: () => app.selectDestination(EchoDestination.settings),
+        ),
+        const SizedBox(height: 10),
+        EchoListRowCard(
+          icon: Icons.record_voice_over_outlined,
+          title: 'Voice & language',
+          subtitle:
+              '${app.settings.voiceProfile.displayName} · ${app.settings.languageMode.displayName}',
+          tone: app.settings.voiceProfile.isReady
+              ? EchoTileTone.sky
+              : EchoTileTone.coral,
+          trailing: StatusPill(
+            label: app.settings.voiceProfile.isReady ? 'Ready' : 'Setup needed',
+            icon: Icons.circle,
+            tone: app.settings.voiceProfile.isReady
+                ? StatusTone.aqua
+                : StatusTone.coral,
+            showDot: true,
+          ),
+          onTap: () => app.selectDestination(EchoDestination.voice),
+        ),
+        const SizedBox(height: 10),
+        EchoListRowCard(
+          icon: app.backendHealth?.isReady == true
+              ? Icons.cloud_done_outlined
+              : Icons.cloud_off_outlined,
+          title: 'Backend status',
+          subtitle: !app.settings.useLiveBackend
+              ? 'Local mock mode'
+              : (app.backendHealth?.isReady == true
+                    ? 'Connected · Sarvam ready'
+                    : (app.backendHealth?.ok == true
+                          ? 'Connected · Sarvam key missing'
+                          : (app.backendError ?? 'Not checked yet'))),
+          tone: !app.settings.useLiveBackend
+              ? EchoTileTone.muted
+              : (app.backendHealth?.isReady == true
+                    ? EchoTileTone.aqua
+                    : EchoTileTone.coral),
+          trailing: StatusPill(
+            label: !app.settings.useLiveBackend
+                ? 'Mock'
+                : (app.backendHealth?.isReady == true ? 'Live' : 'Offline'),
+            icon: Icons.circle,
+            tone: !app.settings.useLiveBackend
+                ? StatusTone.muted
+                : (app.backendHealth?.isReady == true
+                      ? StatusTone.sky
+                      : StatusTone.coral),
+            showDot: true,
+          ),
+          onTap: () => app.selectDestination(EchoDestination.settings),
+        ),
+      ],
     );
   }
 

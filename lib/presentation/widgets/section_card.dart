@@ -3,9 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 
 /// Semantic glass surface tones aligned with Echo's horizon palette.
+/// Uses borderless tonal layering instead of harsh wireframe outlines.
 enum SectionCardTone { standard, deep, accent, aqua, coral, mist }
 
-/// Smoked midnight-glass surface container used across Echo screens.
+/// Sculptural, borderless smoked-glass surface container used across Echo.
 class SectionCard extends StatelessWidget {
   const SectionCard({
     super.key,
@@ -14,6 +15,7 @@ class SectionCard extends StatelessWidget {
     this.color,
     this.tone = SectionCardTone.standard,
     this.borderRadius = EchoPalette.radiusCard,
+    this.showBorder = false,
   });
 
   final Widget child;
@@ -21,39 +23,40 @@ class SectionCard extends StatelessWidget {
   final Color? color;
   final SectionCardTone tone;
   final double borderRadius;
+  final bool showBorder;
 
   @override
   Widget build(BuildContext context) {
-    final (fill, border, topHighlight) = switch (tone) {
+    final (fill, subtleEdge, topHighlight) = switch (tone) {
       SectionCardTone.standard => (
         EchoPalette.glassBg,
-        EchoPalette.glassBorder,
+        EchoPalette.ink08,
         EchoPalette.glassHighlight,
       ),
       SectionCardTone.deep => (
         EchoPalette.glassBgDeep,
-        EchoPalette.glassBorderStrong,
+        EchoPalette.glassBorder,
         EchoPalette.glassHighlight,
       ),
       SectionCardTone.accent => (
-        const Color(0x80083056),
-        EchoPalette.accentLine,
-        const Color(0x38C0E4FF),
+        const Color(0x7A092B4B),
+        EchoPalette.accentLine.withValues(alpha: 0.25),
+        const Color(0x2EC0E4FF),
       ),
       SectionCardTone.aqua => (
-        const Color(0x73082F32),
-        EchoPalette.aquaLine,
-        const Color(0x33A6EBE4),
+        const Color(0x73082B2E),
+        EchoPalette.aquaLine.withValues(alpha: 0.25),
+        const Color(0x2EA6EBE4),
       ),
       SectionCardTone.coral => (
-        const Color(0x8036110C),
-        EchoPalette.coralLine,
-        const Color(0x2EFFB4A4),
+        const Color(0x7A32100B),
+        EchoPalette.coralLine.withValues(alpha: 0.28),
+        const Color(0x26FFB4A4),
       ),
       SectionCardTone.mist => (
-        EchoPalette.mistBg,
-        EchoPalette.mistBorder,
-        const Color(0xB8FCFEFF),
+        EchoPalette.mistCard,
+        Colors.transparent,
+        const Color(0xA6FFFFFF),
       ),
     };
 
@@ -62,12 +65,16 @@ class SectionCard extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: border),
+        border: showBorder
+            ? Border.all(color: subtleEdge, width: 0.8)
+            : (subtleEdge == Colors.transparent
+                  ? null
+                  : Border.all(color: subtleEdge, width: 0.5)),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x3300060E),
-            blurRadius: 24,
-            offset: Offset(0, 10),
+            color: Color(0x2400050B),
+            blurRadius: 28,
+            offset: Offset(0, 12),
           ),
         ],
       ),
@@ -77,13 +84,12 @@ class SectionCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            // Subtle top inner glass specular highlight matching `--glass-highlight`
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              stops: const [0.0, 0.06, 1.0],
+              stops: const [0.0, 0.08, 1.0],
               colors: [
-                topHighlight.withValues(alpha: topHighlight.a * 0.55),
+                topHighlight.withValues(alpha: topHighlight.a * 0.45),
                 Colors.transparent,
                 Colors.transparent,
               ],
