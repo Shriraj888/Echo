@@ -11,29 +11,111 @@ export type LanguageCode =
   | "pa-IN"
   | "ta-IN"
   | "te-IN";
+
 export type TabLabel = "on_task" | "unsure" | "drifting";
 export type Verdict = "accept" | "probe" | "reject";
 export type CelebrationTier = "locked_in" | "steady" | "tested" | "turbulent";
 
 export const NAV_LINKS = [
-  { href: "#intent-demo", label: "Demo" },
-  { href: "#how-it-works", label: "How It Works" },
-  { href: "#voices", label: "Voices" },
-  { href: "#architecture", label: "Tech" },
-  { href: "#privacy", label: "Privacy" },
+  { href: "#features", label: "Features" },
+  { href: "#playground", label: "Demo" },
+  { href: "#tech", label: "Tech" },
+  { href: "#setup", label: "Setup" },
 ] as const;
 
-export const MANIFESTO_BLOCKER = [
-  "Blocks entire domains — even the tutorial you need.",
-  "A silent wall you disable in one click.",
-  "Binary allow/block with zero nuance or memory.",
+export const HERO_LINKS = {
+  repo: "https://github.com/Shriraj888/Echo",
+  demoVideo: "https://youtu.be/3kGeJJyBF8A",
+} as const;
+
+export const SARVAM_MODELS = [
+  { name: "Voice Cloning", model: "Instant clone", role: "Speaks as future you from one consented recording." },
+  { name: "Bulbul v3", model: "bulbul:v3", role: "8 default voices and automatic fallback if a clone fails." },
+  { name: "Sarvam Prism", model: "sarvam-prism", role: "Scores tab drift, excuse quality, and repeated claims." },
+  { name: "Saaras v4", model: "saaras:v4", role: "Transcribes spoken excuses in code-mix mode." },
+  { name: "Sarvam 105B", model: "sarvam-105b-conversations", role: "Writes openings, one follow-up, and verdicts." },
 ] as const;
 
-export const MANIFESTO_ECHO = [
-  "Judges tab intent against your active task.",
-  "Calls you in your own voice to hear your reason.",
-  "Grants grace, probes vague claims, or closes weak tabs.",
-] as const;
+export const EVAL_HIGHLIGHTS = {
+  tabs: { score: "41/42", label: "Tab classification", detail: "83 ms avg · 0 false drifts" },
+  excuses: { score: "19/34", label: "Excuse verdict", detail: "75 ms avg · 2/2 repeats · 4/4 round-2" },
+  date: "2026-12-27",
+  note: "14 of 15 excuse misses asked a follow-up instead of deciding immediately (3 accept, 11 reject). Round-1 judging is intentionally cautious and is the next tuning target.",
+} as const;
+
+export type MomentCard = {
+  id: string;
+  tag: string;
+  tone: "sea" | "sky" | "coral";
+  host: string;
+  title: string;
+  quote: string;
+  metric: string;
+  metricLabel: string;
+};
+
+export const MOMENT_CARDS: MomentCard[] = [
+  {
+    id: "tutorial",
+    tag: "On task",
+    tone: "sea",
+    host: "youtube.com",
+    title: "useEffect Loop Explained",
+    quote: "Same site as entertainment — still passes when it fits your task.",
+    metric: "14%",
+    metricLabel: "drift score",
+  },
+  {
+    id: "dwell",
+    tag: "Dwell trigger",
+    tone: "coral",
+    host: "youtube.com",
+    title: "GTA 6 Edit 4K 60fps",
+    quote: "Crosses 0.65 drift threshold. Starts a 20 s dwell timer before ringing.",
+    metric: "20s",
+    metricLabel: "grace dwell",
+  },
+  {
+    id: "hinglish",
+    tag: "Hinglish mode",
+    tone: "sky",
+    host: "saaras:v4",
+    title: "Natural code-mix reply",
+    quote: "“अरे फिर से मैं... honestly बताओ, इस tab का task से क्या connection है?”",
+    metric: "12",
+    metricLabel: "language modes",
+  },
+  {
+    id: "repeat",
+    tag: "Repeat caught",
+    tone: "coral",
+    host: "sarvam-prism",
+    title: "Memory across session",
+    quote: "Reuse “just one video” later and future you calls it out right away.",
+    metric: "2/2",
+    metricLabel: "eval repeats",
+  },
+  {
+    id: "accepted",
+    tag: "Granted",
+    tone: "sea",
+    host: "react.dev",
+    title: "Specific reason wins",
+    quote: "Tie the tab to a concrete step and Echo buys five quiet minutes.",
+    metric: "5 min",
+    metricLabel: "host grace",
+  },
+  {
+    id: "recap",
+    tag: "Session end",
+    tone: "sky",
+    host: "Echo Recap",
+    title: "Clean sweep finish",
+    quote: "Every session closes with focus score, drift time, and call verdicts.",
+    metric: "100%",
+    metricLabel: "untouched",
+  },
+];
 
 export type IntentTabExample = {
   id: string;
@@ -50,7 +132,6 @@ export type IntentTaskScenario = {
   tabs: IntentTabExample[];
 };
 
-/** Curated real cases from eval/tabs.json (illustrative simulated drift scores). */
 export const INTENT_SCENARIOS: IntentTaskScenario[] = [
   {
     id: "react",
@@ -83,29 +164,6 @@ export const INTENT_SCENARIOS: IntentTaskScenario[] = [
     ],
   },
 ];
-
-export const HOW_IT_WORKS_STEPS = [
-  {
-    num: "01",
-    title: "Setup once",
-    desc: "Read a 15s teleprompter passage with consent, or pick one of 8 Bulbul v3 voices.",
-  },
-  {
-    num: "02",
-    title: "Watch intent",
-    desc: "Only { host, title, channel? } is checked against your task after a 1.5s debounce.",
-  },
-  {
-    num: "03",
-    title: "Defend out loud",
-    desc: "After 20s on a drifting tab, future you rings to hear your excuse in 11 Indian languages or Hinglish.",
-  },
-  {
-    num: "04",
-    title: "Verdict & recap",
-    desc: "5 min grace, one sharp follow-up probe, or a 10s close countdown. Repeats get called out.",
-  },
-] as const;
 
 export type CallScenario = {
   id: string;
@@ -154,7 +212,7 @@ export const CALL_SCENARIOS: CallScenario[] = [
   {
     id: "weak",
     label: "Weak excuse",
-    outcomeText: "Reject · 10s countdown",
+    outcomeText: "Reject · 10s close",
     tone: "coral",
     verdict: "reject",
     task: "fix React login bug",
@@ -268,6 +326,21 @@ export const BULBUL_VOICES: BulbulVoice[] = [
   { id: "kavya", name: "Kavya", gender: "Female", tone: "Bright & poised", sampleLine: "Solid reason? I'll give you five minutes. Otherwise, back to work!" },
 ];
 
+export const FALLBACK_LINES: Record<LanguageCode, string> = {
+  "en-IN": "Okay, me again... honestly, what does this have to do with the task?",
+  "hi-IN": "फिर से मैं... सच बताना, इसका task से क्या लेना-देना है?",
+  hinglish: "अरे फिर से मैं... honestly बताओ, इस tab का task से क्या connection है?",
+  "bn-IN": "আবার আমি... সত্যি বলো তো, এটার task-এর সাথে কী সম্পর্ক?",
+  "gu-IN": "ફરીથી હું... સાચું કહે, આનું task સાથે શું લેવાદેવા છે?",
+  "kn-IN": "ಮತ್ತೆ ನಾನೇ... ನಿಜ ಹೇಳು, ಇದಕ್ಕೂ task ಗೂ ಏನು ಸಂಬಂಧ?",
+  "ml-IN": "വീണ്ടും ഞാൻ... സത്യം പറയൂ, ഇതിന് task ഉമായി എന്താണ് ബന്ധം?",
+  "mr-IN": "पुन्हा मीच... खरं सांग, याचा task शी काय संबंध आहे?",
+  "od-IN": "ପୁଣି ମୁଁ... ସତ କହ, ଏହାର task ସହିତ କ'ଣ ସମ୍ପର୍କ ଅଛି?",
+  "pa-IN": "ਫੇਰ ਮੈਂ... ਸੱਚ ਦੱਸ, ਇਹਦਾ task ਨਾਲ ਕੀ ਲੈਣਾ-ਦੇਣਾ ਹੈ?",
+  "ta-IN": "மறுபடியும் நான்தான்... உண்மையா சொல்லு, இதுக்கும் task க்கும் என்ன சம்பந்தம்?",
+  "te-IN": "మళ్ళీ నేనే... నిజం చెప్పు, దీనికి task కి ఏంటి సంబంధం?",
+};
+
 export const TELEPROMPTER_PASSAGES: Record<LanguageCode, string> = {
   "en-IN":
     "Hey, it's me calling from three hours ahead. Quick question... did you actually finish what we planned, or did one more video win again? Tell me honestly how this helps our work. Otherwise, take a breath, close it, and let's keep moving!",
@@ -299,29 +372,20 @@ export const LANGUAGE_DETAILS: Array<{
   code: LanguageCode;
   label: string;
   nativeLabel: string;
-  note: string;
 }> = [
-  { code: "en-IN", label: "English", nativeLabel: "English", note: "Natural Indian-English cadence for everyday focus sessions." },
-  { code: "hi-IN", label: "Hindi", nativeLabel: "हिन्दी", note: "Pure Devanagari script matching Sarvam Bulbul v3 & Voice Cloning." },
-  { code: "hinglish", label: "Hinglish", nativeLabel: "Hinglish", note: "Devanagari Hindi mixed with English tech words — avoids romanized Indic errors while sounding natural." },
-  { code: "bn-IN", label: "Bengali", nativeLabel: "বাংলা", note: "Native Bengali script with natural conversational phrasing via Sarvam AI." },
-  { code: "gu-IN", label: "Gujarati", nativeLabel: "ગુજરાતી", note: "Native Gujarati script powered by Sarvam Bulbul v3, 105B, and Saaras v4." },
-  { code: "kn-IN", label: "Kannada", nativeLabel: "ಕನ್ನಡ", note: "Native Kannada script for natural spoken check-ins and verdicts." },
-  { code: "ml-IN", label: "Malayalam", nativeLabel: "മലയാളം", note: "Native Malayalam script across replies, fallbacks, and speech synthesis." },
-  { code: "mr-IN", label: "Marathi", nativeLabel: "मराठी", note: "Devanagari Marathi tuned for casual future-you calls." },
-  { code: "od-IN", label: "Odia", nativeLabel: "ଓଡ଼ିଆ", note: "Native Odia script mapped to Sarvam's od-IN speech code." },
-  { code: "pa-IN", label: "Punjabi", nativeLabel: "ਪੰਜਾਬੀ", note: "Gurmukhi Punjabi with warm, direct accountability lines." },
-  { code: "ta-IN", label: "Tamil", nativeLabel: "தமிழ்", note: "Colloquial Tamil script with expressive spoken cadence." },
-  { code: "te-IN", label: "Telugu", nativeLabel: "తెలుగు", note: "Natural Telugu script for focus check-ins and verdicts." },
+  { code: "en-IN", label: "English", nativeLabel: "English" },
+  { code: "hinglish", label: "Hinglish", nativeLabel: "Hinglish" },
+  { code: "hi-IN", label: "Hindi", nativeLabel: "हिन्दी" },
+  { code: "bn-IN", label: "Bengali", nativeLabel: "বাংলা" },
+  { code: "gu-IN", label: "Gujarati", nativeLabel: "ગુજરાતી" },
+  { code: "kn-IN", label: "Kannada", nativeLabel: "ಕನ್ನಡ" },
+  { code: "ml-IN", label: "Malayalam", nativeLabel: "മലയാളം" },
+  { code: "mr-IN", label: "Marathi", nativeLabel: "मराठी" },
+  { code: "od-IN", label: "Odia", nativeLabel: "ଓଡ଼ିଆ" },
+  { code: "pa-IN", label: "Punjabi", nativeLabel: "ਪੰਜਾਬੀ" },
+  { code: "ta-IN", label: "Tamil", nativeLabel: "தமிழ்" },
+  { code: "te-IN", label: "Telugu", nativeLabel: "తెలుగు" },
 ];
-
-export const SARVAM_PRODUCTS = [
-  { name: "Instant Voice Cloning", role: "Clones your voice from a ~15s consented WAV, with one-click deletion." },
-  { name: "Bulbul v3 TTS", role: "8 optional default voices across 11 Indian languages with no mic recording." },
-  { name: "Sarvam Prism", role: "Scores tab drift and excuses, and detects repeated rationalizations." },
-  { name: "Saaras v4 STT", role: "Transcribes spoken excuses across Indian languages via mode=codemix." },
-  { name: "105B Conversations", role: "Writes dynamic openings, sharp follow-up probes, and verdict replies." },
-] as const;
 
 export const FSM_STATES = [
   { id: "IDLE", desc: "Waiting in the side panel until a session starts.", next: ["WATCHING"] },
@@ -337,52 +401,60 @@ export const FSM_STATES = [
 ] as const;
 
 export const API_ROUTES = [
-  { method: "GET", path: "/api/health", purpose: "Health & Sarvam key status" },
+  { method: "GET", path: "/api/health", purpose: "Server & Sarvam key status" },
   { method: "GET", path: "/api/voice/defaults", purpose: "List 8 Bulbul v3 voices" },
   { method: "POST", path: "/api/voice/preview", purpose: "Preview a default voice" },
-  { method: "POST", path: "/api/voice", purpose: "Create a cloned voice (consent=true)" },
+  { method: "POST", path: "/api/voice", purpose: "Clone a voice (consent=true)" },
   { method: "DELETE", path: "/api/voice/:id", purpose: "Delete a cloned voice" },
   { method: "POST", path: "/api/classify", purpose: "Classify active tab via Prism" },
-  { method: "POST", path: "/api/opening", purpose: "Generate & synthesize opening line" },
-  { method: "POST", path: "/api/judge", purpose: "Transcribe, judge, detect repeats, reply" },
+  { method: "POST", path: "/api/opening", purpose: "Generate & speak opening line" },
+  { method: "POST", path: "/api/judge", purpose: "Transcribe, judge & reply" },
 ] as const;
 
 export const DECISION_THRESHOLDS = [
-  { key: "driftTrigger", value: 0.65, tone: "coral" },
-  { key: "solidAccept", value: 0.6, tone: "aqua" },
-  { key: "weakReject", value: 0.6, tone: "coral" },
-  { key: "repeatedReject", value: 0.7, tone: "sky" },
+  { key: "driftTrigger", value: 0.65 },
+  { key: "solidAccept", value: 0.60 },
+  { key: "weakReject", value: 0.60 },
+  { key: "repeatedReject", value: 0.70 },
 ] as const;
 
 export const GUARDRAILS = [
-  { title: "Local API key isolation", desc: "SARVAM_API_KEY lives strictly in server/.env, never in the extension." },
-  { title: "Minimal metadata only", desc: "Only task, hostname, title, and YouTube channel are sent — never URLs or page text." },
-  { title: "Zero audio stored", desc: "Audio stays in memory (10 MB cap) and is never written to disk." },
-  { title: "Fail-open & allowlisted", desc: "Skips incognito & dev hosts; API errors never close tabs. Stop anytime." },
+  { title: "Local key isolation", desc: "SARVAM_API_KEY stays strictly in server/.env." },
+  { title: "Metadata only", desc: "Sends task, host, title, and channel — never URLs or text." },
+  { title: "Zero audio stored", desc: "In-memory 10 MB buffer; nothing written to disk." },
+  { title: "Fail-open & capped", desc: "Max 4 calls/session. API errors never close a tab." },
+] as const;
+
+export const PIPELINE_NODES = [
+  { label: "Active tab", sub: "host · title" },
+  { label: "Content script", sub: "1.5 s debounce" },
+  { label: "MV3 worker", sub: "10-state FSM" },
+  { label: "Express :8787", sub: "Zod · Multer" },
+  { label: "Sarvam AI", sub: "5 models" },
 ] as const;
 
 export const QUICKSTART_STEPS = [
   {
     step: 1,
-    title: "Start the backend",
-    code: "cp server/.env.example server/.env\ncd server && npm install && npm run dev",
+    title: "Install & configure",
+    code: "git clone https://github.com/Shriraj888/Echo.git\ncd Echo && npm run setup",
   },
   {
     step: 2,
-    title: "Build & load extension",
-    code: "cd extension && npm install && npm run build\n# chrome://extensions → Load unpacked: extension/dist",
+    title: "Add key & start server",
+    code: "# add SARVAM_API_KEY in server/.env\nnpm run dev",
   },
   {
     step: 3,
-    title: "Run eval suite (optional)",
-    code: "cd eval && npm install && npm run eval",
+    title: "Load Chrome extension",
+    code: "chrome://extensions → Developer mode\nLoad unpacked → extension/dist",
   },
 ] as const;
 
 export const ENV_VARS = [
   { name: "SARVAM_API_KEY", defaultVal: "required", desc: "Sarvam subscription key" },
-  { name: "HOST", defaultVal: "127.0.0.1", desc: "Bind host" },
-  { name: "PORT", defaultVal: "8787", desc: "Server port" },
-  { name: "EXTENSION_ORIGIN", defaultVal: "optional", desc: "Lock CORS to extension ID" },
-  { name: "SARVAM_BASE_URL", defaultVal: "https://api.sarvam.ai", desc: "API base URL" },
+  { name: "HOST", defaultVal: "127.0.0.1", desc: "Bind address" },
+  { name: "PORT", defaultVal: "8787", desc: "Local backend port" },
+  { name: "EXTENSION_ORIGIN", defaultVal: "optional", desc: "Restrict CORS to extension ID" },
+  { name: "SARVAM_BASE_URL", defaultVal: "https://api.sarvam.ai", desc: "Sarvam API base URL" },
 ] as const;

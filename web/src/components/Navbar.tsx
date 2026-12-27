@@ -3,14 +3,13 @@ import { NAV_LINKS } from "../data/echoData";
 import { EchoMark, MenuIcon } from "./Icons";
 
 export function Navbar() {
-  const stickyRef = useRef<HTMLDivElement | null>(null);
+  const anchorRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLUListElement | null>(null);
   const [activeId, setActiveId] = useState<string>("");
-  const [isStuck, setIsStuck] = useState(false);
 
-  // Adaptive wide/collapsed measurement matching modern navbar pattern.
+  // Adaptive wide/collapsed measurement without a hard-coded breakpoint.
   useEffect(() => {
     const header = headerRef.current;
     const inner = innerRef.current;
@@ -27,7 +26,6 @@ export function Navbar() {
 
       const wasOpen =
         !wasWide &&
-        typeof menu.matches === "function" &&
         (() => {
           try {
             return menu.matches(":popover-open");
@@ -48,7 +46,7 @@ export function Navbar() {
           try {
             menu.showPopover();
           } catch {
-            // Ignore if browser doesn't support popover API.
+            // Ignore unsupported popover edge cases.
           }
         }
       }
@@ -60,14 +58,26 @@ export function Navbar() {
     const ro = new ResizeObserver(() => syncLayout(false));
     ro.observe(header);
     ro.observe(menu);
-
     return () => ro.disconnect();
   }, []);
 
-  // Scroll-state fallback for browsers without CSS scroll-state queries.
+  // Scroll-direction hide fallback for browsers lacking CSS scroll-state queries.
   useEffect(() => {
-    const onScroll = () => setIsStuck(window.scrollY > 12);
-    onScroll();
+    if (typeof CSS !== "undefined" && CSS.supports("container-type", "scroll-state")) {
+      return;
+    }
+    const bar = anchorRef.current;
+    if (!bar) return;
+
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const maxY = document.documentElement.scrollHeight - window.innerHeight;
+      const y = Math.max(0, Math.min(window.scrollY, maxY));
+      if (y === lastY) return;
+      bar.classList.toggle("is-hidden", y > lastY && y > bar.offsetHeight + 16);
+      lastY = y;
+    };
+
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
@@ -108,61 +118,54 @@ export function Navbar() {
   };
 
   return (
-    <div ref={stickyRef} className={`site-header-sticky${isStuck ? " is-stuck" : ""}`}>
+    <div ref={anchorRef} className="nav-anchor">
       <header ref={headerRef} className="site-header">
-        <div className="container">
-          <div ref={innerRef} className="header-inner">
-            <a href="#top" className="brand-row">
-              <span className="brand-mark">
-                <EchoMark size={30} />
-              </span>
-              <span className="brand-word">Echo</span>
-            </a>
+        <div ref={innerRef} className="header-inner">
+          <a href="#top" className="brand-row">
+            <EchoMark size={26} />
+            <span className="brand-word">Echo</span>
+          </a>
 
-            <nav className="site-nav" aria-label="Primary">
-              <button
-                type="button"
-                className="menu-button"
-                aria-controls="site-menu"
-                popoverTarget="site-menu"
-                popoverTargetAction="toggle"
-              >
-                <MenuIcon size={15} />
-                <span>Menu</span>
-              </button>
+          <nav className="site-nav" aria-label="Primary">
+            <button
+              type="button"
+              className="menu-button"
+              aria-controls="site-menu"
+              popoverTarget="site-menu"
+              popoverTargetAction="toggle"
+            >
+              <MenuIcon size={15} />
+              <span>Menu</span>
+            </button>
 
-              <ul
-                ref={menuRef}
-                id="site-menu"
-                className="site-menu"
-                popover="auto"
-              >
-                {NAV_LINKS.map((link) => (
-                  <li key={link.href}>
-                    <a
-                      href={link.href}
-                      aria-current={activeId === link.href ? "true" : undefined}
-                      onClick={closeMenuIfPopover}
-                    >
-                      {link.label}
-                    </a>
-                  </li>
-                ))}
-                <li className="header-cta-mobile">
-                  <a href="#quick-start" className="btn btn-primary btn-pill btn-sm" style={{ width: "100%" }} onClick={closeMenuIfPopover}>
-                    Quick Start
+            <ul ref={menuRef} id="site-menu" className="site-menu" popover="auto">
+              {NAV_LINKS.map((link) => (
+                <li key={link.href}>
+                  <a
+                    href={link.href}
+                    aria-current={activeId === link.href ? "true" : undefined}
+                    onClick={closeMenuIfPopover}
+                  >
+                    {link.label}
                   </a>
                 </li>
-              </ul>
+              ))}
+              <li className="header-cta-mobile">
+                <a
+                  href="#setup"
+                  className="pill-btn pill-btn--primary pill-btn--sm"
+                  style={{ width: "100%" }}
+                  onClick={closeMenuIfPopover}
+                >
+                  Run locally
+                </a>
+              </li>
+            </ul>
 
-              <a href="#quick-start" className="btn btn-primary btn-pill btn-sm header-cta-desktop">
-                Quick Start
-              </a>
-            </nav>
-          </div>
-        </div>
-        <div className="deck-progress-track" aria-hidden="true">
-          <div className="deck-progress-fill" />
+            <a href="#setup" className="pill-btn pill-btn--primary pill-btn--sm header-cta-desktop">
+              Run locally
+            </a>
+          </nav>
         </div>
       </header>
     </div>

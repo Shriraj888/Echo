@@ -1,4 +1,4 @@
-/* Shared minimal primitives — zero pill tags, pure typography & glass surfaces */
+/* Base primitives — Bevel editorial discipline + Echo extension palette */
 
 *,
 *::before,
@@ -7,9 +7,9 @@
 }
 
 html {
+  container-type: scroll-state;
   scroll-behavior: smooth;
-  scroll-padding-top: var(--nav-height);
-  scroll-snap-type: y proximity;
+  scroll-padding-top: 84px;
   background: var(--canvas);
 }
 
@@ -23,14 +23,19 @@ html,
 body {
   margin: 0;
   padding: 0;
+  background: var(--canvas);
   color: var(--ink-95);
   font-family: var(--font);
   font-feature-settings: "lnum", "locl" 0;
-  font-size: 15px;
-  line-height: 1.56;
+  font-size: 16px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow-x: clip;
+}
+
+:target {
+  scroll-margin-top: 84px;
 }
 
 ::-webkit-scrollbar {
@@ -39,13 +44,13 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #04080b;
+  background: var(--canvas);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(214, 238, 255, 0.22);
-  border-radius: 9999px;
-  border: 2px solid #04080b;
+  background: rgba(214, 238, 255, 0.2);
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--canvas);
 }
 
 :focus-visible {
@@ -67,16 +72,10 @@ pre,
   font-family: var(--font-mono);
 }
 
-.serif {
-  font-family: var(--font-serif);
-  font-weight: 400;
-}
-
 .tabular {
   font-variant-numeric: tabular-nums;
 }
 
-.devanagari,
 .indic {
   font-family:
     "Noto Sans Devanagari",
@@ -91,12 +90,199 @@ pre,
     var(--font);
 }
 
-/* Tone text helpers — replaces all pill/tag badges across the site */
+/* ── Container ── */
+.container {
+  width: 100%;
+  max-width: var(--container-max);
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 4vw, 2.5rem);
+}
+
+/* ── Editorial Display Headings (Source Serif 4, synced with footer) ── */
+.display-hero {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--text-hero-display);
+  font-weight: 500;
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.display-lg {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--text-display);
+  font-weight: 500;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.display-card {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--text-card-heading);
+  font-weight: 500;
+  line-height: 1.06;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.section-label {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--text-section-label);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.lead-copy {
+  margin: 0;
+  font-size: var(--text-lead);
+  font-weight: 400;
+  line-height: 1.32;
+  color: var(--ink-60);
+  text-wrap: balance;
+}
+
+.body-copy {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--ink-60);
+}
+
+.caption-meta {
+  font-size: var(--text-caption);
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--stone);
+}
+
+/* ── Capsule Conversion Pills (Bevel 128px radius, extension tones) ── */
+.pill-btn,
+button.pill-btn {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--radius-btn);
+  padding: 10px 20px;
+  border: 1px solid transparent;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--ease),
+    border-color var(--ease),
+    color var(--ease),
+    transform 140ms ease,
+    opacity var(--ease);
+}
+
+.pill-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.pill-btn--primary {
+  background: var(--charcoal);
+  color: var(--btn-ink);
+}
+
+.pill-btn--primary:hover:not(:disabled) {
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+
+.pill-btn--dark {
+  background: var(--cream-ink);
+  color: var(--ink);
+}
+
+.pill-btn--dark:hover:not(:disabled) {
+  background: #0d2b40;
+  transform: translateY(-1px);
+}
+
+.pill-btn--ghost {
+  background: var(--glass-bg-soft);
+  color: var(--ink-95);
+  border-color: var(--ink-12);
+}
+
+.pill-btn--ghost:hover:not(:disabled) {
+  background: var(--glass-bg-hover);
+  border-color: var(--ink-20);
+}
+
+.pill-btn--mist-ghost {
+  background: rgba(238, 246, 251, 0.76);
+  color: var(--cream-ink);
+  border-color: rgba(7, 25, 38, 0.16);
+}
+
+.pill-btn--mist-ghost:hover:not(:disabled) {
+  background: rgba(242, 248, 252, 0.92);
+}
+
+.pill-btn--coral {
+  background: var(--coral-soft);
+  color: var(--vermillion-text);
+  border-color: var(--coral-line);
+}
+
+.pill-btn--coral:hover:not(:disabled) {
+  background: rgba(246, 73, 50, 0.32);
+}
+
+.pill-btn--sm {
+  padding: 7px 15px;
+  font-size: 14px;
+}
+
+.pill-btn--lg {
+  padding: 12px 24px;
+  font-size: 16px;
+}
+
+/* ── Brand Mark ── */
+.brand-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: inherit;
+  flex-shrink: 0;
+}
+
+.brand-logo-img {
+  display: block;
+  object-fit: contain;
+}
+
+.brand-word {
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.009em;
+  color: var(--ink);
+}
+
+/* ── Semantic Data Tone Helpers (confined to data visuals & indicators) ── */
 .tone-text {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.01em;
   white-space: nowrap;
@@ -118,207 +304,28 @@ pre,
   color: var(--ink-60);
 }
 
-.live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  flex-shrink: 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .live-dot-pulse {
-    animation: echo-dot-pulse 1.9s ease-in-out infinite;
-  }
-}
-
-@keyframes echo-dot-pulse {
-  0%, 100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.45;
-    transform: scale(0.8);
-  }
-}
-
-/* Buttons */
-.btn,
-button.btn {
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border: 1px solid var(--glass-border);
-  background: var(--glass-bg-soft);
-  color: var(--ink-95);
-  box-shadow: var(--glass-highlight);
-  border-radius: var(--radius-btn);
-  padding: 10px 18px;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.3;
-  text-decoration: none;
-  white-space: nowrap;
-  transition:
-    background-color var(--ease),
-    border-color var(--ease),
-    color var(--ease),
-    box-shadow var(--ease),
-    transform 140ms ease;
-}
-
-.btn:hover:not(:disabled) {
-  background: var(--glass-bg-hover);
-  border-color: var(--glass-border-strong);
-}
-
-.btn:active:not(:disabled) {
-  transform: scale(0.98);
-}
-
-.btn-pill {
-  border-radius: var(--radius-pill);
-  padding: 11px 22px;
-}
-
-.btn-sm {
-  padding: 7px 14px;
-  font-size: 13px;
-}
-
-.btn-primary {
-  position: relative;
-  overflow: hidden;
-  background: var(--charcoal);
-  color: var(--btn-ink);
-  border-color: rgba(255, 255, 255, 0.65);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 8px 24px rgba(0, 10, 22, 0.28);
-  font-weight: 600;
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: #ffffff;
-  border-color: #ffffff;
-  transform: translateY(-1px);
-}
-
-.btn-ghost-wash {
-  background: var(--glass-bg-soft);
-  color: var(--ink-95);
-  border-color: var(--ink-12);
-}
-
-.btn-coral-soft {
-  background: var(--coral-soft);
-  color: var(--vermillion-text);
-  border-color: var(--coral-line);
-}
-
-.btn-coral-soft:hover:not(:disabled) {
-  background: rgba(246, 73, 50, 0.32);
-}
-
-.popup-cta-dark {
-  position: relative;
-  overflow: hidden;
-  background: rgba(5, 24, 38, 0.9);
-  color: #f2f8fc;
-  border-color: rgba(5, 24, 38, 0.96);
-  box-shadow: inset 0 1px 0 rgba(196, 230, 252, 0.22), 0 8px 20px rgba(4, 22, 36, 0.22);
-  font-weight: 600;
-}
-
-.popup-cta-dark:hover:not(:disabled) {
-  background: rgba(8, 36, 56, 0.96);
-  transform: translateY(-1px);
-}
-
-.popup-secondary-cream {
-  background: rgba(7, 25, 38, 0.12);
-  color: #071926;
-  border-color: rgba(7, 25, 38, 0.26);
-  font-weight: 500;
-}
-
-.popup-secondary-cream:hover:not(:disabled) {
-  background: rgba(7, 25, 38, 0.2);
-}
-
-/* Brand mark */
-.brand-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  text-decoration: none;
-  color: inherit;
-}
-
-.brand-mark {
-  width: 30px;
-  height: 30px;
-  border-radius: 0;
-  overflow: visible;
-  display: grid;
-  place-items: center;
-  background: transparent;
-  border: none;
-  flex-shrink: 0;
-}
-
-.brand-logo-img {
-  width: 100%;
-  height: 100%;
-  display: block;
-  object-fit: contain;
-}
-
-.brand-word {
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  color: var(--ink);
-}
-
-/* Glass Surfaces */
-.card {
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
+/* ── Bento Surface (borderless tinted card, Bevel 24px radius & 32px pad) ── */
+.bento-card {
+  background: var(--surface-bento);
   box-shadow: var(--glass-highlight);
   border-radius: var(--radius-card);
-  padding: 24px;
-  backdrop-filter: var(--glass-blur);
+  padding: var(--card-padding);
 }
 
-.card-deep {
-  background: var(--glass-bg-deep);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-highlight), var(--shadow-soft);
-  border-radius: var(--radius-panel);
-  padding: 28px;
-  backdrop-filter: var(--glass-blur);
+.bento-inset {
+  background: var(--surface-inset);
+  border-radius: var(--radius-media);
+  padding: 20px;
 }
 
-.card-cream-adaptive {
-  background: rgba(236, 246, 250, 0.64);
-  border: 1px solid rgba(7, 25, 38, 0.16);
-  box-shadow: inset 0 1px 0 rgba(252, 254, 255, 0.72), 0 14px 36px rgba(7, 25, 38, 0.12);
-  border-radius: var(--radius-panel);
-  padding: 24px;
-  color: var(--cream-ink);
-  backdrop-filter: blur(20px) saturate(1.25);
-}
-
-/* Sliding Segmented Control */
+/* ── Sliding Segmented Control ── */
 .segmented {
   position: relative;
   display: inline-grid;
   grid-template-columns: repeat(var(--seg-count, 2), minmax(0, 1fr));
   padding: 4px;
-  background: rgba(3, 12, 22, 0.42);
-  border: 1px solid var(--ink-12);
+  background: rgba(17, 19, 23, 0.92);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-pill);
   max-width: 100%;
 }
@@ -330,8 +337,8 @@ button.btn {
   left: 4px;
   width: calc((100% - 8px) / var(--seg-count, 2));
   border-radius: var(--radius-pill);
-  background: rgba(196, 228, 252, 0.22);
-  border: 1px solid rgba(216, 240, 255, 0.28);
+  background: var(--surface-bento-elevated);
+  border: 1px solid var(--ink-12);
   pointer-events: none;
   transform: translateX(calc(var(--seg-index, 0) * 100%));
   transition: transform 280ms var(--ease-spring);
@@ -343,32 +350,54 @@ button.btn {
   }
 }
 
-.pill-tab {
+.seg-tab {
   position: relative;
   z-index: 1;
   cursor: pointer;
   border: none;
   background: transparent;
-  box-shadow: none;
   color: var(--ink-60);
   padding: 8px 18px;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
   border-radius: var(--radius-pill);
   white-space: nowrap;
   transition: color 180ms ease;
 }
 
-.pill-tab:hover:not(:disabled) {
+.seg-tab:hover:not(:disabled) {
   color: var(--ink);
 }
 
-.pill-tab[aria-selected="true"] {
+.seg-tab[aria-selected="true"] {
   color: var(--ink);
   font-weight: 600;
 }
 
-/* Orb Rings & Call Feedback Primitives */
+/* ── Quiet Underline Filter Tab ── */
+.text-tab {
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 6px 2px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-60);
+  transition: color var(--ease), border-color var(--ease);
+}
+
+.text-tab:hover {
+  color: var(--ink);
+}
+
+.text-tab[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+
+/* ── Orb Rings & Audio Feedback Primitives ── */
 .orb-frame-ring {
   position: absolute;
   inset: 6px;
@@ -431,12 +460,12 @@ button.btn {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 30px;
+  height: 28px;
 }
 
 .eq-bar {
   width: 4px;
-  height: 28px;
+  height: 26px;
   border-radius: var(--radius-pill);
   background: var(--accent);
   transform-origin: center;
@@ -493,11 +522,11 @@ button.btn {
   }
 }
 
-/* Circular Reject Countdown Ring */
+/* Circular Countdown Ring */
 .countdown-ring-wrap {
   position: relative;
-  width: 96px;
-  height: 96px;
+  width: 88px;
+  height: 88px;
   display: grid;
   place-items: center;
   background: rgba(16, 8, 8, 0.42);
@@ -526,8 +555,8 @@ button.btn {
 }
 
 .countdown-num {
-  font-size: 30px;
-  font-weight: 700;
+  font-size: 28px;
+  font-weight: 600;
   line-height: 1;
   letter-spacing: -0.02em;
   color: var(--vermillion-text);
@@ -556,7 +585,6 @@ button.btn {
   color: var(--ink-60);
 }
 
-/* Progress fill bar */
 .progress-track {
   width: 100%;
   height: 5px;
@@ -569,40 +597,132 @@ button.btn {
   height: 100%;
   border-radius: var(--radius-pill);
   background: var(--accent);
-  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 260ms var(--ease);
 }
 
-/* Quiet text link/tab */
-.text-tab {
+/* ── Modern Accordion (<details> + ::details-content) ── */
+.tech-accordion {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tech-details {
+  background: var(--surface-bento);
+  box-shadow: var(--glass-highlight);
+  border-radius: 20px;
+  overflow: clip;
+}
+
+.tech-details > summary {
+  list-style: none;
   cursor: pointer;
-  background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
-  padding: 6px 2px;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--ink-60);
-  transition: color var(--ease), border-color var(--ease);
-}
-
-.text-tab:hover {
-  color: var(--ink);
-}
-
-.text-tab[aria-pressed="true"] {
-  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 24px;
+  font-size: 16px;
   font-weight: 600;
-  border-bottom-color: var(--accent);
+  color: var(--ink);
+  user-select: none;
+  transition: background-color var(--ease);
 }
 
-/* Scroll reveal animations are orchestrated via GSAP + ScrollTrigger in useSlideDeck.ts */
+.tech-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tech-details > summary:hover {
+  background: var(--glass-bg-soft);
+}
+
+.tech-details > summary::before {
+  content: "";
+  inline-size: 16px;
+  block-size: 16px;
+  flex-shrink: 0;
+  background-color: var(--ink-60);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat center / contain;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat center / contain;
+  rotate: -90deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tech-details > summary::before {
+    transition: rotate 200ms var(--ease);
+  }
+}
+
+.tech-details[open] > summary::before {
+  rotate: 0deg;
+  background-color: var(--accent);
+}
+
+.tech-details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.tech-details:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tech-details::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 280ms;
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
+.tech-details-body {
+  padding: 0 24px 24px;
+}
+
+.summary-meta {
+  margin-inline-start: auto;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--stone);
+}
+
+/* ── Native Scroll-Driven Reveal (compositor-only, progressive enhancement) ── */
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes echo-reveal-up {
+      from {
+        opacity: 0;
+        transform: translateY(22px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .reveal-on-scroll {
+      animation: echo-reveal-up auto ease-out both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 40%;
+    }
+  }
+}
+
+/* ── Accessible Popover Base Fallback ── */
+@supports not selector(:popover-open) {
+  [popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
 
 @media (forced-colors: active) {
-  .card,
-  .card-deep,
-  .card-cream-adaptive,
-  .segmented,
-  .btn {
+  .bento-card,
+  .bento-inset,
+  .tech-details,
+  .pill-btn,
+  .segmented {
     border: 1px solid CanvasText;
   }
 }
