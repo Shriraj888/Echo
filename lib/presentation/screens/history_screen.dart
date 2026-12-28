@@ -186,7 +186,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             child: Column(
               children: [
                 const EchoSignalOrb(
-                  size: 84,
+                  size: 118,
                   phase: SignalOrbPhase.idle,
                   tone: SignalOrbTone.subdued,
                 ),

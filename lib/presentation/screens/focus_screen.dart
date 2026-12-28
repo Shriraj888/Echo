@@ -504,7 +504,7 @@ class _ActiveSessionView extends StatelessWidget {
               ),
               const SizedBox(height: 22),
               EchoSignalOrb(
-                size: isWide ? 118 : 98,
+                size: isWide ? 156 : 132,
                 phase: orbPhase,
                 tone: orbTone,
               ),
@@ -1064,35 +1064,54 @@ class _InteractionCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            StatusPill(
-              label: 'Incoming check-in · ${session.voiceProfile.displayName}',
-              icon: Icons.ring_volume_rounded,
-              tone: StatusTone.sky,
-              showDot: true,
+            Row(
+              children: [
+                const EchoSignalOrb(
+                  size: 68,
+                  phase: SignalOrbPhase.listening,
+                  tone: SignalOrbTone.sky,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      StatusPill(
+                        label:
+                            'Incoming check-in · ${session.voiceProfile.displayName}',
+                        icon: Icons.ring_volume_rounded,
+                        tone: StatusTone.sky,
+                        showDot: true,
+                      ),
+                      if (session.ringEndsAt != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Ring timeout in ${_ActiveSessionView._remainingSeconds(session.ringEndsAt!, now)}s',
+                          style: EchoText.tabular(
+                            textTheme.labelMedium!.copyWith(
+                              color: EchoPalette.ink60,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 14),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0x5C030C16),
+                color: const Color(0x59020A12),
                 borderRadius: BorderRadius.circular(EchoPalette.radiusBtn),
-                border: Border.all(color: EchoPalette.ink12),
               ),
               child: Text(
                 interaction.openingText,
                 style: EchoText.serif(context, fontSize: 18, height: 1.48),
               ),
             ),
-            if (session.ringEndsAt != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                'Ring timeout in ${_ActiveSessionView._remainingSeconds(session.ringEndsAt!, now)}s',
-                style: EchoText.tabular(
-                  textTheme.labelMedium!.copyWith(color: EchoPalette.ink60),
-                ),
-              ),
-            ],
             const SizedBox(height: 16),
             Wrap(
               spacing: 10,
@@ -1301,9 +1320,8 @@ class _ListeningCardState extends State<_ListeningCard> {
             width: double.infinity,
             padding: const EdgeInsets.all(15),
             decoration: BoxDecoration(
-              color: const Color(0x5C030C16),
+              color: const Color(0x59020A12),
               borderRadius: BorderRadius.circular(EchoPalette.radiusBtn),
-              border: Border.all(color: EchoPalette.ink12),
             ),
             child: Text(
               prompt,

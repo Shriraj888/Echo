@@ -228,7 +228,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
 
                   // Match Focus page's framed glowing SignalOrb identically
                   EchoSignalOrb(
-                    size: isWide ? 118 : 98,
+                    size: isWide ? 156 : 132,
                     phase: orbPhase,
                     tone: orbTone,
                   ),

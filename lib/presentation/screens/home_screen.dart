@@ -180,7 +180,7 @@ class HomeScreen extends StatelessWidget {
                 ? 'Current signal: ${session.currentActivity!.readableLabel}'
                 : 'Monitoring quietly until you switch away.',
             trailingBadge: EchoSignalOrb(
-              size: 46,
+              size: 64,
               phase: session.state == SessionState.suspect ||
                       session.state == SessionState.judging
                   ? SignalOrbPhase.thinking
@@ -212,7 +212,7 @@ class HomeScreen extends StatelessWidget {
                 'Echo compares your current activity against your task, asks for context before intervening, and lets you pause or stop anytime.',
             noteText: platformNote,
             trailingBadge: const EchoSignalOrb(
-              size: 46,
+              size: 64,
               phase: SignalOrbPhase.listening,
               tone: SignalOrbTone.sky,
               showFrameRing: false,
@@ -240,7 +240,7 @@ class HomeScreen extends StatelessWidget {
             body:
                 'Choose a concrete task and duration. Echo only monitors while your session is active.',
             trailingBadge: const EchoSignalOrb(
-              size: 46,
+              size: 64,
               phase: SignalOrbPhase.idle,
               tone: SignalOrbTone.sky,
               showFrameRing: false,
