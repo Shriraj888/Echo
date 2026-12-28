@@ -22,7 +22,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   HANDLE single_instance_mutex =
       ::CreateMutexW(nullptr, TRUE, L"Local\\EchoDesktopAppSingleInstanceMutex");
   if (single_instance_mutex && ::GetLastError() == ERROR_ALREADY_EXISTS) {
-    HWND existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"echo");
+    HWND existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Echo");
     if (existing) {
       ::ShowWindow(existing, SW_RESTORE);
       ::SetForegroundWindow(existing);
@@ -42,7 +42,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"echo", origin, size)) {
+  if (!window.Create(L"Echo", origin, size)) {
     if (single_instance_mutex) {
       ::CloseHandle(single_instance_mutex);
     }

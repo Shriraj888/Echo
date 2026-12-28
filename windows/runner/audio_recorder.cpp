@@ -3,6 +3,7 @@
 #include <shellapi.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 
@@ -127,6 +128,7 @@ bool AudioRecorder::StartRecording(DWORD max_duration_ms) {
   // Pre-reserve full cap so reallocations never leave raw PCM copies on heap.
   pcm_buffer_.reserve(max_pcm_bytes);
   peak_sample_ = 0;
+  current_rms_.store(0.0);
   last_capture_silent_.store(false);
 
   ring_buffers_.assign(kNumBuffers, std::vector<uint8_t>(kChunkBytes, 0));
@@ -156,6 +158,12 @@ bool AudioRecorder::StartRecording(DWORD max_duration_ms) {
   return true;
 }
 
+void AudioRecorder::SetPcmChunkCallback(
+    std::function<void(const uint8_t*, size_t)> callback) {
+  std::lock_guard<std::mutex> lock(callback_mutex_);
+  on_pcm_chunk_ = std::move(callback);
+}
+
 void AudioRecorder::WorkerLoop(DWORD max_duration_ms, size_t max_pcm_bytes) {
   const ULONGLONG start_tick = GetTickCount64();
   HANDLE wait_handles[2] = {stop_event_, data_event_};
@@ -179,16 +187,32 @@ void AudioRecorder::WorkerLoop(DWORD max_duration_ms, size_t max_pcm_bytes) {
           pcm_buffer_.resize(old_size + to_copy);
           std::memcpy(pcm_buffer_.data() + old_size, hdr.lpData, to_copy);
 
-          // Track peak PCM amplitude to flag muted/privacy-blocked devices.
+          // Track peak & live RMS PCM amplitude for silence checks and
+          // real-time voice-activity UI feedback.
           const int16_t* samples =
               reinterpret_cast<const int16_t*>(hdr.lpData);
           const size_t sample_count = to_copy / sizeof(int16_t);
+          double sum_sq = 0.0;
           for (size_t s = 0; s < sample_count; ++s) {
+            const double norm = static_cast<double>(samples[s]) / 32768.0;
+            sum_sq += norm * norm;
             const int32_t amp = std::abs(static_cast<int32_t>(samples[s]));
             if (amp > peak_sample_) {
               peak_sample_ =
                   static_cast<int16_t>(std::min<int32_t>(amp, 32767));
             }
+          }
+          if (sample_count > 0) {
+            current_rms_.store(std::sqrt(sum_sq / static_cast<double>(sample_count)));
+          }
+          // Deliver live PCM copy to optional in-process speech follower.
+          std::function<void(const uint8_t*, size_t)> cb;
+          {
+            std::lock_guard<std::mutex> cb_lock(callback_mutex_);
+            cb = on_pcm_chunk_;
+          }
+          if (cb) {
+            cb(reinterpret_cast<const uint8_t*>(hdr.lpData), to_copy);
           }
         }
 
@@ -274,6 +298,7 @@ std::optional<AudioRecorder::CaptureResult> AudioRecorder::StopRecording() {
   SecureZeroMemory(pcm_buffer_.data(), pcm_buffer_.size());
   pcm_buffer_.clear();
   peak_sample_ = 0;
+  current_rms_.store(0.0);
   return out;
 }
 
@@ -293,6 +318,7 @@ void AudioRecorder::CancelRecording() {
     pcm_buffer_.clear();
   }
   peak_sample_ = 0;
+  current_rms_.store(0.0);
 }
 
 void AudioRecorder::CleanupBuffersLocked() {

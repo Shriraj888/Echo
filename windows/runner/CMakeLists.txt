@@ -10,6 +10,7 @@ add_executable(${BINARY_NAME} WIN32
   "audio_recorder.cpp"
   "flutter_window.cpp"
   "main.cpp"
+  "speech_follower.cpp"
   "utils.cpp"
   "win32_window.cpp"
   "window_monitor.cpp"
@@ -43,6 +44,7 @@ target_link_libraries(${BINARY_NAME} PRIVATE
   "wintrust.lib"
   "crypt32.lib"
   "shell32.lib"
+  "sapi.lib"
 )
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
