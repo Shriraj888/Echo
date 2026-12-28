@@ -1009,6 +1009,21 @@ final class EchoSessionController extends ChangeNotifier {
         'cached=${cached != null} fallback=${result.fallback}',
       );
     }
+    final sample = DriftSample(
+      timestamp: now,
+      pDrift: result.pDrift,
+      label: result.label,
+      activityLabel: observation.displayName,
+      subtitle: observation.title ?? '',
+    );
+    final nextDriftSamples = [
+      ...live.driftSamples,
+      sample,
+    ];
+    if (nextDriftSamples.length > 24) {
+      nextDriftSamples.removeRange(0, nextDriftSamples.length - 24);
+    }
+
     switch (result.label) {
       case ClassificationLabel.onTask:
         _dwellTimer?.cancel();
@@ -1021,6 +1036,7 @@ final class EchoSessionController extends ChangeNotifier {
           live.copyWith(
             clearSuspectUntil: true,
             clearWarningMessage: !result.fallback,
+            driftSamples: nextDriftSamples,
             counters: live.counters.copyWith(
               onTaskCount: live.counters.onTaskCount + 1,
             ),
@@ -1042,6 +1058,7 @@ final class EchoSessionController extends ChangeNotifier {
           live.copyWith(
             clearSuspectUntil: true,
             clearWarningMessage: !result.fallback,
+            driftSamples: nextDriftSamples,
             counters: live.counters.copyWith(
               unsureCount: live.counters.unsureCount + 1,
             ),
@@ -1061,7 +1078,11 @@ final class EchoSessionController extends ChangeNotifier {
           _dwellTimer = null;
           _dwellKey = null;
           _updateSession(
-            live.copyWith(clearSuspectUntil: true, counters: updatedCounters),
+            live.copyWith(
+              clearSuspectUntil: true,
+              driftSamples: nextDriftSamples,
+              counters: updatedCounters,
+            ),
           );
           if (live.state == SessionState.suspect) {
             _transitionTo(
@@ -1075,7 +1096,12 @@ final class EchoSessionController extends ChangeNotifier {
         }
         if (live.state == SessionState.suspect &&
             _dwellKey == observation.classificationKey) {
-          _updateSession(live.copyWith(counters: updatedCounters));
+          _updateSession(
+            live.copyWith(
+              driftSamples: nextDriftSamples,
+              counters: updatedCounters,
+            ),
+          );
           _notify();
           return;
         }
@@ -1106,6 +1132,7 @@ final class EchoSessionController extends ChangeNotifier {
           live.copyWith(
             suspectUntil: suspectUntil,
             clearWarningMessage: !result.fallback,
+            driftSamples: nextDriftSamples,
             counters: updatedCounters,
           ),
         );

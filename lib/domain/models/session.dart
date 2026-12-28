@@ -1,4 +1,5 @@
 import 'activity_observation.dart';
+import 'classification_result.dart';
 import 'excuse_verdict.dart';
 import 'language_mode.dart';
 import 'voice_profile.dart';
@@ -481,6 +482,7 @@ final class Session {
     this.interruptionReason,
     this.interruptedAt,
     this.eventHistory = const [],
+    this.driftSamples = const [],
     this.counters = const SessionCounters(),
     this.lastVerdict,
   });
@@ -519,6 +521,7 @@ final class Session {
   final String? interruptionReason;
   final DateTime? interruptedAt;
   final List<SessionEventRecord> eventHistory;
+  final List<DriftSample> driftSamples;
   final SessionCounters counters;
   final ExcuseVerdict? lastVerdict;
 
@@ -574,6 +577,7 @@ final class Session {
     DateTime? interruptedAt,
     bool clearInterruptedAt = false,
     List<SessionEventRecord>? eventHistory,
+    List<DriftSample>? driftSamples,
     SessionCounters? counters,
     ExcuseVerdict? lastVerdict,
     bool clearLastVerdict = false,
@@ -624,6 +628,7 @@ final class Session {
           ? null
           : (interruptedAt ?? this.interruptedAt),
       eventHistory: eventHistory ?? this.eventHistory,
+      driftSamples: driftSamples ?? this.driftSamples,
       counters: counters ?? this.counters,
       lastVerdict: clearLastVerdict ? null : (lastVerdict ?? this.lastVerdict),
     );
@@ -653,6 +658,7 @@ final class Session {
     'interruptedAt': interruptedAt?.toUtc().toIso8601String(),
     'graceRecords': [for (final g in graceRecords) g.toJson()],
     'previousExcuses': [for (final e in previousExcuses) e.toJson()],
+    'driftSamples': [for (final d in driftSamples) d.toJson()],
     'counters': counters.toJson(),
   };
 
@@ -707,6 +713,19 @@ final class Session {
       }
     }
 
+    final samples = <DriftSample>[];
+    final rawSamples = json['driftSamples'];
+    if (rawSamples is List) {
+      for (final item in rawSamples) {
+        if (item is Map) {
+          final parsed = DriftSample.tryFromJson(
+            Map<String, Object?>.from(item),
+          );
+          if (parsed != null) samples.add(parsed);
+        }
+      }
+    }
+
     final countersRaw = json['counters'];
     final counters = countersRaw is Map
         ? SessionCounters.fromJson(Map<String, Object?>.from(countersRaw))
@@ -750,7 +769,52 @@ final class Session {
       ),
       graceRecords: graceList,
       previousExcuses: excuses,
+      driftSamples: samples.length > 24
+          ? samples.sublist(samples.length - 24)
+          : samples,
       counters: counters,
+    );
+  }
+}
+
+/// Live Prism classification point plotted in the session drift ribbon.
+final class DriftSample {
+  const DriftSample({
+    required this.timestamp,
+    required this.pDrift,
+    required this.label,
+    required this.activityLabel,
+    this.subtitle = '',
+  });
+
+  final DateTime timestamp;
+  final double pDrift;
+  final ClassificationLabel label;
+  final String activityLabel;
+  final String subtitle;
+
+  Map<String, Object> toJson() => {
+    'at': timestamp.toUtc().toIso8601String(),
+    'pDrift': pDrift,
+    'label': label.wireValue,
+    'activity': activityLabel,
+    'subtitle': subtitle,
+  };
+
+  static DriftSample? tryFromJson(Map<String, Object?> json) {
+    final at = DateTime.tryParse((json['at'] as String?) ?? '');
+    final pDrift = (json['pDrift'] as num?)?.toDouble();
+    final label = ClassificationLabel.tryParse(json['label'] as String?);
+    final activity = json['activity'] as String?;
+    if (at == null || pDrift == null || label == null || activity == null) {
+      return null;
+    }
+    return DriftSample(
+      timestamp: at,
+      pDrift: pDrift.clamp(0.0, 1.0),
+      label: label,
+      activityLabel: activity,
+      subtitle: (json['subtitle'] as String?) ?? '',
     );
   }
 }

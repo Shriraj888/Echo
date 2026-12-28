@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/classification_result.dart';
 import '../../../domain/models/session.dart';
 import '../theme/echo_windows_theme.dart';
 import 'echo_ribbon_chart.dart';
@@ -23,6 +24,29 @@ class EchoActivityRibbon extends StatelessWidget {
 
   List<EchoRibbonPoint> _buildPoints() {
     final s = session;
+    if (s.driftSamples.isNotEmpty) {
+      final pts = <EchoRibbonPoint>[];
+      if (s.driftSamples.length == 1) {
+        final first = s.driftSamples.first;
+        pts.add(
+          EchoRibbonPoint(
+            label: 'Start',
+            value: 0,
+            subtitle: 'Session start',
+            unit: 'on task',
+            color: EchoWindowsColors.aqua,
+            isSynthetic: true,
+          ),
+        );
+        pts.add(_pointFromSample(first));
+      } else {
+        for (final sample in s.driftSamples) {
+          pts.add(_pointFromSample(sample));
+        }
+      }
+      return pts;
+    }
+
     final pts = <EchoRibbonPoint>[
       EchoRibbonPoint(
         label: _clock(s.startedAt),
@@ -131,21 +155,51 @@ class EchoActivityRibbon extends StatelessWidget {
     return pts.length > 24 ? pts.sublist(pts.length - 24) : pts;
   }
 
+  static EchoRibbonPoint _pointFromSample(DriftSample sample) {
+    final pct = (sample.pDrift * 100).clamp(0.0, 100.0).roundToDouble();
+    final (unit, color) = switch (sample.label) {
+      ClassificationLabel.onTask => ('on task', EchoWindowsColors.aqua),
+      ClassificationLabel.unsure => ('unsure', EchoWindowsColors.accent),
+      ClassificationLabel.drifting => ('drifting', const Color(0xFFFF7E67)),
+    };
+    return EchoRibbonPoint(
+      label: _clockSeconds(sample.timestamp),
+      value: pct,
+      subtitle:
+          sample.subtitle.isNotEmpty &&
+              sample.subtitle != sample.activityLabel
+          ? sample.subtitle
+          : '',
+      unit: unit,
+      color: color,
+    );
+  }
+
   static String _clock(DateTime dt) {
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');
     return '$hh:$mm';
   }
 
+  static String _clockSeconds(DateTime dt) {
+    final ss = dt.second.toString().padLeft(2, '0');
+    return '${_clock(dt)}:$ss';
+  }
+
   @override
   Widget build(BuildContext context) {
     final points = _buildPoints();
     final current = session.currentActivity;
-    final counters = session.counters;
-    final totalObs =
-        counters.onTaskCount + counters.unsureCount + counters.driftingCount;
     final hostTitle = current?.displayName ?? 'Waiting for signal';
-    final initial = hostTitle.isNotEmpty ? hostTitle[0].toUpperCase() : '?';
+    final latestSample = session.driftSamples.isNotEmpty
+        ? session.driftSamples.last
+        : null;
+    final dotColor = switch (latestSample?.label) {
+      ClassificationLabel.drifting => const Color(0xFFFF7E67),
+      ClassificationLabel.onTask => EchoWindowsColors.aqua,
+      ClassificationLabel.unsure => EchoWindowsColors.accent,
+      null => EchoWindowsColors.ink40,
+    };
 
     return EchoRibbonChart(
       points: points,
@@ -160,57 +214,25 @@ class EchoActivityRibbon extends StatelessWidget {
       headerLeading: Row(
         children: [
           Container(
-            width: 18,
-            height: 18,
-            alignment: Alignment.center,
+            width: 8,
+            height: 8,
             decoration: BoxDecoration(
-              color: const Color(0x24D6EEFF),
-              borderRadius: BorderRadius.circular(5),
-            ),
-            child: Text(
-              initial,
-              style: EchoWindowsTypography.uiLabel(
-                size: 10,
-                color: EchoWindowsColors.ink,
-              ).copyWith(fontWeight: FontWeight.w700),
+              color: dotColor,
+              shape: BoxShape.circle,
             ),
           ),
-          const SizedBox(width: 7),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               hostTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: EchoWindowsTypography.uiLabel(
-                size: 12.5,
-                color: EchoWindowsColors.ink,
+                size: 13,
+                color: EchoWindowsColors.ink90,
               ).copyWith(fontWeight: FontWeight.w600),
             ),
           ),
-          if (totalObs > 0) ...[
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-              decoration: BoxDecoration(
-                color: counters.driftingCount > 0
-                    ? EchoWindowsColors.coralSoft
-                    : EchoWindowsColors.aquaSoft,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                '${counters.onTaskCount} ok   ${counters.driftingCount} drift',
-                style: EchoWindowsTypography.uiLabel(
-                  size: 10.5,
-                  color: counters.driftingCount > 0
-                      ? EchoWindowsColors.coralText
-                      : EchoWindowsColors.aquaText,
-                ).copyWith(
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );

@@ -806,4 +806,34 @@ void main() {
       config.plannedDuration,
     );
   });
+
+  test('records live Prism driftSamples on classification', () async {
+    expect(await controller.startSession(config), isTrue);
+
+    classifier.nextResult = const ClassificationResult(
+      label: ClassificationLabel.unsure,
+      pDrift: 0.38,
+    );
+    monitor.emitSample(
+      identifier: 'com.docs',
+      displayName: 'Python Docs',
+      title: 'Welcome to Python.org',
+    );
+    await scheduler.elapse(const Duration(seconds: 2));
+
+    classifier.nextResult = const ClassificationResult(
+      label: ClassificationLabel.drifting,
+      pDrift: 0.88,
+    );
+    monitor.emitSample(identifier: 'com.game', displayName: 'Game');
+    await scheduler.elapse(const Duration(seconds: 2));
+
+    final samples = controller.session!.driftSamples;
+    expect(samples, hasLength(2));
+    expect(samples.first.pDrift, closeTo(0.38, 0.001));
+    expect(samples.first.label, ClassificationLabel.unsure);
+    expect(samples.first.activityLabel, 'Python Docs');
+    expect(samples.last.pDrift, closeTo(0.88, 0.001));
+    expect(samples.last.label, ClassificationLabel.drifting);
+  });
 }

@@ -16,6 +16,7 @@ import '../widgets/echo_ui_parts.dart';
 import '../widgets/section_card.dart';
 import '../widgets/signal_orb.dart';
 import '../widgets/status_pill.dart';
+import '../windows/components/echo_activity_ribbon.dart';
 import '../windows/components/echo_celebration_view.dart';
 
 class FocusScreen extends StatefulWidget {
@@ -554,14 +555,7 @@ class _ActiveSessionView extends StatelessWidget {
                   letterSpacing: -2.6,
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                'elapsed ${_formatClock(elapsed)}',
-                style: EchoText.tabular(
-                  textTheme.bodySmall!.copyWith(color: EchoPalette.ink60),
-                ),
-              ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               Text(
                 session.taskDescription,
                 textAlign: TextAlign.center,
@@ -571,8 +565,7 @@ class _ActiveSessionView extends StatelessWidget {
                   letterSpacing: -0.3,
                 ),
               ),
-              const SizedBox(height: 18),
-              // Compact metadata chips row inspired by the reference call view
+              const SizedBox(height: 14),
               Wrap(
                 alignment: WrapAlignment.center,
                 spacing: 8,
@@ -586,15 +579,6 @@ class _ActiveSessionView extends StatelessWidget {
                     icon: Icons.graphic_eq_rounded,
                     label: session.voiceProfile.displayName,
                     tone: EchoTileTone.sky,
-                  ),
-                  EchoMetaChip(
-                    icon: Icons.sensors_rounded,
-                    label: session.currentActivity != null
-                        ? session.currentActivity!.readableLabel
-                        : 'Waiting for signal…',
-                    tone: session.state == SessionState.grace
-                        ? EchoTileTone.aqua
-                        : EchoTileTone.muted,
                   ),
                 ],
               ),
@@ -630,6 +614,19 @@ class _ActiveSessionView extends StatelessWidget {
                     color: EchoPalette.coralText,
                     fontWeight: FontWeight.w600,
                   ),
+                ),
+              ],
+              if (!session.state.isInCall &&
+                  session.state != SessionState.closing) ...[
+                const SizedBox(height: 18),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0x47020A12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: EchoActivityRibbon(session: session, height: 84),
                 ),
               ],
               const SizedBox(height: 18),
@@ -677,24 +674,25 @@ class _ActiveSessionView extends StatelessWidget {
                     icon: const Icon(Icons.coffee_outlined, size: 18),
                     label: Text(session.breakUsed ? 'Break used' : '5m break'),
                   ),
-                  OutlinedButton.icon(
+                  FilledButton.icon(
                     onPressed: controller.endSession,
-                    style: OutlinedButton.styleFrom(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: EchoPalette.coralSoft,
                       foregroundColor: EchoPalette.coralText,
-                      side: const BorderSide(color: EchoPalette.coralLine),
                     ),
                     icon: const Icon(Icons.stop_rounded, size: 18),
                     label: const Text('End session'),
                   ),
-                  TextButton.icon(
-                    onPressed: controller.emergencyStop,
-                    style: TextButton.styleFrom(
-                      foregroundColor: EchoPalette.coralText,
-                    ),
-                    icon: const Icon(Icons.emergency_outlined, size: 18),
-                    label: const Text('Emergency stop'),
-                  ),
                 ],
+              ),
+              const SizedBox(height: 6),
+              TextButton.icon(
+                onPressed: controller.emergencyStop,
+                style: TextButton.styleFrom(
+                  foregroundColor: EchoPalette.coralText,
+                ),
+                icon: const Icon(Icons.emergency_outlined, size: 17),
+                label: const Text('Emergency stop'),
               ),
             ],
           ),
