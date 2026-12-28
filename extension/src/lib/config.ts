@@ -1,5 +1,5 @@
 export const CONFIG = {
-  apiBaseUrl: "http://localhost:8787",
+  apiBaseUrl: "http://127.0.0.1:8787",
 
   // Timing rules (ms)
   debounceMs: 1500,
@@ -21,8 +21,6 @@ export const CONFIG = {
   sessionPresetMinutes: [25, 50, 90] as const,
 
   // Voice setup recording guidelines
-  setupMinSec: 8,
-  setupIdealSec: 15,
   setupMaxSec: 35, // Discard recording if user takes too long to finish reading
   setupWarnSec: 25,
   setupFinishTailMs: 650, // Short tail after final word so the last syllable isn't clipped
@@ -77,6 +75,7 @@ export const CONFIG = {
     breakEnd: "echo:break-end",
     ringTimeout: "echo:ring-timeout",
     answerTimeout: "echo:answer-timeout",
+    rejectClose: "echo:reject-close",
     graceEnd: "echo:grace-end",
     cooldownEnd: "echo:cooldown-end",
   },

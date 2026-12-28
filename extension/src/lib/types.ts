@@ -101,6 +101,7 @@ export type Session = {
 export type Profile = {
   voiceSource?: VoiceSource;
   voiceId?: string;
+  pendingDeleteVoiceId?: string;
   speaker?: string;
   speakerName?: string;
   consentAt?: number;
@@ -264,4 +265,5 @@ export type RuntimeMessage =
   | { type: "CALL_FINISH_ACCEPT"; callId: string }
   | { type: "CALL_EXECUTE_REJECT"; callId: string }
   | { type: "DISMISS_CELEBRATION" }
-  | { type: "VOICE_DELETED"; onlyClone?: boolean };
+  | { type: "VOICE_DELETED"; onlyClone?: boolean }
+  | { type: "VOICE_DELETE_FAILED"; voiceId: string; onlyClone?: boolean };

@@ -2,11 +2,7 @@ import { CONFIG } from "../lib/config";
 import { computeSummaryMetrics } from "../lib/summary";
 import {
   getAllStorage,
-  saveActiveCall,
-  saveCache,
-  saveLastSummary,
   saveSession,
-  saveSuspect,
   setAppState,
   setStorage,
 } from "../lib/storage";
@@ -38,18 +34,22 @@ export async function startSession(params: {
     grace: {},
   };
 
-  await saveSession(session);
-  await saveCache({});
-  await saveSuspect(null);
-  await saveActiveCall(null);
-  await setStorage({ lastCheck: null, pendingCelebration: false });
-  await setAppState("WATCHING");
+  await setStorage({
+    session,
+    classifyCache: {},
+    suspect: null,
+    activeCall: null,
+    lastCheck: null,
+    pendingCelebration: false,
+    appState: "WATCHING",
+  });
   await clearCompletionBadge();
 
   await chrome.alarms.clear(CONFIG.alarms.breakEnd);
   await chrome.alarms.clear(CONFIG.alarms.dwellRecheck);
   await chrome.alarms.clear(CONFIG.alarms.ringTimeout);
   await chrome.alarms.clear(CONFIG.alarms.answerTimeout);
+  await chrome.alarms.clear(CONFIG.alarms.rejectClose);
   await chrome.alarms.clear(CONFIG.alarms.graceEnd);
   await chrome.alarms.clear(CONFIG.alarms.cooldownEnd);
   await chrome.alarms.create(CONFIG.alarms.sessionEnd, { when: endsAt });
@@ -66,67 +66,58 @@ function computeFlushedDriftMs(session: Session, now: number): number {
   return base + delta;
 }
 
-export async function recordDriftStart(host: string): Promise<void> {
-  const state = await getAllStorage();
-  if (!state.session) return;
-  const now = Date.now();
+export function withDriftStart(session: Session, host: string, now = Date.now()): Session {
   const normalizedHost = host.trim().toLowerCase();
-  const existingHosts = state.session.driftedHosts ?? [];
+  const existingHosts = session.driftedHosts ?? [];
   const nextHosts =
     normalizedHost && !existingHosts.includes(normalizedHost) && existingHosts.length < 10
       ? [...existingHosts, normalizedHost]
       : existingHosts;
 
-  await saveSession({
-    ...state.session,
-    driftCount: (state.session.driftCount ?? 0) + 1,
-    driftMs: computeFlushedDriftMs(state.session, now),
+  return {
+    ...session,
+    driftCount: (session.driftCount ?? 0) + 1,
+    driftMs: computeFlushedDriftMs(session, now),
     driftStartedAt: now,
     driftedHosts: nextHosts,
-  });
+  };
 }
 
-export async function flushDriftSpan(): Promise<void> {
-  const state = await getAllStorage();
-  if (!state.session || typeof state.session.driftStartedAt !== "number") return;
-  const now = Date.now();
+export function withFlushedDrift(session: Session, now = Date.now()): Session {
+  if (typeof session.driftStartedAt !== "number") return session;
   const updated: Session = {
-    ...state.session,
-    driftMs: computeFlushedDriftMs(state.session, now),
+    ...session,
+    driftMs: computeFlushedDriftMs(session, now),
   };
   delete updated.driftStartedAt;
-  await saveSession(updated);
+  return updated;
 }
 
-/**
- * Freeze the session countdown while a call is ongoing so the timer never
- * expires mid-conversation.
- */
-export async function pauseTimerForCall(): Promise<void> {
-  const state = await getAllStorage();
-  const session = state.session;
-  if (!session || typeof session.callPausedAt === "number") return;
-
-  const now = Date.now();
+export function withPausedTimer(
+  session: Session,
+  now = Date.now()
+): { session: Session; didPause: boolean } {
+  if (typeof session.callPausedAt === "number") {
+    return { session, didPause: false };
+  }
   const remaining = Math.max(0, session.endsAt - now);
-  await saveSession({
-    ...session,
-    callPausedAt: now,
-    callRemainingMs: remaining,
-  });
-  await chrome.alarms.clear(CONFIG.alarms.sessionEnd);
+  return {
+    session: {
+      ...session,
+      callPausedAt: now,
+      callRemainingMs: remaining,
+    },
+    didPause: true,
+  };
 }
 
-/**
- * Resume the session countdown when a call ends, shifting `endsAt` forward
- * by the exact time spent in the call. Safe to call multiple times (idempotent).
- */
-export async function resumeTimerFromCall(): Promise<void> {
-  const state = await getAllStorage();
-  const session = state.session;
-  if (!session || typeof session.callPausedAt !== "number") return;
-
-  const now = Date.now();
+export function withResumedTimer(
+  session: Session,
+  now = Date.now()
+): { session: Session; nextEndsAt: number | null } {
+  if (typeof session.callPausedAt !== "number") {
+    return { session, nextEndsAt: null };
+  }
   const pausedDuration = Math.max(0, now - session.callPausedAt);
   const remaining = Math.max(
     1_000,
@@ -143,6 +134,83 @@ export async function resumeTimerFromCall(): Promise<void> {
   };
   delete updated.callPausedAt;
   delete updated.callRemainingMs;
+
+  return { session: updated, nextEndsAt };
+}
+
+export function withGrace(
+  session: Session,
+  host: string,
+  now = Date.now()
+): { session: Session; expiry: number } {
+  const expiry = now + CONFIG.graceMs;
+  return {
+    session: {
+      ...session,
+      grace: {
+        ...session.grace,
+        [host.toLowerCase()]: expiry,
+      },
+    },
+    expiry,
+  };
+}
+
+export function withExcuse(
+  session: Session,
+  params: { text: string; host: string; verdict: Verdict },
+  now = Date.now()
+): Session {
+  const entry: Excuse = {
+    at: now,
+    text: params.text,
+    host: params.host,
+    verdict: params.verdict,
+  };
+  return {
+    ...session,
+    excuses: [...session.excuses, entry],
+  };
+}
+
+export async function recordDriftStart(host: string): Promise<void> {
+  const state = await getAllStorage();
+  if (!state.session) return;
+  await saveSession(withDriftStart(state.session, host));
+}
+
+export async function flushDriftSpan(): Promise<void> {
+  const state = await getAllStorage();
+  if (!state.session || typeof state.session.driftStartedAt !== "number") return;
+  await saveSession(withFlushedDrift(state.session));
+}
+
+/**
+ * Freeze the session countdown while a call is ongoing so the timer never
+ * expires mid-conversation.
+ */
+export async function pauseTimerForCall(): Promise<void> {
+  const state = await getAllStorage();
+  const session = state.session;
+  if (!session || typeof session.callPausedAt === "number") return;
+
+  const { session: updated, didPause } = withPausedTimer(session);
+  if (!didPause) return;
+  await saveSession(updated);
+  await chrome.alarms.clear(CONFIG.alarms.sessionEnd);
+}
+
+/**
+ * Resume the session countdown when a call ends, shifting `endsAt` forward
+ * by the exact time spent in the call. Safe to call multiple times (idempotent).
+ */
+export async function resumeTimerFromCall(): Promise<void> {
+  const state = await getAllStorage();
+  const session = state.session;
+  if (!session || typeof session.callPausedAt !== "number") return;
+
+  const { session: updated, nextEndsAt } = withResumedTimer(session);
+  if (nextEndsAt === null) return;
 
   await saveSession(updated);
   await chrome.alarms.create(CONFIG.alarms.sessionEnd, { when: nextEndsAt });
@@ -197,22 +265,22 @@ export async function endSession(options?: { completed?: boolean }): Promise<voi
         breakUsed: session.breakUsed,
         excuses: session.excuses,
       };
-      await saveLastSummary(savedSummary);
     }
 
     const callWindowId = state.activeCall?.callWindowId;
 
     // Clear storage BEFORE removing the call window so chrome.windows.onRemoved
     // does not race and record a spurious "(call closed)" excuse or reset appState.
-    await saveSession(null);
-    await saveSuspect(null);
-    await saveActiveCall(null);
-    await saveCache({});
     await setStorage({
+      ...(savedSummary ? { lastSummary: savedSummary } : {}),
+      session: null,
+      suspect: null,
+      activeCall: null,
+      classifyCache: {},
       lastCheck: null,
       pendingCelebration: Boolean(savedSummary && completed),
+      appState: "IDLE",
     });
-    await setAppState("IDLE");
 
     await chrome.alarms.clearAll();
 
@@ -270,13 +338,16 @@ export async function takeBreak(): Promise<{ ok: boolean; reason?: string; pause
 
   // Clear activeCall and persist PAUSED state BEFORE closing the call window so
   // chrome.windows.onRemoved does not record "(call closed)" or revert appState to WATCHING.
-  await saveSession(updated);
-  await saveSuspect(null);
-  await saveActiveCall(null);
-  await setAppState("PAUSED");
+  await setStorage({
+    session: updated,
+    suspect: null,
+    activeCall: null,
+    appState: "PAUSED",
+  });
   await chrome.alarms.clear(CONFIG.alarms.dwellRecheck);
   await chrome.alarms.clear(CONFIG.alarms.ringTimeout);
   await chrome.alarms.clear(CONFIG.alarms.answerTimeout);
+  await chrome.alarms.clear(CONFIG.alarms.rejectClose);
   await chrome.alarms.create(CONFIG.alarms.breakEnd, { when: pauseEndsAt });
   if (wasInCall) {
     await chrome.alarms.create(CONFIG.alarms.sessionEnd, { when: nextEndsAt });
@@ -302,21 +373,13 @@ export async function resumeFromBreak(): Promise<void> {
 
   const updated: Session = { ...state.session };
   delete updated.pauseEndsAt;
-  await saveSession(updated);
-  await setAppState("WATCHING");
+  await setStorage({ session: updated, appState: "WATCHING" });
 }
 
 export async function grantGrace(host: string): Promise<void> {
   const state = await getAllStorage();
   if (!state.session) return;
-  const expiry = Date.now() + CONFIG.graceMs;
-  const updated: Session = {
-    ...state.session,
-    grace: {
-      ...state.session.grace,
-      [host.toLowerCase()]: expiry,
-    },
-  };
+  const { session: updated, expiry } = withGrace(state.session, host);
   await saveSession(updated);
   await chrome.alarms.create(CONFIG.alarms.graceEnd, { when: expiry });
 }
@@ -328,15 +391,5 @@ export async function recordExcuse(params: {
 }): Promise<void> {
   const state = await getAllStorage();
   if (!state.session) return;
-  const entry: Excuse = {
-    at: Date.now(),
-    text: params.text,
-    host: params.host,
-    verdict: params.verdict,
-  };
-  const updated: Session = {
-    ...state.session,
-    excuses: [...state.session.excuses, entry],
-  };
-  await saveSession(updated);
+  await saveSession(withExcuse(state.session, params));
 }

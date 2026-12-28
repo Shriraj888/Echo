@@ -195,6 +195,8 @@ export function SetupApp() {
   const wordMetaRef = useRef(wordMeta);
   const languageRef = useRef(language);
   const previewUrlRef = useRef<string | null>(null);
+  const takeIdRef = useRef(0);
+  const mountedRef = useRef(true);
   const bulbulAudioRef = useRef<HTMLAudioElement | null>(null);
   const bulbulPreviewCacheRef = useRef<Map<string, { text: string; audioB64: string }>>(new Map());
   const bulbulUrlRef = useRef<string | null>(null);
@@ -202,7 +204,6 @@ export function SetupApp() {
 
   wordMetaRef.current = wordMeta;
   languageRef.current = language;
-  previewUrlRef.current = previewUrl;
   serverStatusRef.current = serverStatus;
 
   async function refreshServerStatus() {
@@ -228,8 +229,10 @@ export function SetupApp() {
   }
 
   useEffect(() => {
+    mountedRef.current = true;
     void (async () => {
       const profile = await getProfile();
+      if (!mountedRef.current) return;
       setExistingProfile(profile);
       if (profile.language) setLanguage(profile.language);
       const active = resolveVoice(profile);
@@ -256,11 +259,17 @@ export function SetupApp() {
     window.addEventListener("focus", onFocus);
 
     return () => {
+      mountedRef.current = false;
+      takeIdRef.current += 1;
       window.removeEventListener("focus", onFocus);
       stopAllTracking();
+      detachAndStopRecorder();
       stopStream();
       stopBulbulPreview();
-      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -318,6 +327,31 @@ export function SetupApp() {
     isRecordingRef.current = false;
   }
 
+  function detachAndStopRecorder() {
+    const rec = recorderRef.current;
+    recorderRef.current = null;
+    if (rec) {
+      rec.ondataavailable = null;
+      rec.onstop = null;
+      if (rec.state !== "inactive") {
+        try {
+          rec.stop();
+        } catch {
+          // Ignore if already stopped
+        }
+      }
+    }
+    chunksRef.current = [];
+  }
+
+  function replacePreviewUrl(nextUrl: string | null) {
+    if (previewUrlRef.current && previewUrlRef.current !== nextUrl) {
+      URL.revokeObjectURL(previewUrlRef.current);
+    }
+    previewUrlRef.current = nextUrl;
+    setPreviewUrl(nextUrl);
+  }
+
   function stopStream() {
     if (streamRef.current) {
       for (const track of streamRef.current.getTracks()) track.stop();
@@ -340,6 +374,7 @@ export function SetupApp() {
 
   function switchVoiceMode(next: VoiceSource) {
     if (next === voiceMode || recording || saving) return;
+    takeIdRef.current += 1;
     setError(null);
     stopBulbulPreview();
     if (next === "bulbul") {
@@ -451,6 +486,7 @@ export function SetupApp() {
   }
 
   function discardRecording(reason: string) {
+    takeIdRef.current += 1;
     discardNextStopRef.current = true;
     finishingRef.current = false;
     setFinishing(false);
@@ -459,14 +495,8 @@ export function SetupApp() {
     stopRecognition();
     isRecordingRef.current = false;
 
-    if (recorderRef.current && recorderRef.current.state !== "inactive") {
-      recorderRef.current.stop();
-    }
-    chunksRef.current = [];
-    if (previewUrlRef.current) {
-      URL.revokeObjectURL(previewUrlRef.current);
-      setPreviewUrl(null);
-    }
+    detachAndStopRecorder();
+    replacePreviewUrl(null);
     setRecordedBlob(null);
     setConditionedWav(null);
     setAudioStats(null);
@@ -654,10 +684,10 @@ export function SetupApp() {
       startMeter(stream);
     }
 
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(null);
-    }
+    takeIdRef.current += 1;
+    const takeId = takeIdRef.current;
+    detachAndStopRecorder();
+    replacePreviewUrl(null);
     setRecordedBlob(null);
     setConditionedWav(null);
     setAudioStats(null);
@@ -685,30 +715,44 @@ export function SetupApp() {
     recorderRef.current = recorder;
 
     recorder.ondataavailable = (ev) => {
-      if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      if (ev.data.size > 0 && takeId === takeIdRef.current) {
+        chunksRef.current.push(ev.data);
+      }
     };
     recorder.onstop = () => {
-      if (discardNextStopRef.current) {
-        chunksRef.current = [];
+      if (!mountedRef.current || discardNextStopRef.current || takeId !== takeIdRef.current) {
+        if (takeId === takeIdRef.current) {
+          chunksRef.current = [];
+        }
         return;
       }
       const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
       setRecordedBlob(blob);
       void prepareStudioVoiceWav(blob, CONFIG.setupWavSampleRate)
         .then(({ wavBlob, stats }) => {
+          if (!mountedRef.current || takeId !== takeIdRef.current) {
+            return;
+          }
+          const nextUrl = URL.createObjectURL(wavBlob);
+          if (!mountedRef.current || takeId !== takeIdRef.current) {
+            URL.revokeObjectURL(nextUrl);
+            return;
+          }
           setConditionedWav(wavBlob);
           setAudioStats(stats);
-          setPreviewUrl((prev) => {
-            if (prev) URL.revokeObjectURL(prev);
-            return URL.createObjectURL(wavBlob);
-          });
+          replacePreviewUrl(nextUrl);
         })
         .catch(() => {
+          if (!mountedRef.current || takeId !== takeIdRef.current) {
+            return;
+          }
           // Fallback preview if offline conditioning fails
-          setPreviewUrl((prev) => {
-            if (prev) URL.revokeObjectURL(prev);
-            return URL.createObjectURL(blob);
-          });
+          const nextUrl = URL.createObjectURL(blob);
+          if (!mountedRef.current || takeId !== takeIdRef.current) {
+            URL.revokeObjectURL(nextUrl);
+            return;
+          }
+          replacePreviewUrl(nextUrl);
         });
     };
 
@@ -730,15 +774,13 @@ export function SetupApp() {
   }
 
   function resetTakeState() {
+    takeIdRef.current += 1;
     setWordIndex(0);
     setCompleted(false);
     setPreviewPlaying(false);
     setFinishing(false);
     setRecordSec(0);
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(null);
-    }
+    replacePreviewUrl(null);
     setRecordedBlob(null);
     setConditionedWav(null);
     setAudioStats(null);
@@ -771,14 +813,17 @@ export function SetupApp() {
     setError(null);
     setSaving(true);
     try {
+      const saveTakeId = takeIdRef.current;
       let wavBlob = conditionedWav;
       let stats = audioStats;
       if (!wavBlob) {
         const prepared = await prepareStudioVoiceWav(recordedBlob, CONFIG.setupWavSampleRate);
         wavBlob = prepared.wavBlob;
         stats = prepared.stats;
-        setConditionedWav(wavBlob);
-        setAudioStats(stats);
+        if (mountedRef.current && saveTakeId === takeIdRef.current) {
+          setConditionedWav(wavBlob);
+          setAudioStats(stats);
+        }
       }
 
       if (stats && stats.durationSec < 5.2) {

@@ -88,16 +88,21 @@ export function PopupApp() {
   }
 
   async function refresh() {
-    const resp = (await chrome.runtime.sendMessage({ type: "GET_STATE" } satisfies RuntimeMessage)) as StorageShape;
+    const resp = (await chrome.runtime.sendMessage({ type: "GET_STATE" } satisfies RuntimeMessage)) as
+      | StorageShape
+      | undefined;
+    if (!resp) return;
     setState(resp);
-    if (!langInitializedRef.current && resp?.profile?.language) {
+    if (!langInitializedRef.current && resp.profile?.language) {
       langInitializedRef.current = true;
       setLanguage(resp.profile.language);
     }
   }
 
   useEffect(() => {
-    void refresh();
+    void refresh().catch((err) => {
+      setStatusError(err instanceof Error ? err.message : "Could not load extension state.");
+    });
     void refreshServerStatus();
     const interval = window.setInterval(() => setNow(Date.now()), 1000);
     const healthInterval = window.setInterval(() => {
@@ -105,8 +110,16 @@ export function PopupApp() {
         void refreshServerStatus();
       }
     }, 30_000);
-    const onChanged = () => {
-      void refresh();
+    const onChanged = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      areaName: string
+    ) => {
+      if (areaName !== "local") return;
+      const keys = Object.keys(changes);
+      if (keys.length === 0 || keys.every((k) => k === "classifyCache")) {
+        return;
+      }
+      void refresh().catch(() => {});
     };
     const onFocus = () => {
       void refreshServerStatus();
@@ -134,6 +147,7 @@ export function PopupApp() {
   const activeVoice = resolveVoice(state.profile);
   const hasVoice = activeVoice !== null;
   const hasClonedVoice = Boolean(state.profile?.voiceId);
+  const pendingDeleteVoiceId = state.profile?.pendingDeleteVoiceId;
   const activeVoiceLabel =
     activeVoice?.source === "bulbul"
       ? activeVoice.speakerName ||
@@ -176,13 +190,23 @@ export function PopupApp() {
     setStatusError(null);
     setBusy(true);
     try {
-      await chrome.runtime.sendMessage({
+      const res = (await chrome.runtime.sendMessage({
         type: "START_SESSION",
         task: task.trim(),
         durationMin,
         language,
-      } satisfies RuntimeMessage);
+      } satisfies RuntimeMessage)) as { ok?: boolean; reason?: string } | undefined;
+      if (!res) {
+        setStatusError("No response from background worker. Please try again.");
+        return;
+      }
+      if (res.ok === false) {
+        setStatusError(res.reason || "Could not start session");
+        return;
+      }
       await refresh();
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : "Could not start session");
     } finally {
       setBusy(false);
     }
@@ -192,22 +216,40 @@ export function PopupApp() {
     setStatusError(null);
     setBusy(true);
     try {
-      const res = (await chrome.runtime.sendMessage({ type: "TAKE_BREAK" } satisfies RuntimeMessage)) as {
-        ok: boolean;
-        reason?: string;
-      };
+      const res = (await chrome.runtime.sendMessage({ type: "TAKE_BREAK" } satisfies RuntimeMessage)) as
+        | { ok: boolean; reason?: string }
+        | undefined;
+      if (!res) {
+        setStatusError("No response from background worker. Please try again.");
+        return;
+      }
       if (!res.ok) setStatusError(res.reason || "Could not start break");
       await refresh();
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : "Could not start break");
     } finally {
       setBusy(false);
     }
   }
 
   async function handleEnd() {
+    setStatusError(null);
     setBusy(true);
     try {
-      await chrome.runtime.sendMessage({ type: "END_SESSION" } satisfies RuntimeMessage);
+      const res = (await chrome.runtime.sendMessage({ type: "END_SESSION" } satisfies RuntimeMessage)) as
+        | { ok?: boolean; reason?: string }
+        | undefined;
+      if (!res) {
+        setStatusError("No response from background worker. Please try again.");
+        return;
+      }
+      if (res.ok === false) {
+        setStatusError(res.reason || "Could not end session");
+        return;
+      }
       await refresh();
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : "Could not end session");
     } finally {
       setBusy(false);
     }
@@ -217,26 +259,72 @@ export function PopupApp() {
     void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
   }
 
-  async function confirmDeleteVoice() {
-    const voiceId = state?.profile?.voiceId;
-    const onlyClone = Boolean(voiceId && activeVoice?.source === "bulbul");
-    deleteDialogRef.current?.close();
+  async function attemptDeleteVoice(voiceId: string | undefined, onlyClone: boolean) {
     setBusy(true);
     setStatusError(null);
     try {
       if (voiceId) {
-        await deleteVoiceApi(voiceId).catch(() => {
-          setStatusError("Removed locally. Retry deleting on Sarvam if server was offline.");
-        });
+        try {
+          await deleteVoiceApi(voiceId);
+        } catch (err) {
+          const detail = err instanceof Error ? err.message : "Server unreachable";
+          try {
+            const failRes = (await chrome.runtime.sendMessage({
+              type: "VOICE_DELETE_FAILED",
+              voiceId,
+              onlyClone,
+            } satisfies RuntimeMessage)) as { ok?: boolean } | undefined;
+            if (!failRes || failRes.ok === false) {
+              setStatusError(
+                `Could not delete voice on Sarvam (${detail}), and failed to save retry state.`
+              );
+              return;
+            }
+            await refresh();
+          } catch (msgErr) {
+            const msgDetail = msgErr instanceof Error ? msgErr.message : "Background error";
+            setStatusError(
+              `Could not delete voice on Sarvam (${detail}), and failed to save retry state (${msgDetail}).`
+            );
+            return;
+          }
+          setStatusError(
+            `Could not delete voice on Sarvam (${detail}). Your voice ID was kept so you can retry when the server is back online.`
+          );
+          return;
+        }
       }
-      await chrome.runtime.sendMessage({
+      const res = (await chrome.runtime.sendMessage({
         type: "VOICE_DELETED",
         onlyClone,
-      } satisfies RuntimeMessage);
+      } satisfies RuntimeMessage)) as { ok?: boolean; reason?: string } | undefined;
+      if (!res) {
+        setStatusError("No response from background worker while updating voice settings.");
+        return;
+      }
+      if (res.ok === false) {
+        setStatusError(res.reason || "Could not update voice settings.");
+        return;
+      }
       await refresh();
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : "Could not delete voice.");
     } finally {
       setBusy(false);
     }
+  }
+
+  async function confirmDeleteVoice() {
+    const voiceId = state?.profile?.voiceId ?? state?.profile?.pendingDeleteVoiceId;
+    const onlyClone = Boolean(voiceId && activeVoice?.source === "bulbul");
+    deleteDialogRef.current?.close();
+    await attemptDeleteVoice(voiceId, onlyClone);
+  }
+
+  async function handleRetryPendingDelete() {
+    if (!pendingDeleteVoiceId) return;
+    const onlyClone = Boolean(activeVoice?.source === "bulbul");
+    await attemptDeleteVoice(pendingDeleteVoiceId, onlyClone);
   }
 
   const summary = state.lastSummary;
@@ -248,8 +336,23 @@ export function PopupApp() {
   async function handleDismissCelebration() {
     setViewingRecap(false);
     if (state?.pendingCelebration) {
-      await chrome.runtime.sendMessage({ type: "DISMISS_CELEBRATION" } satisfies RuntimeMessage);
-      await refresh();
+      setStatusError(null);
+      try {
+        const res = (await chrome.runtime.sendMessage({
+          type: "DISMISS_CELEBRATION",
+        } satisfies RuntimeMessage)) as { ok?: boolean; reason?: string } | undefined;
+        if (!res) {
+          setStatusError("No response from background worker. Please try again.");
+          return;
+        }
+        if (res.ok === false) {
+          setStatusError(res.reason || "Could not dismiss recap.");
+          return;
+        }
+        await refresh();
+      } catch (err) {
+        setStatusError(err instanceof Error ? err.message : "Could not dismiss recap.");
+      }
     }
   }
 
@@ -572,6 +675,28 @@ export function PopupApp() {
               End
             </button>
           </div>
+        </div>
+      )}
+
+      {pendingDeleteVoiceId && (
+        <div
+          className="status-note status-note-coral small"
+          role="alert"
+          style={{ alignItems: "center", justifyContent: "space-between" }}
+        >
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 8, minWidth: 0 }}>
+            <AlertIcon size={14} />
+            <span>Voice delete pending on Sarvam. Retry when server is online.</span>
+          </div>
+          <button
+            type="button"
+            className="btn-ghost-wash"
+            disabled={busy}
+            style={{ padding: "4px 10px", fontSize: 12, borderRadius: 9999, flexShrink: 0 }}
+            onClick={() => void handleRetryPendingDelete()}
+          >
+            {busy ? "Retrying…" : "Retry"}
+          </button>
         </div>
       )}
 

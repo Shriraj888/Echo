@@ -159,19 +159,12 @@ function generateRingWav() {
 
 async function main() {
   const iconsDir = join(extRoot, "public", "icons");
-  const fallbackDir = join(extRoot, "public", "fallback");
   await mkdir(iconsDir, { recursive: true });
-  await mkdir(fallbackDir, { recursive: true });
 
   for (const size of [16, 48, 128]) {
     await writeFile(join(iconsDir, `icon${size}.png`), renderIconPng(size));
   }
   await writeFile(join(extRoot, "public", "ring.wav"), generateRingWav());
-  await writeFile(
-    join(fallbackDir, "README.txt"),
-    "Optional pre-recorded fallback WAV clips for offline/API-failure playback.\n" +
-      "Supported filenames: opening1.wav, opening2.wav, accept.wav, reject.wav, repeat.wav, fallbackProbe.wav\n"
-  );
   console.log("[echo-extension] generated icons and ring.wav in extension/public/");
 }
 

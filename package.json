@@ -7,6 +7,6 @@
     "dev": "npm --prefix server run dev",
     "build": "npm --prefix server run build && npm --prefix extension run build",
     "typecheck": "npm --prefix server run typecheck && npm --prefix extension run typecheck",
-    "test": "npm --prefix server test"
+    "test": "npm --prefix server test && npm --prefix server exec -- tsx --test extension/tests/extension.test.ts"
   }
 }

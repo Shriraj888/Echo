@@ -48,6 +48,33 @@ export async function getAllStorage(): Promise<StorageShape> {
   ]);
 }
 
+export const MAX_CLASSIFY_CACHE_ENTRIES = 200;
+
+export function pruneClassifyCache(
+  cache: Record<string, ClassifyCacheEntry>,
+  maxEntries = MAX_CLASSIFY_CACHE_ENTRIES
+): Record<string, ClassifyCacheEntry> {
+  if (maxEntries <= 0) return {};
+  const entries = Object.entries(cache);
+  if (entries.length <= maxEntries) return cache;
+  entries.sort((a, b) => b[1].at - a[1].at);
+  return Object.fromEntries(entries.slice(0, maxEntries));
+}
+
+export async function getUiStorage(): Promise<Omit<StorageShape, "classifyCache">> {
+  return getStorage([
+    "profile",
+    "session",
+    "appState",
+    "suspect",
+    "activeCall",
+    "backoffUntil",
+    "lastSummary",
+    "pendingCelebration",
+    "lastCheck",
+  ]);
+}
+
 export async function setStorage(partial: Partial<StorageShape>): Promise<void> {
   await chrome.storage.local.set(partial);
 }
@@ -81,7 +108,7 @@ export async function saveActiveCall(activeCall: ActiveCall | null): Promise<voi
 }
 
 export async function saveCache(classifyCache: Record<string, ClassifyCacheEntry>): Promise<void> {
-  await setStorage({ classifyCache });
+  await setStorage({ classifyCache: pruneClassifyCache(classifyCache) });
 }
 
 export async function saveLastSummary(lastSummary: SessionSummary | null): Promise<void> {

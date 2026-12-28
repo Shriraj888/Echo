@@ -3193,7 +3193,9 @@ dialog.echo-dialog[open]::backdrop {
   color: var(--ink);
 }
 
-.set2-mode-btn[aria-pressed="true"] {
+.set2-mode-btn[aria-pressed="true"],
+.set2-mode-btn[aria-pressed="true"]:hover:not(:disabled) {
+  background: transparent;
   color: var(--btn-ink);
 }
 

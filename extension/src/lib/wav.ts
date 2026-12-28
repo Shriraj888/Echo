@@ -213,11 +213,6 @@ export async function prepareStudioVoiceWav(
   };
 }
 
-export async function blobToMonoWav(blob: Blob, targetSampleRate = 24000): Promise<Blob> {
-  const prepared = await prepareStudioVoiceWav(blob, targetSampleRate);
-  return prepared.wavBlob;
-}
-
 export function encodePcm16Wav(samples: Float32Array, sampleRate: number): Blob {
   const dataBytes = samples.length * 2;
   const buffer = new ArrayBuffer(44 + dataBytes);

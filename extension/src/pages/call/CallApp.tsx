@@ -54,11 +54,13 @@ export function CallApp() {
   const listenTimerRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const answeredRef = useRef(false);
   const ringActionBusyRef = useRef(false);
-  const rejectStartedRef = useRef(false);
-  const acceptStartedRef = useRef(false);
+  const rejectStartedCallIdRef = useRef<string | null>(null);
+  const acceptStartedCallIdRef = useRef<string | null>(null);
   const lastPlayedKeyRef = useRef("");
+  const listeningStartedKeyRef = useRef("");
+  const startingListeningRef = useRef(false);
+  const listenGenRef = useRef(0);
   const typeModeRef = useRef(false);
   const activeCallIdRef = useRef<string | null>(null);
   const activeCallPhaseRef = useRef<ActiveCall["phase"] | null>(null);
@@ -107,23 +109,41 @@ export function CallApp() {
   }, [call?.phase]);
 
   useEffect(() => {
-    if (!call || !answeredRef.current) return;
-    if (call.phase === "SPEAKING" && call.round === 1 && !call.needsRepeat && call.opening) {
+    if (!call || call.phase !== "SPEAKING") return;
+    const listenKey = `${call.id}:listen:${call.round}:${call.needsRepeat ? "r" : "p"}`;
+    if (call.round === 1 && !call.needsRepeat && call.opening) {
       const key = `${call.id}:opening`;
       if (lastPlayedKeyRef.current !== key) {
         lastPlayedKeyRef.current = key;
-        void playLineThenListen(call.id, call.opening);
+        void playLineThenListen(call.id, call.opening, listenKey);
       }
     }
-    if (call.phase === "SPEAKING" && (call.round === 2 || call.needsRepeat) && call.reply) {
+    if ((call.round === 2 || call.needsRepeat) && call.reply) {
       const key = `${call.id}:probe:${call.round}:${call.needsRepeat ? "r" : "p"}`;
       if (lastPlayedKeyRef.current !== key) {
         lastPlayedKeyRef.current = key;
-        void playLineThenListen(call.id, call.reply);
+        void playLineThenListen(call.id, call.reply, listenKey);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [call?.phase, call?.opening, call?.reply, call?.round, call?.needsRepeat]);
+  }, [call?.id, call?.phase, call?.opening, call?.reply, call?.round, call?.needsRepeat]);
+
+  useEffect(() => {
+    if (!call || call.phase !== "LISTENING") return;
+    const listenKey = `${call.id}:listen:${call.round}:${call.needsRepeat ? "r" : "p"}`;
+    if (listeningStartedKeyRef.current === listenKey) return;
+    listeningStartedKeyRef.current = listenKey;
+
+    const line = call.round === 2 || call.needsRepeat ? call.reply : call.opening;
+    if (line?.text) {
+      setCaption((cur) => cur || line.text);
+    }
+
+    if (!typeModeRef.current) {
+      void startListening();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [call?.id, call?.phase, call?.round, call?.needsRepeat, call?.opening, call?.reply]);
 
   useEffect(() => {
     if (!call || call.phase !== "LISTENING" || !call.answerDeadlineAt) return;
@@ -137,8 +157,8 @@ export function CallApp() {
   }, [call?.phase, call?.answerDeadlineAt]);
 
   useEffect(() => {
-    if (!call || call.phase !== "ACCEPT" || acceptStartedRef.current) return;
-    acceptStartedRef.current = true;
+    if (!call || call.phase !== "ACCEPT" || acceptStartedCallIdRef.current === call.id) return;
+    acceptStartedCallIdRef.current = call.id;
     cleanupRecording();
     if (call.reply) {
       setCaption(call.reply.text);
@@ -159,20 +179,25 @@ export function CallApp() {
       }, CONFIG.acceptAutoCloseMs);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [call?.phase]);
+  }, [call?.id, call?.phase]);
 
   useEffect(() => {
-    if (!call || call.phase !== "REJECT" || rejectStartedRef.current) return;
-    rejectStartedRef.current = true;
+    if (!call || call.phase !== "REJECT" || rejectStartedCallIdRef.current === call.id) return;
+    rejectStartedCallIdRef.current = call.id;
     cleanupRecording();
 
     let cancelled = false;
     let intervalId: number | undefined;
 
+    const getCloseAt = () =>
+      typeof call.closeAt === "number" && Number.isFinite(call.closeAt)
+        ? call.closeAt
+        : Date.now() + CONFIG.rejectCountdownSec * 1000;
+
     const startCountdown = () => {
       if (cancelled) return;
+      const closeAt = getCloseAt();
       setRejectCountdownActive(true);
-      const closeAt = Date.now() + CONFIG.rejectCountdownSec * 1000;
       const tick = () => {
         if (cancelled) return false;
         const left = Math.max(0, Math.ceil((closeAt - Date.now()) / 1000));
@@ -186,10 +211,11 @@ export function CallApp() {
         }
         return true;
       };
-      tick();
+      if (!tick()) return;
       intervalId = window.setInterval(() => {
         if (!tick() && intervalId !== undefined) {
           window.clearInterval(intervalId);
+          intervalId = undefined;
         }
       }, 250);
     };
@@ -197,7 +223,7 @@ export function CallApp() {
     if (call.reply?.audioB64) {
       setCaption(call.reply.text);
       setRejectCountdownActive(false);
-      setRejectSecLeft(CONFIG.rejectCountdownSec);
+      setRejectSecLeft(Math.max(0, Math.ceil((getCloseAt() - Date.now()) / 1000)));
       void playAudioOnly(call.reply).finally(startCountdown);
     } else {
       if (call.reply) {
@@ -211,7 +237,7 @@ export function CallApp() {
       if (intervalId !== undefined) window.clearInterval(intervalId);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [call?.phase]);
+  }, [call?.id, call?.phase]);
 
   function stopRinging() {
     if (ringAudioRef.current) {
@@ -233,6 +259,8 @@ export function CallApp() {
   }
 
   function cleanupRecording() {
+    listenGenRef.current += 1;
+    startingListeningRef.current = false;
     if (listenTimerRef.current !== null) {
       window.clearInterval(listenTimerRef.current);
       listenTimerRef.current = null;
@@ -283,7 +311,7 @@ export function CallApp() {
     });
   }
 
-  async function playLineThenListen(callId: string, line: SpokenLine) {
+  async function playLineThenListen(callId: string, line: SpokenLine, listenKey: string) {
     setCaption(line.text);
     await playAudioOnly(line);
     // Bail out if the call ended, changed, or left SPEAKING while audio played.
@@ -295,18 +323,32 @@ export function CallApp() {
       callId,
       phase: "LISTENING",
     } satisfies RuntimeMessage);
-    if (!typeModeRef.current && activeCallIdRef.current === callId) {
+    if (
+      !typeModeRef.current &&
+      activeCallIdRef.current === callId &&
+      (activeCallPhaseRef.current === "SPEAKING" || activeCallPhaseRef.current === "LISTENING")
+    ) {
+      listeningStartedKeyRef.current = listenKey;
       await startListening();
     }
   }
 
   async function startListening() {
+    if (startingListeningRef.current || streamRef.current || recorderRef.current) {
+      return;
+    }
+    const gen = ++listenGenRef.current;
+    startingListeningRef.current = true;
     setMicError(null);
     chunksRef.current = [];
     setListenSecLeft(CONFIG.maxRecordSec);
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (gen !== listenGenRef.current || typeModeRef.current) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
       streamRef.current = stream;
 
       const ctx = new AudioContext();
@@ -353,9 +395,14 @@ export function CallApp() {
         }
       }, 200);
     } catch {
+      if (gen !== listenGenRef.current) return;
       cleanupRecording();
       setMicError("Mic unavailable — type your excuse below.");
       setTypeMode(true);
+    } finally {
+      if (gen === listenGenRef.current) {
+        startingListeningRef.current = false;
+      }
     }
   }
 
@@ -413,7 +460,6 @@ export function CallApp() {
   async function handleAnswer() {
     if (!call || ringActionBusyRef.current) return;
     ringActionBusyRef.current = true;
-    answeredRef.current = true;
     stopRinging();
     try {
       await chrome.runtime.sendMessage({
@@ -527,6 +573,11 @@ export function CallApp() {
     frameAccent = "coral";
   }
 
+  const fallbackCaption =
+    call.round === 2 || call.needsRepeat
+      ? call.reply?.text || call.opening?.text
+      : call.opening?.text;
+
   const ringOffset =
     RING_CIRCUMFERENCE * (1 - Math.max(0, Math.min(1, rejectSecLeft / CONFIG.rejectCountdownSec)));
 
@@ -603,7 +654,7 @@ export function CallApp() {
               </div>
             )}
             <div className="caption-box" aria-live="polite">
-              {caption || call.opening?.text || "Connecting…"}
+              {caption || fallbackCaption || "Connecting…"}
             </div>
             {((call.round === 1 && !call.needsRepeat && call.opening?.fallbackVoice) ||
               ((call.round === 2 || call.needsRepeat) && call.reply?.fallbackVoice)) && (

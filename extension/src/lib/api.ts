@@ -344,6 +344,14 @@ export async function judgeExcuseApi(params: {
   } catch (err) {
     // Fail open per TRD: accept and show "I couldn't judge that"
     const rateLimited = err instanceof ApiError && err.status === 429;
+    if (err instanceof ApiError && err.status >= 400 && err.status < 500 && !rateLimited) {
+      console.error("[echo] /api/judge client error", {
+        status: err.status,
+        message: err.message,
+        ...(err.code ? { code: err.code } : {}),
+        ...(err.failureReasons !== undefined ? { failureReasons: err.failureReasons } : {}),
+      });
+    }
     const text = JUDGE_FAILED_LINES[params.language] ?? JUDGE_FAILED_LINES["en-IN"];
     return {
       transcript: params.typedExcuse ?? "",

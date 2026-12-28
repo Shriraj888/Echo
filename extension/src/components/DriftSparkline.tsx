@@ -4,6 +4,24 @@ import { ActivityRibbon, type ActivityPoint } from "./ActivityRibbon";
 
 const DRIFT_THRESHOLD_PCT = 65;
 
+const SAFE_RASTER_DATA_IMAGE_RE =
+  /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)(?:;[a-z0-9=+-]+)*,/i;
+
+function isSafeFaviconUrl(url?: string): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.toLowerCase().startsWith("data:")) {
+    return SAFE_RASTER_DATA_IMAGE_RE.test(trimmed);
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function labelText(label: TabLabel): string {
   if (label === "on_task") return "on task";
   if (label === "drifting") return "drifting";
@@ -114,14 +132,15 @@ export function DriftReadout({ lastCheck }: { lastCheck: LastCheck }) {
     ? undefined
     : (activePoint.favIconUrl ??
       (activePoint.host === lastCheck.host ? lastCheck.favIconUrl : undefined));
+  const safeFavIconUrl = isSafeFaviconUrl(displayFavIcon) ? displayFavIcon!.trim() : undefined;
 
   useEffect(() => {
     setIconFailed(false);
-  }, [displayFavIcon]);
+  }, [safeFavIconUrl]);
 
   const { sub, name, tld } = splitHost(displayHost);
   const initial = (name || displayHost || "?").charAt(0).toUpperCase();
-  const showFavicon = Boolean(displayFavIcon && !iconFailed);
+  const showFavicon = Boolean(safeFavIconUrl && !iconFailed);
   const color = colorForLabel(activePoint.label);
   const cleanTitle =
     displayTitle && displayTitle.trim().toLowerCase() !== displayHost.toLowerCase()
@@ -163,7 +182,7 @@ export function DriftReadout({ lastCheck }: { lastCheck: LastCheck }) {
           <div className="pop2-drift-site">
             {showFavicon ? (
               <img
-                src={displayFavIcon}
+                src={safeFavIconUrl}
                 alt=""
                 width={14}
                 height={14}

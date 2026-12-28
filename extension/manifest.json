@@ -10,9 +10,8 @@
     "sidePanel"
   ],
   "host_permissions": [
-    "<all_urls>",
-    "http://localhost:8787/*",
-    "http://127.0.0.1:8787/*"
+    "http://127.0.0.1:8787/*",
+    "http://localhost:8787/*"
   ],
   "background": {
     "service_worker": "service-worker.js",

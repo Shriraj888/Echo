@@ -2,14 +2,15 @@ import { classifyTabApi } from "../lib/api";
 import { CONFIG } from "../lib/config";
 import {
   getAllStorage,
+  getUiStorage,
   saveCache,
   saveProfile,
   saveSuspect,
-  setAppState,
   setStorage,
 } from "../lib/storage";
-import { hasConfiguredVoice, type RuntimeMessage, type SuspectState, type TabContext } from "../lib/types";
+import { hasConfiguredVoice, type Profile, type RuntimeMessage, type SuspectState, type TabContext } from "../lib/types";
 import {
+  canTransitionCallPhase,
   clearOrphanedCall,
   executeRejectClose,
   finishAcceptCall,
@@ -33,13 +34,22 @@ import {
 import {
   dismissCelebration,
   endSession,
-  flushDriftSpan,
-  recordDriftStart,
   resumeFromBreak,
-  resumeTimerFromCall,
   startSession,
   takeBreak,
+  withDriftStart,
+  withFlushedDrift,
 } from "./session";
+
+const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpe?g|webp|gif|x-icon|vnd\.microsoft\.icon|bmp|avif);/i;
+
+function sanitizeFavIconUrl(raw?: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (/^https:\/\//i.test(trimmed)) return trimmed;
+  if (SAFE_DATA_IMAGE_RE.test(trimmed)) return trimmed;
+  return undefined;
+}
 
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 let dwellTimer: ReturnType<typeof setTimeout> | undefined;
@@ -58,17 +68,25 @@ function clearPendingTimers(): void {
 async function reconcileState(): Promise<void> {
   const state = await getAllStorage();
 
-  // Clear orphaned activeCall if its Chrome popup window no longer exists
-  // (e.g. after browser restart or crash).
+  // Finalize any REJECT call whose closeAt has passed before orphan-window checks
+  // so a crashed/throttled call window cannot leave activeCall stuck in REJECT.
   if (state.activeCall) {
-    const winId = state.activeCall.callWindowId;
-    if (winId !== undefined) {
-      const win = await chrome.windows.get(winId).catch(() => null);
-      if (!win) {
+    if (
+      state.activeCall.phase === "REJECT" &&
+      typeof state.activeCall.closeAt === "number" &&
+      Date.now() >= state.activeCall.closeAt
+    ) {
+      await executeRejectClose(state.activeCall.id);
+    } else {
+      const winId = state.activeCall.callWindowId;
+      if (winId !== undefined) {
+        const win = await chrome.windows.get(winId).catch(() => null);
+        if (!win) {
+          await clearOrphanedCall(state.activeCall.id);
+        }
+      } else if (Date.now() > state.activeCall.ringDeadlineAt + 60_000) {
         await clearOrphanedCall(state.activeCall.id);
       }
-    } else if (Date.now() > state.activeCall.ringDeadlineAt + 60_000) {
-      await clearOrphanedCall(state.activeCall.id);
     }
   }
 
@@ -92,12 +110,18 @@ async function clearSuspectState(): Promise<void> {
   }
   await chrome.alarms.clear(CONFIG.alarms.dwellRecheck);
   const state = await getAllStorage();
+  const patch: Partial<typeof state> = {};
   if (state.suspect) {
-    await flushDriftSpan();
-    await saveSuspect(null);
+    patch.suspect = null;
+    if (state.session) {
+      patch.session = withFlushedDrift(state.session);
+    }
   }
   if (state.appState === "SUSPECT" && state.session) {
-    await setAppState("WATCHING");
+    patch.appState = "WATCHING";
+  }
+  if (Object.keys(patch).length > 0) {
+    await setStorage(patch);
   }
 }
 
@@ -270,13 +294,7 @@ async function evaluateActiveTab(): Promise<void> {
     else note = "Calling in 20s";
   }
 
-  const safeFavIconUrl =
-    typeof activeTab.favIconUrl === "string" &&
-    (activeTab.favIconUrl.startsWith("https://") ||
-      activeTab.favIconUrl.startsWith("http://") ||
-      activeTab.favIconUrl.startsWith("data:image/"))
-      ? activeTab.favIconUrl
-      : undefined;
+  const safeFavIconUrl = sanitizeFavIconUrl(activeTab.favIconUrl);
 
   const shortTitle = tabContext.title ? tabContext.title.slice(0, 80) : undefined;
   const checkAt = Date.now();
@@ -350,17 +368,24 @@ async function evaluateActiveTab(): Promise<void> {
     return;
   }
 
+  const now = Date.now();
   const suspect: SuspectState = {
     tabId: activeTab.id,
     windowId: activeTab.windowId,
     tab: tabContext,
-    since: Date.now(),
+    since: now,
     pDrift,
   };
-  await recordDriftStart(tabContext.host);
-  await saveSuspect(suspect);
-  await setAppState("SUSPECT");
+  await setStorage({
+    ...(latest.session ? { session: withDriftStart(latest.session, tabContext.host, now) } : {}),
+    suspect,
+    appState: "SUSPECT",
+  });
 
+  // MV3 lifecycle trade-off (ECHO-10): keep the 20 s user-facing dwell via in-memory
+  // setTimeout while the worker is alive. Chrome MV3 clamps chrome.alarms delays to a
+  // 30 s minimum floor (delayInMinutes: 0.5), so the backup alarm only catches cases
+  // where the service worker is suspended mid-dwell (firing up to ~10 s later).
   if (dwellTimer) clearTimeout(dwellTimer);
   dwellTimer = setTimeout(() => {
     void fireDwellIfStillSuspect();
@@ -424,6 +449,18 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     void handleRingTimeout();
   } else if (alarm.name === CONFIG.alarms.answerTimeout) {
     void handleAnswerTimeout();
+  } else if (alarm.name === CONFIG.alarms.rejectClose) {
+    void (async () => {
+      const state = await getAllStorage();
+      const call = state.activeCall;
+      if (!call || call.phase !== "REJECT" || typeof call.closeAt !== "number") return;
+      if (Date.now() >= call.closeAt) {
+        await executeRejectClose(call.id);
+        scheduleEvaluation();
+      } else {
+        await chrome.alarms.create(CONFIG.alarms.rejectClose, { delayInMinutes: 0.5 });
+      }
+    })();
   } else if (
     alarm.name === CONFIG.alarms.graceEnd ||
     alarm.name === CONFIG.alarms.cooldownEnd
@@ -437,7 +474,7 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
     switch (message.type) {
       case "GET_STATE": {
         await reconcileState();
-        sendResponse(await getAllStorage());
+        sendResponse(await getUiStorage());
         return;
       }
       case "START_SESSION": {
@@ -480,17 +517,33 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
       }
       case "CALL_PHASE": {
         const state = await getAllStorage();
-        if (state.activeCall && state.activeCall.id === message.callId) {
+        const call = state.activeCall;
+        if (call && call.id === message.callId) {
+          const isAllowedClientForward =
+            (call.phase === "SPEAKING" && message.phase === "LISTENING") ||
+            ((call.phase === "SPEAKING" || call.phase === "LISTENING") &&
+              message.phase === "JUDGING");
+          if (
+            !isAllowedClientForward ||
+            !canTransitionCallPhase(call.phase, message.phase)
+          ) {
+            console.warn(
+              `[echo] Ignoring invalid CALL_PHASE transition ${call.phase} -> ${message.phase} for ${call.id}`
+            );
+            sendResponse({ ok: false, error: "Invalid phase transition" });
+            return;
+          }
+
           if (message.phase === "LISTENING") {
             const answerDeadlineAt = Date.now() + CONFIG.answerTimeoutMs;
             await chrome.alarms.create(CONFIG.alarms.answerTimeout, { when: answerDeadlineAt });
             await setStorage({
-              activeCall: { ...state.activeCall, phase: message.phase, answerDeadlineAt },
+              activeCall: { ...call, phase: message.phase, answerDeadlineAt },
             });
           } else {
             await chrome.alarms.clear(CONFIG.alarms.answerTimeout);
             await setStorage({
-              activeCall: { ...state.activeCall, phase: message.phase, answerDeadlineAt: undefined },
+              activeCall: { ...call, phase: message.phase, answerDeadlineAt: undefined },
             });
           }
         }
@@ -533,6 +586,7 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
           const next = { ...current };
           delete next.voiceId;
           delete next.consentAt;
+          delete next.pendingDeleteVoiceId;
           await saveProfile(next);
           if (!hasConfiguredVoice(next)) {
             clearPendingTimers();
@@ -543,6 +597,17 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
           await saveProfile({});
           await endSession();
         }
+        sendResponse({ ok: true });
+        return;
+      }
+      case "VOICE_DELETE_FAILED": {
+        const current = (await getAllStorage()).profile;
+        const next: Profile = {
+          ...current,
+          voiceId: current.voiceId || message.voiceId,
+          pendingDeleteVoiceId: message.voiceId,
+        };
+        await saveProfile(next);
         sendResponse({ ok: true });
         return;
       }

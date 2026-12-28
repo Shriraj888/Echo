@@ -1,14 +1,43 @@
 import { fetchOpeningApi } from "../lib/api";
 import { CONFIG } from "../lib/config";
-import { getAllStorage, saveActiveCall, saveSession, saveSuspect, setAppState, setStorage } from "../lib/storage";
+import { getAllStorage, saveActiveCall, setStorage } from "../lib/storage";
 import { resolveVoice, type ActiveCall, type LanguageCode, type SuspectState } from "../lib/types";
 import {
-  flushDriftSpan,
-  grantGrace,
-  pauseTimerForCall,
-  recordExcuse,
-  resumeTimerFromCall,
+  withExcuse,
+  withFlushedDrift,
+  withGrace,
+  withPausedTimer,
+  withResumedTimer,
 } from "./session";
+
+const ALLOWED_CALL_PHASE_TRANSITIONS: Record<
+  ActiveCall["phase"],
+  readonly ActiveCall["phase"][]
+> = {
+  RINGING: ["SPEAKING", "LISTENING", "ACCEPT", "REJECT"],
+  SPEAKING: ["SPEAKING", "LISTENING", "JUDGING", "REJECT"],
+  LISTENING: ["LISTENING", "JUDGING", "REJECT"],
+  JUDGING: ["SPEAKING", "LISTENING", "ACCEPT", "REJECT"],
+  ACCEPT: [],
+  REJECT: [],
+};
+
+/**
+ * Pure phase transition guard.
+ * Terminal phases ("ACCEPT", "REJECT") cannot transition to any other phase (or back to themselves).
+ */
+export function canTransitionCallPhase(
+  from: ActiveCall["phase"],
+  to: ActiveCall["phase"]
+): boolean {
+  return ALLOWED_CALL_PHASE_TRANSITIONS[from].includes(to);
+}
+
+async function scheduleRejectCloseBackupAlarm(): Promise<void> {
+  // MV3 alarms have a 30 s minimum floor; this backup guarantees a dead/throttled
+  // call popup cannot leave activeCall stuck in REJECT indefinitely.
+  await chrome.alarms.create(CONFIG.alarms.rejectClose, { delayInMinutes: 0.5 });
+}
 
 const NO_ANSWER_TEXT: Record<LanguageCode, string> = {
   "en-IN": "No answer. Closing it.",
@@ -100,21 +129,26 @@ export async function initiateCall(suspect: SuspectState): Promise<ActiveCall | 
 
   // Flush drift duration BEFORE freezing the timer for the call so call time
   // is never double-counted as drift time in the session summary.
-  await flushDriftSpan();
-  const afterFlush = await getAllStorage();
-  const session = afterFlush.session;
-  if (!session || afterFlush.activeCall) return null;
+  const flushedSession = withFlushedDrift(state.session, now);
+  const { session: pausedSession, didPause } = withPausedTimer(
+    {
+      ...flushedSession,
+      callsMade: callNumber,
+      lastCallAt: now,
+    },
+    now
+  );
 
-  // Increment session call count and lastCallAt immediately so limits hold even across SW restarts.
-  await saveSession({
-    ...session,
-    callsMade: callNumber,
-    lastCallAt: now,
+  // Batch all transition state into a single atomic storage write.
+  await setStorage({
+    session: pausedSession,
+    suspect: null,
+    activeCall: call,
+    appState: "RINGING",
   });
-  await saveSuspect(null);
-  await saveActiveCall(call);
-  await pauseTimerForCall();
-  await setAppState("RINGING");
+  if (didPause) {
+    await chrome.alarms.clear(CONFIG.alarms.sessionEnd);
+  }
   await chrome.alarms.create(CONFIG.alarms.ringTimeout, { when: call.ringDeadlineAt });
   await chrome.alarms.create(CONFIG.alarms.cooldownEnd, { when: now + CONFIG.cooldownMs });
 
@@ -136,17 +170,27 @@ export async function initiateCall(suspect: SuspectState): Promise<ActiveCall | 
   } catch {
     await chrome.alarms.clear(CONFIG.alarms.ringTimeout);
     await chrome.alarms.clear(CONFIG.alarms.cooldownEnd);
-    await saveActiveCall(null);
-    await resumeTimerFromCall();
     const rolledBack = (await getAllStorage()).session;
     if (rolledBack) {
-      await saveSession({
+      const { session: resumedSession, nextEndsAt } = withResumedTimer({
         ...rolledBack,
         callsMade: prevCallsMade,
         lastCallAt: prevLastCallAt,
       });
+      await setStorage({
+        activeCall: null,
+        session: resumedSession,
+        appState: "WATCHING",
+      });
+      if (nextEndsAt !== null) {
+        await chrome.alarms.create(CONFIG.alarms.sessionEnd, { when: nextEndsAt });
+      }
+    } else {
+      await setStorage({
+        activeCall: null,
+        appState: "WATCHING",
+      });
     }
-    await setAppState("WATCHING");
     return null;
   }
 
@@ -179,22 +223,28 @@ export async function handleRingTimeout(): Promise<void> {
   const call = state.activeCall;
   if (!call || call.phase !== "RINGING") return;
 
-  await recordExcuse({
-    text: "(no answer)",
-    host: call.tab.host,
-    verdict: "reject",
-  });
-
   const rejectText = NO_ANSWER_TEXT[call.language] ?? NO_ANSWER_TEXT["en-IN"];
+  const closeAt = Date.now() + CONFIG.rejectCountdownSec * 1000;
+  const nextSession = state.session
+    ? withExcuse(state.session, {
+        text: "(no answer)",
+        host: call.tab.host,
+        verdict: "reject",
+      })
+    : undefined;
 
-  await saveActiveCall({
-    ...call,
-    phase: "REJECT",
-    verdict: "reject",
-    reply: { text: rejectText, audioB64: "", fallback: true },
-    closeAt: Date.now() + CONFIG.rejectCountdownSec * 1000,
+  await setStorage({
+    ...(nextSession ? { session: nextSession } : {}),
+    activeCall: {
+      ...call,
+      phase: "REJECT",
+      verdict: "reject",
+      reply: { text: rejectText, audioB64: "", fallback: true },
+      closeAt,
+    },
+    appState: "CLOSING",
   });
-  await setAppState("CLOSING");
+  await scheduleRejectCloseBackupAlarm();
 }
 
 export async function clearOrphanedCall(callId?: string): Promise<void> {
@@ -203,10 +253,24 @@ export async function clearOrphanedCall(callId?: string): Promise<void> {
   if (callId && state.activeCall.id !== callId) return;
   await chrome.alarms.clear(CONFIG.alarms.ringTimeout);
   await chrome.alarms.clear(CONFIG.alarms.answerTimeout);
-  await flushDriftSpan();
-  await saveActiveCall(null);
-  await resumeTimerFromCall();
-  await setAppState(state.session ? "WATCHING" : "IDLE");
+  await chrome.alarms.clear(CONFIG.alarms.rejectClose);
+
+  let nextSession = state.session;
+  let nextEndsAt: number | null = null;
+  if (nextSession) {
+    const resumed = withResumedTimer(withFlushedDrift(nextSession));
+    nextSession = resumed.session;
+    nextEndsAt = resumed.nextEndsAt;
+  }
+
+  await setStorage({
+    activeCall: null,
+    ...(nextSession ? { session: nextSession } : {}),
+    appState: state.session ? "WATCHING" : "IDLE",
+  });
+  if (nextEndsAt !== null) {
+    await chrome.alarms.create(CONFIG.alarms.sessionEnd, { when: nextEndsAt });
+  }
 }
 
 export async function handleAnswerTimeout(): Promise<void> {
@@ -214,23 +278,29 @@ export async function handleAnswerTimeout(): Promise<void> {
   const call = state.activeCall;
   if (!call || call.phase !== "LISTENING") return;
 
-  await recordExcuse({
-    text: "(no answer)",
-    host: call.tab.host,
-    verdict: "reject",
-  });
-
   const rejectText = TIME_UP_TEXT[call.language] ?? TIME_UP_TEXT["en-IN"];
+  const closeAt = Date.now() + CONFIG.rejectCountdownSec * 1000;
+  const nextSession = state.session
+    ? withExcuse(state.session, {
+        text: "(no answer)",
+        host: call.tab.host,
+        verdict: "reject",
+      })
+    : undefined;
 
-  await saveActiveCall({
-    ...call,
-    phase: "REJECT",
-    verdict: "reject",
-    reply: { text: rejectText, audioB64: "", fallback: true },
-    closeAt: Date.now() + CONFIG.rejectCountdownSec * 1000,
-    answerDeadlineAt: undefined,
+  await setStorage({
+    ...(nextSession ? { session: nextSession } : {}),
+    activeCall: {
+      ...call,
+      phase: "REJECT",
+      verdict: "reject",
+      reply: { text: rejectText, audioB64: "", fallback: true },
+      closeAt,
+      answerDeadlineAt: undefined,
+    },
+    appState: "CLOSING",
   });
-  await setAppState("CLOSING");
+  await scheduleRejectCloseBackupAlarm();
 }
 
 function getCallClosedText(language: ActiveCall["language"]): string {
@@ -246,10 +316,22 @@ export async function handleCallWindowClosed(windowId: number): Promise<void> {
   await chrome.alarms.clear(CONFIG.alarms.answerTimeout);
 
   if (call.phase === "ACCEPT" || !state.session) {
-    await flushDriftSpan();
-    await saveActiveCall(null);
-    await resumeTimerFromCall();
-    await setAppState(state.session ? "WATCHING" : "IDLE");
+    await chrome.alarms.clear(CONFIG.alarms.rejectClose);
+    let nextSession = state.session;
+    let nextEndsAt: number | null = null;
+    if (nextSession) {
+      const resumed = withResumedTimer(withFlushedDrift(nextSession));
+      nextSession = resumed.session;
+      nextEndsAt = resumed.nextEndsAt;
+    }
+    await setStorage({
+      activeCall: null,
+      ...(nextSession ? { session: nextSession } : {}),
+      appState: state.session ? "WATCHING" : "IDLE",
+    });
+    if (nextEndsAt !== null) {
+      await chrome.alarms.create(CONFIG.alarms.sessionEnd, { when: nextEndsAt });
+    }
     return;
   }
 
@@ -258,13 +340,13 @@ export async function handleCallWindowClosed(windowId: number): Promise<void> {
   // Closing during REJECT reopens it and restarts the countdown without recording
   // a second excuse.
   const alreadyReject = call.phase === "REJECT";
-  if (!alreadyReject) {
-    await recordExcuse({
-      text: "(call closed)",
-      host: call.tab.host,
-      verdict: "reject",
-    });
-  }
+  const nextSession = alreadyReject
+    ? undefined
+    : withExcuse(state.session, {
+        text: "(call closed)",
+        host: call.tab.host,
+        verdict: "reject",
+      });
 
   const nextReply =
     alreadyReject && call.reply
@@ -281,8 +363,12 @@ export async function handleCallWindowClosed(windowId: number): Promise<void> {
     callWindowId: undefined,
   };
 
-  await saveActiveCall(nextCall);
-  await setAppState("CLOSING");
+  await setStorage({
+    ...(nextSession ? { session: nextSession } : {}),
+    activeCall: nextCall,
+    appState: "CLOSING",
+  });
+  await scheduleRejectCloseBackupAlarm();
 
   try {
     const win = await chrome.windows.create({
@@ -305,10 +391,22 @@ export async function handleCallWindowClosed(windowId: number): Promise<void> {
 
   const fallbackState = await getAllStorage();
   if (fallbackState.activeCall && fallbackState.activeCall.id === call.id) {
-    await flushDriftSpan();
-    await saveActiveCall(null);
-    await resumeTimerFromCall();
-    await setAppState(fallbackState.session ? "WATCHING" : "IDLE");
+    await chrome.alarms.clear(CONFIG.alarms.rejectClose);
+    let nextFallbackSession = fallbackState.session;
+    let nextEndsAt: number | null = null;
+    if (nextFallbackSession) {
+      const resumed = withResumedTimer(withFlushedDrift(nextFallbackSession));
+      nextFallbackSession = resumed.session;
+      nextEndsAt = resumed.nextEndsAt;
+    }
+    await setStorage({
+      activeCall: null,
+      ...(nextFallbackSession ? { session: nextFallbackSession } : {}),
+      appState: fallbackState.session ? "WATCHING" : "IDLE",
+    });
+    if (nextEndsAt !== null) {
+      await chrome.alarms.create(CONFIG.alarms.sessionEnd, { when: nextEndsAt });
+    }
   }
 }
 
@@ -317,8 +415,10 @@ export async function handleCallAnswered(callId: string): Promise<void> {
   const call = state.activeCall;
   if (!call || call.id !== callId || call.phase !== "RINGING") return;
   await chrome.alarms.clear(CONFIG.alarms.ringTimeout);
-  await saveActiveCall({ ...call, phase: "SPEAKING" });
-  await setAppState("LISTENING");
+  await setStorage({
+    activeCall: { ...call, phase: "SPEAKING" },
+    appState: "LISTENING",
+  });
 }
 
 export async function handleCallDeclined(callId: string): Promise<void> {
@@ -327,22 +427,28 @@ export async function handleCallDeclined(callId: string): Promise<void> {
   if (!call || call.id !== callId || call.phase !== "RINGING") return;
   await chrome.alarms.clear(CONFIG.alarms.ringTimeout);
 
-  await recordExcuse({
-    text: "(declined)",
-    host: call.tab.host,
-    verdict: "reject",
-  });
-
   const rejectText = CALL_DECLINED_TEXT[call.language] ?? CALL_DECLINED_TEXT["en-IN"];
+  const closeAt = Date.now() + CONFIG.rejectCountdownSec * 1000;
+  const nextSession = state.session
+    ? withExcuse(state.session, {
+        text: "(declined)",
+        host: call.tab.host,
+        verdict: "reject",
+      })
+    : undefined;
 
-  await saveActiveCall({
-    ...call,
-    phase: "REJECT",
-    verdict: "reject",
-    reply: { text: rejectText, audioB64: "", fallback: true },
-    closeAt: Date.now() + CONFIG.rejectCountdownSec * 1000,
+  await setStorage({
+    ...(nextSession ? { session: nextSession } : {}),
+    activeCall: {
+      ...call,
+      phase: "REJECT",
+      verdict: "reject",
+      reply: { text: rejectText, audioB64: "", fallback: true },
+      closeAt,
+    },
+    appState: "CLOSING",
   });
-  await setAppState("CLOSING");
+  await scheduleRejectCloseBackupAlarm();
 }
 
 export async function handleCallJudgeResult(params: {
@@ -357,76 +463,103 @@ export async function handleCallJudgeResult(params: {
   const state = await getAllStorage();
   const call = state.activeCall;
   if (!call || call.id !== params.callId) return;
+  if (call.phase !== "JUDGING") {
+    console.warn(
+      `[echo] Ignoring stale CALL_JUDGE_RESULT for ${params.callId}: expected phase JUDGING, got ${call.phase}`
+    );
+    return;
+  }
 
   await chrome.alarms.clear(CONFIG.alarms.answerTimeout);
 
-  if (params.rateLimited) {
-    await setStorage({ backoffUntil: Date.now() + CONFIG.backoffOn429Ms });
-  }
+  const backoffPatch = params.rateLimited
+    ? { backoffUntil: Date.now() + CONFIG.backoffOn429Ms }
+    : {};
 
   if (params.needsRepeat) {
-    await saveActiveCall({
-      ...call,
-      phase: "SPEAKING",
-      emptyRetried: true,
-      needsRepeat: true,
-      reply: params.reply,
-      transcript: "",
+    await setStorage({
+      ...backoffPatch,
+      activeCall: {
+        ...call,
+        phase: "SPEAKING",
+        emptyRetried: true,
+        needsRepeat: true,
+        reply: params.reply,
+        transcript: "",
+      },
+      appState: "PROBING",
     });
-    await setAppState("PROBING");
     return;
   }
 
   if (params.verdict === "probe" && call.round === 1) {
-    await saveActiveCall({
-      ...call,
-      phase: "SPEAKING",
-      round: 2,
-      needsRepeat: false,
-      verdict: "probe",
-      repeated: false,
-      firstExcuse: params.transcript,
-      probeQuestion: params.reply.text,
-      transcript: params.transcript,
-      reply: params.reply,
+    await setStorage({
+      ...backoffPatch,
+      activeCall: {
+        ...call,
+        phase: "SPEAKING",
+        round: 2,
+        needsRepeat: false,
+        verdict: "probe",
+        repeated: false,
+        firstExcuse: params.transcript,
+        probeQuestion: params.reply.text,
+        transcript: params.transcript,
+        reply: params.reply,
+      },
+      appState: "PROBING",
     });
-    await setAppState("PROBING");
     return;
   }
 
   const finalVerdict = params.verdict === "accept" ? "accept" : "reject";
-  await recordExcuse({
-    text: params.transcript || "(empty excuse)",
-    host: call.tab.host,
-    verdict: finalVerdict,
-  });
+  const excuseSession = state.session
+    ? withExcuse(state.session, {
+        text: params.transcript || "(empty excuse)",
+        host: call.tab.host,
+        verdict: finalVerdict,
+      })
+    : undefined;
 
   if (finalVerdict === "accept") {
-    await grantGrace(call.tab.host);
-    await saveActiveCall({
-      ...call,
-      phase: "ACCEPT",
-      verdict: "accept",
-      repeated: false,
-      needsRepeat: false,
-      transcript: params.transcript,
-      reply: params.reply,
-      answerDeadlineAt: undefined,
+    const graced = excuseSession ? withGrace(excuseSession, call.tab.host) : undefined;
+    await setStorage({
+      ...backoffPatch,
+      ...(graced ? { session: graced.session } : {}),
+      activeCall: {
+        ...call,
+        phase: "ACCEPT",
+        verdict: "accept",
+        repeated: false,
+        needsRepeat: false,
+        transcript: params.transcript,
+        reply: params.reply,
+        answerDeadlineAt: undefined,
+      },
+      appState: "GRACE",
     });
-    await setAppState("GRACE");
+    if (graced) {
+      await chrome.alarms.create(CONFIG.alarms.graceEnd, { when: graced.expiry });
+    }
   } else {
-    await saveActiveCall({
-      ...call,
-      phase: "REJECT",
-      verdict: "reject",
-      repeated: params.repeated,
-      needsRepeat: false,
-      transcript: params.transcript,
-      reply: params.reply,
-      answerDeadlineAt: undefined,
-      closeAt: Date.now() + CONFIG.rejectCountdownSec * 1000,
+    const closeAt = Date.now() + CONFIG.rejectCountdownSec * 1000;
+    await setStorage({
+      ...backoffPatch,
+      ...(excuseSession ? { session: excuseSession } : {}),
+      activeCall: {
+        ...call,
+        phase: "REJECT",
+        verdict: "reject",
+        repeated: params.repeated,
+        needsRepeat: false,
+        transcript: params.transcript,
+        reply: params.reply,
+        answerDeadlineAt: undefined,
+        closeAt,
+      },
+      appState: "CLOSING",
     });
-    await setAppState("CLOSING");
+    await scheduleRejectCloseBackupAlarm();
   }
 }
 
@@ -438,10 +571,22 @@ export async function finishAcceptCall(callId: string): Promise<void> {
 
   // Clear storage BEFORE removing the window to avoid racing windows.onRemoved.
   await chrome.alarms.clear(CONFIG.alarms.answerTimeout);
-  await flushDriftSpan();
-  await saveActiveCall(null);
-  await resumeTimerFromCall();
-  await setAppState(state.session ? "WATCHING" : "IDLE");
+  await chrome.alarms.clear(CONFIG.alarms.rejectClose);
+  let nextSession = state.session;
+  let nextEndsAt: number | null = null;
+  if (nextSession) {
+    const resumed = withResumedTimer(withFlushedDrift(nextSession));
+    nextSession = resumed.session;
+    nextEndsAt = resumed.nextEndsAt;
+  }
+  await setStorage({
+    activeCall: null,
+    ...(nextSession ? { session: nextSession } : {}),
+    appState: state.session ? "WATCHING" : "IDLE",
+  });
+  if (nextEndsAt !== null) {
+    await chrome.alarms.create(CONFIG.alarms.sessionEnd, { when: nextEndsAt });
+  }
 
   if (callWindowId !== undefined) {
     await chrome.windows.remove(callWindowId).catch(() => {});
@@ -456,10 +601,22 @@ export async function executeRejectClose(callId: string): Promise<void> {
 
   // Clear storage BEFORE removing the call window to avoid racing windows.onRemoved.
   await chrome.alarms.clear(CONFIG.alarms.answerTimeout);
-  await flushDriftSpan();
-  await saveActiveCall(null);
-  await resumeTimerFromCall();
-  await setAppState(state.session ? "WATCHING" : "IDLE");
+  await chrome.alarms.clear(CONFIG.alarms.rejectClose);
+  let nextSession = state.session;
+  let nextEndsAt: number | null = null;
+  if (nextSession) {
+    const resumed = withResumedTimer(withFlushedDrift(nextSession));
+    nextSession = resumed.session;
+    nextEndsAt = resumed.nextEndsAt;
+  }
+  await setStorage({
+    activeCall: null,
+    ...(nextSession ? { session: nextSession } : {}),
+    appState: state.session ? "WATCHING" : "IDLE",
+  });
+  if (nextEndsAt !== null) {
+    await chrome.alarms.create(CONFIG.alarms.sessionEnd, { when: nextEndsAt });
+  }
 
   // Close the drifting tab (only called after the visible 10 s countdown finishes)
   await chrome.tabs.remove(call.tabId).catch(() => {});
