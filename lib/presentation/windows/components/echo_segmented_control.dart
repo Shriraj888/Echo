@@ -47,7 +47,7 @@ class EchoSegmentedControl<T> extends StatelessWidget {
                 duration: reduce
                     ? Duration.zero
                     : EchoWindowsMotion.springDuration,
-                curve: EchoWindowsMotion.easeSpring,
+                curve: EchoWindowsMotion.easeOut,
                 left: activeIndex * segWidth,
                 top: 0,
                 bottom: 0,

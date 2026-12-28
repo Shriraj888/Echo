@@ -17,7 +17,7 @@ import 'echo_status_badge.dart';
   EchoHorizonTone tone,
   String badge,
   String headline,
-  int focusPct,
+  int? focusPct,
   bool completed,
 }) computeEchoRecapPresentation(SessionRecap recap) {
   final completed = recap.endState == SessionState.completed;
@@ -25,13 +25,14 @@ import 'echo_status_badge.dart';
       recap.unsureObservations +
       recap.driftingObservations;
   final focusPct = totalObs > 0
-      ? ((recap.onTaskObservations + recap.unsureObservations) / totalObs * 100)
-          .round()
-          .clamp(0, 100)
-      : (recap.promptCount == 0 && completed ? 100 : (completed ? 92 : 80));
+      ? (recap.onTaskObservations / totalObs * 100).round().clamp(0, 100)
+      : null;
 
   EchoCelebrationTier tier;
-  if (recap.promptCount == 0 && recap.driftingObservations == 0) {
+  if (completed &&
+      totalObs > 0 &&
+      recap.promptCount == 0 &&
+      recap.driftingObservations == 0) {
     tier = EchoCelebrationTier.lockedIn;
   } else if (recap.promptCount >= 3 || recap.rejectedCount >= 2) {
     tier = EchoCelebrationTier.turbulent;
@@ -49,11 +50,13 @@ import 'echo_status_badge.dart';
   if (!completed) {
     tone = tier == EchoCelebrationTier.turbulent
         ? EchoHorizonTone.coral
-        : (tier == EchoCelebrationTier.lockedIn
-              ? EchoHorizonTone.sea
-              : EchoHorizonTone.sky);
+        : EchoHorizonTone.sky;
     badge = 'Ended early';
     headline = 'Wrapped early.';
+  } else if (totalObs == 0 && recap.promptCount == 0) {
+    tone = EchoHorizonTone.sky;
+    badge = 'No signal';
+    headline = 'Session complete.';
   } else if (tier == EchoCelebrationTier.lockedIn) {
     tone = EchoHorizonTone.sea;
     badge = 'Clean sweep';
@@ -105,6 +108,7 @@ class EchoCelebrationView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = computeEchoRecapPresentation(recap);
+    final pctText = p.focusPct != null ? '${p.focusPct}%' : '—';
     final (orbTint, orbLight) = switch (p.tone) {
       EchoHorizonTone.sea => EchoWindowsColors.orbAccept,
       EchoHorizonTone.coral => EchoWindowsColors.orbReject,
@@ -142,7 +146,10 @@ class EchoCelebrationView extends StatelessWidget {
                       alignment: Alignment.center,
                       children: [
                         TweenAnimationBuilder<double>(
-                          tween: Tween(begin: 0, end: p.focusPct / 100.0),
+                          tween: Tween(
+                            begin: 0,
+                            end: (p.focusPct ?? 0) / 100.0,
+                          ),
                           duration: EchoWindowsMotion.reduceMotion(context)
                               ? Duration.zero
                               : const Duration(milliseconds: 900),
@@ -166,7 +173,9 @@ class EchoCelebrationView extends StatelessWidget {
                           size: 86,
                           color: orbTint,
                           highlight: orbLight,
-                          ariaLabel: '${p.focusPct}% focus signal',
+                          ariaLabel: p.focusPct != null
+                              ? '${p.focusPct}% focus signal'
+                              : 'No activity data',
                         ),
                         Positioned(
                           bottom: 0,
@@ -183,7 +192,7 @@ class EchoCelebrationView extends StatelessWidget {
                               ),
                             ),
                             child: Text(
-                              '${p.focusPct}%',
+                              pctText,
                               style: EchoWindowsTypography.uiLabel(
                                 size: 12,
                                 color: EchoWindowsColors.ink,
@@ -231,7 +240,7 @@ class EchoCelebrationView extends StatelessWidget {
                       Expanded(
                         child: _RecapStatTile(
                           label: 'FOCUSED',
-                          value: '${p.focusPct}%',
+                          value: pctText,
                           sub: _fmt(recap.actualDuration),
                         ),
                       ),

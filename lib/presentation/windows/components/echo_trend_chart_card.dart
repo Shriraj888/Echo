@@ -19,7 +19,12 @@ class EchoTrendChartCard extends StatelessWidget {
   final double? height;
 
   List<EchoRibbonPoint> _buildPoints() {
-    if (history.isEmpty) {
+    final scored = [
+      for (final recap in history.take(10).toList().reversed)
+        if (computeEchoRecapPresentation(recap).focusPct case final pct?)
+          (recap: recap, p: computeEchoRecapPresentation(recap), pct: pct),
+    ];
+    if (scored.isEmpty) {
       return const [
         EchoRibbonPoint(label: 'Start', value: 42),
         EchoRibbonPoint(label: 'S2', value: 58),
@@ -29,10 +34,8 @@ class EchoTrendChartCard extends StatelessWidget {
       ];
     }
 
-    final recent = history.take(10).toList().reversed.toList();
-    if (recent.length == 1) {
-      final only = recent.first;
-      final p = computeEchoRecapPresentation(only);
+    if (scored.length == 1) {
+      final only = scored.single;
       return [
         const EchoRibbonPoint(
           label: 'Start',
@@ -43,27 +46,24 @@ class EchoTrendChartCard extends StatelessWidget {
           isSynthetic: true,
         ),
         EchoRibbonPoint(
-          label: _shortStamp(only.endedAt),
-          value: p.focusPct.toDouble(),
-          subtitle: only.taskDescription,
-          unit: p.badge.toLowerCase(),
-          color: _toneColor(p.tone),
+          label: _shortStamp(only.recap.endedAt),
+          value: only.pct.toDouble(),
+          subtitle: only.recap.taskDescription,
+          unit: only.p.badge.toLowerCase(),
+          color: _toneColor(only.p.tone),
         ),
       ];
     }
 
     return [
-      for (final recap in recent)
-        () {
-          final p = computeEchoRecapPresentation(recap);
-          return EchoRibbonPoint(
-            label: _shortStamp(recap.endedAt),
-            value: p.focusPct.toDouble(),
-            subtitle: recap.taskDescription,
-            unit: p.badge.toLowerCase(),
-            color: _toneColor(p.tone),
-          );
-        }(),
+      for (final item in scored)
+        EchoRibbonPoint(
+          label: _shortStamp(item.recap.endedAt),
+          value: item.pct.toDouble(),
+          subtitle: item.recap.taskDescription,
+          unit: item.p.badge.toLowerCase(),
+          color: _toneColor(item.p.tone),
+        ),
     ];
   }
 
@@ -93,8 +93,10 @@ class EchoTrendChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isEmpty = history.isEmpty;
     final points = _buildPoints();
+    final isEmpty = history.every(
+      (r) => computeEchoRecapPresentation(r).focusPct == null,
+    );
     final activeColor = isEmpty ? EchoWindowsColors.ink60 : points.last.color;
 
     final chart = EchoRibbonChart(

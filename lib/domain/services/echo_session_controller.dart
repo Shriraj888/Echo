@@ -85,6 +85,7 @@ final class EchoSessionController extends ChangeNotifier {
   int _sessionCounter = 0;
   int _interactionCounter = 0;
   int _asyncEpoch = 0;
+  int _consecutiveJudgeFailOpens = 0;
   bool _disposed = false;
 
   static const int _maxCacheEntries = 256;
@@ -106,6 +107,71 @@ final class EchoSessionController extends ChangeNotifier {
       ? defaults.rejectCloseTapsRequired
       : 1;
   DateTime now() => _clock.now();
+
+  DateTime _effectiveClockAt(Session current, DateTime at) {
+    if (current.state.isTerminal && current.endedAt != null) {
+      return current.endedAt!;
+    }
+    if (current.state == SessionState.paused && _pausedAt != null) {
+      return _pausedAt!;
+    }
+    if (current.state == SessionState.interrupted &&
+        current.interruptedAt != null) {
+      return current.interruptedAt!;
+    }
+    return at;
+  }
+
+  /// Active focus time elapsed so far, excluding paused and interrupted periods
+  /// and clamped to `plannedDuration` so `elapsed + remaining == plannedDuration`.
+  Duration elapsedDuration([DateTime? at]) {
+    final current = _session;
+    if (current == null) return Duration.zero;
+    final effectiveNow = _effectiveClockAt(current, at ?? _clock.now());
+    final wallElapsed = effectiveNow.isAfter(current.startedAt)
+        ? effectiveNow.difference(current.startedAt)
+        : Duration.zero;
+    final nonFocus =
+        current.counters.totalPausedDuration +
+        current.counters.totalInterruption;
+    final active = wallElapsed > nonFocus
+        ? wallElapsed - nonFocus
+        : Duration.zero;
+    return active > current.plannedDuration ? current.plannedDuration : active;
+  }
+
+  /// Active focus time remaining, frozen while paused or interrupted.
+  Duration remainingDuration([DateTime? at]) {
+    final current = _session;
+    if (current == null) return Duration.zero;
+    final elapsed = elapsedDuration(at);
+    return current.plannedDuration > elapsed
+        ? current.plannedDuration - elapsed
+        : Duration.zero;
+  }
+
+  Session _bankPausedOrInterruptedForInterruption(
+    Session current,
+    DateTime now,
+  ) {
+    final pauseStart = _pausedAt;
+    if (current.state == SessionState.paused && pauseStart != null) {
+      _pausedAt = null;
+      final pausedDelta = now.isAfter(pauseStart)
+          ? now.difference(pauseStart)
+          : Duration.zero;
+      return current.copyWith(
+        endsAt: current.endsAt.add(pausedDelta),
+        isOnBreak: false,
+        clearBreakEndsAt: true,
+        counters: current.counters.copyWith(
+          totalPausedDuration:
+              current.counters.totalPausedDuration + pausedDelta,
+        ),
+      );
+    }
+    return current;
+  }
 
   /// Restores a previously active session after app restart in `interrupted`
   /// state without silently restarting activity monitoring.
@@ -152,6 +218,7 @@ final class EchoSessionController extends ChangeNotifier {
     _judgeInFlight = false;
     _openingInFlight = false;
     _breakStarting = false;
+    _consecutiveJudgeFailOpens = 0;
     _latestForegroundObservation = null;
     _stickyDriftKey = null;
     _stickyDriftStartedAt = null;
@@ -358,11 +425,13 @@ final class EchoSessionController extends ChangeNotifier {
     if (_disposed || epoch != _asyncEpoch || _session == null) return false;
 
     if (!status.allowsMonitoring) {
+      final now = _clock.now();
+      final banked = _bankPausedOrInterruptedForInterruption(_session!, now);
       _updateSession(
-        _session!.copyWith(
+        banked.copyWith(
           interruptionReason:
               'Activity permission is missing or was revoked. Re-enable it to resume.',
-          interruptedAt: _session!.interruptedAt ?? _clock.now(),
+          interruptedAt: banked.interruptedAt ?? now,
         ),
       );
       _transitionTo(SessionState.interrupted, reason: 'permission_revoked');
@@ -373,10 +442,12 @@ final class EchoSessionController extends ChangeNotifier {
       await _subscribeAndStartMonitoring(current.sessionId);
     } catch (_) {
       if (_disposed || epoch != _asyncEpoch || _session == null) return false;
+      final now = _clock.now();
+      final banked = _bankPausedOrInterruptedForInterruption(_session!, now);
       _updateSession(
-        _session!.copyWith(
+        banked.copyWith(
           interruptionReason: 'Activity collector could not restart.',
-          interruptedAt: _session!.interruptedAt ?? _clock.now(),
+          interruptedAt: banked.interruptedAt ?? now,
         ),
       );
       _transitionTo(SessionState.interrupted, reason: 'collector_unavailable');
@@ -437,6 +508,7 @@ final class EchoSessionController extends ChangeNotifier {
     if (current == null || !current.state.isActive) return;
     if (current.state == SessionState.interrupted) return;
 
+    final now = _clock.now();
     final epoch = ++_asyncEpoch;
     _judgeInFlight = false;
     _openingInFlight = false;
@@ -448,6 +520,7 @@ final class EchoSessionController extends ChangeNotifier {
     _sessionTimer = null;
     _onPromptCleared?.call();
     _onStopAudio?.call();
+    final banked = _bankPausedOrInterruptedForInterruption(current, now);
     await _stopMonitoringQuietly();
     if (_disposed ||
         epoch != _asyncEpoch ||
@@ -456,9 +529,8 @@ final class EchoSessionController extends ChangeNotifier {
       return;
     }
 
-    final now = _clock.now();
     _updateSession(
-      current.copyWith(
+      banked.copyWith(
         interruptionReason: reason,
         interruptedAt: now,
         clearSuspectUntil: true,
@@ -466,8 +538,8 @@ final class EchoSessionController extends ChangeNotifier {
         clearAnswerEndsAt: true,
         clearActiveInteraction: true,
         clearPendingIntervention: true,
-        counters: current.counters.copyWith(
-          interruptionCount: current.counters.interruptionCount + 1,
+        counters: banked.counters.copyWith(
+          interruptionCount: banked.counters.interruptionCount + 1,
         ),
       ),
     );
@@ -786,11 +858,15 @@ final class EchoSessionController extends ChangeNotifier {
       _transitionTo(SessionState.watching, reason: 'left_graced_activity');
     }
 
-    // Staying on the same drifting activity (or while opening is in-flight)
-    // preserves its running dwell timer.
+    // Staying on the same drifting activity (or waiting on its opening call)
+    // preserves its running dwell timer; switching away cancels stale opening.
     if (_openingInFlight) {
-      _notify();
-      return;
+      if (sameActivity) {
+        _notify();
+        return;
+      }
+      _asyncEpoch++;
+      _openingInFlight = false;
     }
     if (_session!.state == SessionState.suspect && sameActivity) {
       _lastLeftDriftAt = null;
@@ -1165,6 +1241,10 @@ final class EchoSessionController extends ChangeNotifier {
         // acceptedCount, or record unjudged text in repeat history when the
         // judge failed open due to an outage, timeout, 429, or 400 error.
         if (result.isFailOpen) {
+          _consecutiveJudgeFailOpens++;
+          final failOpenCooldown = _consecutiveJudgeFailOpens >= 3
+              ? const Duration(minutes: 5)
+              : const Duration(seconds: 30);
           final refundedCalls = (current.callCount - 1).clamp(
             0,
             defaults.maxCallsPerSession,
@@ -1172,7 +1252,7 @@ final class EchoSessionController extends ChangeNotifier {
           _updateSession(
             current.copyWith(
               callCount: refundedCalls,
-              cooldownUntil: now.add(const Duration(seconds: 30)),
+              cooldownUntil: now.add(failOpenCooldown),
               clearActiveInteraction: true,
               lastVerdict: result,
               warningMessage: result.replyText,
@@ -1182,6 +1262,7 @@ final class EchoSessionController extends ChangeNotifier {
           _scheduleCurrentActivityRecheck();
           return;
         }
+        _consecutiveJudgeFailOpens = 0;
         final requestedGrace = result.graceSeconds != null
             ? Duration(seconds: result.graceSeconds!.clamp(30, 600))
             : defaults.acceptedGrace;
@@ -1502,6 +1583,8 @@ final class EchoSessionController extends ChangeNotifier {
 
     _asyncEpoch++;
     _judgeInFlight = false;
+    _openingInFlight = false;
+    _consecutiveJudgeFailOpens = 0;
     _cancelAllTimers();
 
     final endedAt = _clock.now();
@@ -1514,6 +1597,14 @@ final class EchoSessionController extends ChangeNotifier {
           : Duration.zero;
       finalCounters = finalCounters.copyWith(
         totalPausedDuration: finalCounters.totalPausedDuration + pauseDelta,
+      );
+    } else if (current.state == SessionState.interrupted &&
+        current.interruptedAt != null) {
+      final interDelta = endedAt.isAfter(current.interruptedAt!)
+          ? endedAt.difference(current.interruptedAt!)
+          : Duration.zero;
+      finalCounters = finalCounters.copyWith(
+        totalInterruption: finalCounters.totalInterruption + interDelta,
       );
     }
     _onPromptCleared?.call();

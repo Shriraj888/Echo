@@ -2,7 +2,10 @@ import 'package:echo/app/app.dart';
 import 'package:echo/app/app_dependencies.dart';
 import 'package:echo/domain/models/activity_observation.dart';
 import 'package:echo/domain/models/session.dart';
+import 'package:echo/presentation/windows/components/echo_celebration_view.dart';
+import 'package:echo/presentation/windows/components/echo_confetti_canvas.dart';
 import 'package:echo/presentation/windows/components/echo_horizon_background.dart';
+import 'package:echo/presentation/windows/components/echo_ribbon_chart.dart';
 import 'package:echo/presentation/windows/components/echo_session_row_tile.dart';
 import 'package:echo/presentation/windows/components/echo_signal_orb.dart';
 import 'package:echo/presentation/windows/components/echo_trend_chart_card.dart';
@@ -210,5 +213,91 @@ void main() {
       await deps.dispose();
     }
     tester.view.reset();
+  });
+
+  test('recap scoring and ribbon domain handle unsure, zero-obs, and NaN safely', () {
+    final now = DateTime(2026, 12, 28, 12, 0);
+    SessionRecap recap({
+      required SessionState endState,
+      int onTask = 0,
+      int unsure = 0,
+      int drifting = 0,
+    }) => SessionRecap(
+      sessionId: 'r',
+      taskDescription: 'Test',
+      startedAt: now.subtract(const Duration(minutes: 10)),
+      endedAt: now,
+      plannedDuration: const Duration(minutes: 10),
+      actualDuration: const Duration(minutes: 10),
+      endState: endState,
+      promptCount: 0,
+      onTaskObservations: onTask,
+      unsureObservations: unsure,
+      driftingObservations: drifting,
+      acceptedCount: 0,
+      probedCount: 0,
+      rejectedCount: 0,
+      totalGraceGranted: Duration.zero,
+      pauseCount: 0,
+      breakUsed: false,
+      interruptionDuration: Duration.zero,
+      summaryMessage: 'Done.',
+    );
+
+    final withUnsure = computeEchoRecapPresentation(
+      recap(endState: SessionState.completed, onTask: 5, unsure: 5),
+    );
+    expect(withUnsure.focusPct, 50);
+
+    final zeroObsCompleted = computeEchoRecapPresentation(
+      recap(endState: SessionState.completed),
+    );
+    expect(zeroObsCompleted.focusPct, isNull);
+    expect(zeroObsCompleted.tier, isNot(EchoCelebrationTier.lockedIn));
+
+    final stoppedEarly = computeEchoRecapPresentation(
+      recap(endState: SessionState.stopped, onTask: 10),
+    );
+    expect(stoppedEarly.tier, isNot(EchoCelebrationTier.lockedIn));
+    expect(stoppedEarly.headline, 'Wrapped early.');
+
+    final domain = computeEchoRibbonDomain([double.nan, double.infinity], maxValue: 0);
+    expect(domain.min, 0.0);
+    expect(domain.max, 100.0);
+  });
+
+  testWidgets('EchoRibbonChart survives rapid A-B-A scrubbing without duplicate keys', (
+    tester,
+  ) async {
+    const points = [
+      EchoRibbonPoint(label: 'S1', value: 80, subtitle: 'Same task'),
+      EchoRibbonPoint(label: 'S2', value: 40, subtitle: 'Other task'),
+      EchoRibbonPoint(label: 'S3', value: 80, subtitle: 'Same task'),
+    ];
+    Widget buildAt(int index) => MaterialApp(
+      home: MediaQuery(
+        data: const MediaQueryData(
+          size: Size(800, 400),
+          disableAnimations: false,
+        ),
+        child: Scaffold(
+          body: SizedBox(
+            width: 500,
+            height: 220,
+            child: EchoRibbonChart(points: points, selectedIndex: index),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(buildAt(0));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpWidget(buildAt(1));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpWidget(buildAt(2));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
   });
 }

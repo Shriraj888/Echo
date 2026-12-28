@@ -695,4 +695,80 @@ void main() {
     expect(controller.session!.cooldownUntil, isNotNull);
     expect(controller.session!.previousExcuses.last.text, '(no answer)');
   });
+
+  test('3 consecutive judge fail-opens escalate cooldown from 30s to 5m', () async {
+    expect(await controller.startSession(config), isTrue);
+    classifier.nextResult = const ClassificationResult(
+      label: ClassificationLabel.drifting,
+      pDrift: 0.95,
+    );
+    judge.errorToThrow = Exception('timeout');
+
+    for (var i = 0; i < 3; i++) {
+      monitor.emitSample(identifier: 'com.game', displayName: 'Game');
+      await scheduler.elapse(const Duration(seconds: 22));
+      expect(controller.state, SessionState.ringing);
+      controller.answerCall();
+      await controller.submitExcuse('Working');
+      expect(controller.state, SessionState.watching);
+      if (i < 2) {
+        // First 2 fail-opens use 30s cooldown.
+        await scheduler.elapse(const Duration(seconds: 31));
+      }
+    }
+
+    // 3rd fail-open uses 5m cooldown so repeated judge outages don't spam calls.
+    await scheduler.elapse(const Duration(seconds: 35));
+    monitor.emitSample(identifier: 'com.game', displayName: 'Game');
+    await scheduler.elapse(const Duration(seconds: 25));
+    expect(controller.state, SessionState.watching);
+
+    await scheduler.elapse(const Duration(minutes: 5));
+    monitor.emitSample(identifier: 'com.game', displayName: 'Game');
+    await scheduler.elapse(const Duration(seconds: 22));
+    expect(controller.state, SessionState.ringing);
+  });
+
+  test('pause and interruption freeze clocks and keep elapsed + remaining == planned', () async {
+    expect(await controller.startSession(config), isTrue); // 25m
+    await scheduler.elapse(const Duration(minutes: 5));
+    expect(controller.elapsedDuration(), const Duration(minutes: 5));
+    expect(controller.remainingDuration(), const Duration(minutes: 20));
+
+    // Pause for 4m: clocks stay frozen at 5m elapsed / 20m remaining.
+    await controller.pause();
+    await scheduler.elapse(const Duration(minutes: 4));
+    expect(controller.elapsedDuration(), const Duration(minutes: 5));
+    expect(controller.remainingDuration(), const Duration(minutes: 20));
+
+    // Revoke permission before resume -> paused time is banked, not dropped.
+    monitor.setPermissionStatus(PermissionStatus.denied);
+    expect(await controller.resume(), isFalse);
+    expect(controller.state, SessionState.interrupted);
+    await scheduler.elapse(const Duration(minutes: 2));
+    expect(controller.elapsedDuration(), const Duration(minutes: 5));
+    expect(controller.remainingDuration(), const Duration(minutes: 20));
+
+    // Restore permission & resume -> finishes after remaining 20m active focus.
+    monitor.setPermissionStatus(PermissionStatus.granted);
+    expect(await controller.resume(), isTrue);
+    expect(controller.session!.counters.totalPausedDuration, const Duration(minutes: 4));
+    expect(controller.session!.counters.totalInterruption, const Duration(minutes: 2));
+
+    await scheduler.elapse(const Duration(minutes: 20));
+    expect(controller.state, SessionState.completed);
+    expect(controller.lastRecap!.actualDuration, const Duration(minutes: 25));
+    expect(controller.lastRecap!.totalPausedDuration, const Duration(minutes: 4));
+    expect(controller.lastRecap!.interruptionDuration, const Duration(minutes: 2));
+  });
+
+  test('ending a session while interrupted credits elapsed interruption duration', () async {
+    expect(await controller.startSession(config), isTrue);
+    await scheduler.elapse(const Duration(minutes: 6));
+    await controller.reportCollectorInterruption('lost access');
+    await scheduler.elapse(const Duration(minutes: 3));
+    await controller.endSession();
+    expect(controller.lastRecap!.interruptionDuration, const Duration(minutes: 3));
+    expect(controller.lastRecap!.actualDuration, const Duration(minutes: 6));
+  });
 }

@@ -122,6 +122,7 @@ final class AppDependencies {
     );
     String? pendingOpeningAudioB64;
     String? pendingOpeningForTask;
+    int pendingOpeningCallNumber = 0;
     String? lastVerdictInteractionId;
     final liveJudge = EchoApiExcuseJudge(
       client: apiClient,
@@ -136,15 +137,21 @@ final class AppDependencies {
         } else if (s == SessionState.suspect) {
           pendingOpeningAudioB64 = b64;
           pendingOpeningForTask = sessionController.session?.sessionId;
+          pendingOpeningCallNumber =
+              (sessionController.session?.callCount ?? 0) + 1;
         }
       },
       onVerdictAudio: (b64) {
         final s = sessionController.state;
         final curId = sessionController.session?.activeInteraction?.interactionId;
+        final matchesActive =
+            curId != null && curId == lastVerdictInteractionId;
+        final matchesJustResolved =
+            curId == null &&
+            lastVerdictInteractionId != null &&
+            (s == SessionState.grace || s == SessionState.closing);
         if ((s.isInCall || s == SessionState.closing || s == SessionState.grace) &&
-            (lastVerdictInteractionId == null ||
-                curId == null ||
-                curId == lastVerdictInteractionId)) {
+            (matchesActive || matchesJustResolved)) {
           unawaited(audioPlayer.playWavBase64(b64));
         }
       },
@@ -309,18 +316,27 @@ final class AppDependencies {
       if (state == SessionState.ringing && pendingOpeningAudioB64 != null) {
         final audio = pendingOpeningAudioB64!;
         final expectedSession = pendingOpeningForTask;
+        final expectedCall = pendingOpeningCallNumber;
         pendingOpeningAudioB64 = null;
         pendingOpeningForTask = null;
-        if (expectedSession == null || session?.sessionId == expectedSession) {
+        pendingOpeningCallNumber = 0;
+        if ((expectedSession == null || session?.sessionId == expectedSession) &&
+            (expectedCall == 0 || session?.callCount == expectedCall)) {
           unawaited(audioPlayer.playWavBase64(audio));
         }
       } else if (state != SessionState.suspect &&
           state != SessionState.ringing) {
         pendingOpeningAudioB64 = null;
         pendingOpeningForTask = null;
+        pendingOpeningCallNumber = 0;
       }
       if (session?.activeInteraction != null) {
         lastVerdictInteractionId = session!.activeInteraction!.interactionId;
+      } else if (session == null ||
+          (!state.isInCall &&
+              state != SessionState.grace &&
+              state != SessionState.closing)) {
+        lastVerdictInteractionId = null;
       }
       final showable =
           session != null &&
@@ -339,7 +355,10 @@ final class AppDependencies {
           lastOverlaySignature = null;
           overlayCurrentlyVisible = false;
           unawaited(overlay.dismissOverlay());
-          unawaited(audioPlayer.stop());
+          // Keep acceptance TTS playing on grace even when overlay isn't shown.
+          if (state != SessionState.grace) {
+            unawaited(audioPlayer.stop());
+          }
           unawaited(audioPlayer.setCallAudioFocus(false));
         }
         return;

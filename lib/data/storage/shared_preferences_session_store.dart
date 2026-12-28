@@ -63,8 +63,8 @@ final class SharedPreferencesSessionStore implements SessionStore {
       if (decoded is Map) {
         return Session.tryFromRecoveryJson(Map<String, Object?>.from(decoded));
       }
-    } on FormatException {
-      // Corrupt recovery snapshot is ignored cleanly.
+    } catch (_) {
+      // Corrupt or type-mismatched recovery snapshot is ignored cleanly.
     }
     return null;
   }
@@ -122,7 +122,7 @@ final class SharedPreferencesSessionStore implements SessionStore {
         }
       }
       return List<SessionRecap>.unmodifiable(recaps);
-    } on FormatException {
+    } catch (_) {
       return const [];
     }
   }

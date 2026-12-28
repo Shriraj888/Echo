@@ -141,20 +141,61 @@ class _ReadinessBentoCard extends StatelessWidget {
                 : app.requestMonitoringPermission,
           ),
           const Divider(height: 22),
-          _ReadinessRow(
-            title: 'Microphone',
-            subtitle: micSupported
-                ? 'Optional — used only for spoken excuses or voice cloning (in memory only). Typed fallback is always available.'
-                : 'Unavailable on this device; typed explanations remain available.',
-            status: app.micPermission,
-            actionLabel: !micSupported
-                ? null
-                : (app.micPermission.allowsMonitoring ? 'Refresh' : 'Allow'),
-            onAction: !micSupported
-                ? null
-                : (app.micPermission.allowsMonitoring
-                      ? app.refreshPermissionStatus
-                      : app.requestMicPermission),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Microphone',
+                      style: EchoWindowsTypography.uiTitle(size: 14),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      micSupported
+                          ? 'Optional — toggle off to disable all microphone capture in Echo (typed fallback stays available). OS privacy settings also apply.'
+                          : 'Unavailable on this device; typed explanations remain available.',
+                      style: EchoWindowsTypography.uiBody(
+                        size: 12.5,
+                        color: EchoWindowsColors.ink60,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  EchoStatusBadge(
+                    label: !micSupported
+                        ? 'Unavailable'
+                        : (!app.settings.microphoneEnabled
+                              ? 'Off'
+                              : app.micPermission.displayLabel),
+                    tone:
+                        micSupported &&
+                            app.settings.microphoneEnabled &&
+                            app.micPermission.allowsMonitoring
+                        ? EchoBadgeTone.aqua
+                        : EchoBadgeTone.muted,
+                    compact: true,
+                  ),
+                  const SizedBox(height: 4),
+                  Switch(
+                    value:
+                        micSupported &&
+                        app.settings.microphoneEnabled &&
+                        app.micPermission.allowsMonitoring,
+                    onChanged: !micSupported
+                        ? null
+                        : app.updateMicrophoneEnabled,
+                  ),
+                ],
+              ),
+            ],
           ),
           const Divider(height: 22),
           _ReadinessRow(
@@ -509,8 +550,12 @@ class _BackendBentoCardState extends State<_BackendBentoCard> {
             onPressed: app.checkingBackend
                 ? null
                 : () async {
-                    await app.updateBackendBaseUrl(_urlController.text);
-                    await app.checkBackendConnection();
+                    final saved = await app.updateBackendBaseUrl(
+                      _urlController.text,
+                    );
+                    if (saved) {
+                      await app.checkBackendConnection();
+                    }
                   },
           ),
           if (app.backendError != null) ...[
@@ -531,7 +576,9 @@ class _BackendBentoCardState extends State<_BackendBentoCard> {
                   : 'Backend reachable, but SARVAM_API_KEY is not configured yet.',
               style: EchoWindowsTypography.uiLabel(
                 size: 12,
-                color: EchoWindowsColors.aquaText,
+                color: app.backendHealth!.isReady
+                    ? EchoWindowsColors.aquaText
+                    : EchoWindowsColors.coralText,
               ),
             ),
           ],
@@ -738,14 +785,15 @@ class _ProtectedAppDialogBodyState extends State<_ProtectedAppDialogBody> {
           },
         ),
       ],
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (hasPicker)
-            DropdownMenu<InstalledAppInfo>(
-              width: 392,
-              label: const Text('Select running app'),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (hasPicker)
+              DropdownMenu<InstalledAppInfo>(
+                expandedInsets: EdgeInsets.zero,
+                label: const Text('Select running app'),
               dropdownMenuEntries: [
                 for (final item in widget.installedApps)
                   DropdownMenuEntry(value: item, label: item.displayName),
@@ -795,6 +843,7 @@ class _ProtectedAppDialogBodyState extends State<_ProtectedAppDialogBody> {
             ),
           ],
         ],
+        ),
       ),
     );
   }

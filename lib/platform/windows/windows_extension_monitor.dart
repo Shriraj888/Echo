@@ -54,6 +54,8 @@ final class WindowsExtensionMonitor
   final String Function()? _sessionStateProvider;
 
   HttpServer? _server;
+  Future<bool>? _serverStartInFlight;
+  bool _disposed = false;
   bool _isMonitoring = false;
   bool _sessionStartInFlight = false;
   int _monitorEpoch = 0;
@@ -161,12 +163,31 @@ final class WindowsExtensionMonitor
 
   /// Starts the loopback-only HTTP server so the Chrome extension can connect
   /// and check readiness even before a session starts.
-  Future<bool> startServer() async {
-    if (_server != null) return true;
+  Future<bool> startServer() {
+    if (_disposed) return Future<bool>.value(false);
+    if (_server != null) return Future<bool>.value(true);
+    final inFlight = _serverStartInFlight;
+    if (inFlight != null) return inFlight;
+    final future = _bindServer();
+    _serverStartInFlight = future;
+    future.whenComplete(() {
+      if (identical(_serverStartInFlight, future)) {
+        _serverStartInFlight = null;
+      }
+    });
+    return future;
+  }
+
+  Future<bool> _bindServer() async {
     _lastError = null;
     try {
-      _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
-      _server!.listen(
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+      if (_disposed) {
+        await server.close(force: true);
+        return false;
+      }
+      _server = server;
+      server.listen(
         _handleRequest,
         onError: (Object error) {
           _lastError = 'Bridge server error: $error';
@@ -182,13 +203,16 @@ final class WindowsExtensionMonitor
 
   @override
   Future<void> startMonitoring(MonitoringOptions options) async {
+    final epoch = ++_monitorEpoch;
     final ok = await startServer();
-    if (!ok) {
-      throw StateError(
-        _lastError ?? 'Could not bind Windows Chrome bridge server.',
-      );
+    if (!ok || _disposed || epoch != _monitorEpoch) {
+      if (!ok) {
+        throw StateError(
+          _lastError ?? 'Could not bind Windows Chrome bridge server.',
+        );
+      }
+      return;
     }
-    _monitorEpoch++;
     _pendingCommands.clear();
     _tabsByEventId.clear();
     _seenBridgeEventIds.clear();
@@ -440,11 +464,20 @@ final class WindowsExtensionMonitor
           ? language.trim()
           : 'en-IN';
 
-      final res = await handler(
-        task: task.trim(),
-        durationMinutes: durationMin,
-        language: langCode,
-      );
+      ({bool ok, String? sessionId, String? error}) res;
+      try {
+        res = await handler(
+          task: task.trim(),
+          durationMinutes: durationMin,
+          language: langCode,
+        ).timeout(const Duration(seconds: 15));
+      } on TimeoutException {
+        res = (
+          ok: false,
+          sessionId: null,
+          error: 'Timed out starting desktop session',
+        );
+      }
       if (!res.ok) {
         await _writeJson(request.response, HttpStatus.conflict, {
           'ok': false,
@@ -569,8 +602,19 @@ final class WindowsExtensionMonitor
   }
 
   Future<Map<String, Object?>?> _readJsonObject(HttpRequest request) async {
-    final bodyBytes = await _readBoundedBody(request);
+    final List<int>? bodyBytes;
+    try {
+      bodyBytes = await _readBoundedBody(request);
+    } on TimeoutException {
+      request.response.persistentConnection = false;
+      await _writeJson(request.response, HttpStatus.requestTimeout, {
+        'ok': false,
+        'error': 'Request body timed out',
+      });
+      return null;
+    }
     if (bodyBytes == null) {
+      request.response.persistentConnection = false;
       await _writeJson(request.response, HttpStatus.requestEntityTooLarge, {
         'ok': false,
         'error': 'Payload exceeds $maxBodyBytes byte limit',
@@ -609,7 +653,8 @@ final class WindowsExtensionMonitor
 
   Future<List<int>?> _readBoundedBody(HttpRequest request) async {
     final chunks = <int>[];
-    await for (final chunk in request) {
+    final bodyStream = request.timeout(const Duration(seconds: 5));
+    await for (final chunk in bodyStream) {
       if (chunks.length + chunk.length > maxBodyBytes) {
         return null;
       }
@@ -656,11 +701,15 @@ final class WindowsExtensionMonitor
 
   @override
   Future<void> dispose() async {
+    _disposed = true;
     _monitorEpoch++;
     _isMonitoring = false;
     _pendingCommands.clear();
     _tabsByEventId.clear();
+    _seenBridgeEventIds.clear();
+    _seenBridgeOrder.clear();
     _eventTimestamps.clear();
+    _lastForegroundEventElapsed = null;
     await _server?.close(force: true);
     _server = null;
     await _observations.close();

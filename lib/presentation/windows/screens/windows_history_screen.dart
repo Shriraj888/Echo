@@ -33,8 +33,8 @@ class _WindowsHistoryScreenState extends State<WindowsHistoryScreen> {
         return copy;
       case _HistorySort.focusPct:
         copy.sort(
-          (a, b) => computeEchoRecapPresentation(b).focusPct
-              .compareTo(computeEchoRecapPresentation(a).focusPct),
+          (a, b) => (computeEchoRecapPresentation(b).focusPct ?? -1)
+              .compareTo(computeEchoRecapPresentation(a).focusPct ?? -1),
         );
       case _HistorySort.duration:
         copy.sort((a, b) => b.actualDuration.compareTo(a.actualDuration));

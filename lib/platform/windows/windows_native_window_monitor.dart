@@ -80,6 +80,7 @@ final class WindowsNativeWindowMonitor implements ActivityMonitor {
               observation: observation,
               isAuthenticChrome: isAuthenticChrome,
               isPrivateBrowserWindow: isPrivate,
+              isSessionLocked: map['isSessionLocked'] == true,
             ),
           );
         }
@@ -87,9 +88,12 @@ final class WindowsNativeWindowMonitor implements ActivityMonitor {
           _observations.add(observation);
         }
       },
-      onError: (Object error) {
+      onError: (Object error, StackTrace stackTrace) {
+        if (!_windowEvents.isClosed) {
+          _windowEvents.addError(error, stackTrace);
+        }
         if (!_observations.isClosed) {
-          _observations.addError(error);
+          _observations.addError(error, stackTrace);
         }
       },
     );

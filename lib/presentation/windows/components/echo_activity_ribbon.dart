@@ -145,7 +145,9 @@ class EchoActivityRibbon extends StatelessWidget {
     final totalObs =
         counters.onTaskCount + counters.unsureCount + counters.driftingCount;
     final hostTitle = current?.displayName ?? 'Waiting for signal';
-    final initial = hostTitle.isNotEmpty ? hostTitle[0].toUpperCase() : '?';
+    final initial = hostTitle.isNotEmpty
+        ? String.fromCharCode(hostTitle.runes.first).toUpperCase()
+        : '?';
 
     return EchoRibbonChart(
       points: points,
@@ -198,7 +200,9 @@ class EchoActivityRibbon extends StatelessWidget {
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                '${counters.onTaskCount} ok   ${counters.driftingCount} drift',
+                counters.unsureCount > 0
+                    ? '${counters.onTaskCount} ok   ${counters.unsureCount} unsure   ${counters.driftingCount} drift'
+                    : '${counters.onTaskCount} ok   ${counters.driftingCount} drift',
                 style: EchoWindowsTypography.uiLabel(
                   size: 10.5,
                   color: counters.driftingCount > 0

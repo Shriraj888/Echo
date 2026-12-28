@@ -150,15 +150,20 @@ final class ProtectedAppPolicy {
     'com.google.android.youtube',
     // Windows browsers, games launchers, and entertainment/social clients.
     'chrome.exe',
+    'chromium.exe',
     'msedge.exe',
     'brave.exe',
     'firefox.exe',
+    'librewolf.exe',
+    'zen.exe',
     'opera.exe',
     'vivaldi.exe',
     'arc.exe',
     'discord.exe',
     'spotify.exe',
     'steam.exe',
+    'vlc.exe',
+    'mpv.exe',
     'epicgameslauncher.exe',
     'riotclientservices.exe',
     'netflix.exe',
@@ -201,6 +206,18 @@ final class ProtectedAppPolicy {
     'twitch',
     'hotstar',
     'primevideo',
+    'youtube',
+    'discord',
+    'spotify',
+    'steam',
+    'chrome',
+    'chromium',
+    'msedge',
+    'brave',
+    'firefox',
+    'browser',
+    'video',
+    'player',
     'game',
     'shorts',
     'reels',
@@ -227,17 +244,25 @@ final class ProtectedAppPolicy {
   ) {
     final normalized = _normalizeToken(packageName);
     if (normalized.isEmpty) return false;
+    // shortcut: Windows built-ins match bare exe name until window_monitor passes canonical signed path.
     for (final entry in builtInEssentials) {
       if (_normalizeToken(entry.packageName) == normalized) return true;
     }
+    if (_isBlockedEntertainment(normalized)) return false;
     for (final req in userRequests) {
       if (_normalizeToken(req.packageName) == normalized &&
-          req.status == ProtectedAppStatus.approved &&
-          !_blockedEntertainmentPackages.contains(normalized)) {
+          req.status == ProtectedAppStatus.approved) {
         return true;
       }
     }
     return false;
+  }
+
+  static bool _isBlockedEntertainment(String normalized) {
+    if (_blockedEntertainmentPackages.contains(normalized)) return true;
+    return _entertainmentTokens.any(
+      (tok) => _hasWordToken(normalized, tok) || normalized.contains(tok),
+    );
   }
 
   /// Evaluates a new user request locally.
@@ -314,8 +339,9 @@ final class ProtectedAppPolicy {
     }
 
     // Check only the package/executable identifier with word boundaries —
-    // never trust user-editable displayName text for auto-approval.
-    if (_sensitiveTokens.any((tok) => _hasWordToken(lowerPkg, tok))) {
+    // never trust user-editable displayName text or arbitrary Windows .exe names for auto-approval.
+    if (!lowerPkg.endsWith('.exe') &&
+        _sensitiveTokens.any((tok) => _hasWordToken(lowerPkg, tok))) {
       return ProtectedAppRequest(
         packageName: pkg,
         displayName: name,

@@ -38,14 +38,16 @@ class _EchoSessionRowTileState extends State<EchoSessionRowTile> {
   Widget build(BuildContext context) {
     final recap = widget.recap;
     final p = computeEchoRecapPresentation(recap);
-    final isLow = p.focusPct < 50 || p.tone == EchoHorizonTone.coral;
+    final isLow =
+        (p.focusPct != null && p.focusPct! < 50) ||
+        p.tone == EchoHorizonTone.coral;
     final isClean = p.completed && p.tone == EchoHorizonTone.sea && !isLow;
 
     final (_GlyphKind glyph, Color accentBg, Color accent) = switch ((
       p.completed,
       isClean,
       isLow,
-      p.focusPct >= 70,
+      p.focusPct != null && p.focusPct! >= 70,
     )) {
       (false, _, _, _) => (
         _GlyphKind.stopped,
@@ -178,7 +180,7 @@ class _EchoSessionRowTileState extends State<EchoSessionRowTile> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      '${p.focusPct}%',
+                      p.focusPct != null ? '${p.focusPct}%' : '—',
                       maxLines: 1,
                       style: EchoWindowsTypography.uiLabel(
                         size: 13,
@@ -211,7 +213,7 @@ class _EchoSessionRowTileState extends State<EchoSessionRowTile> {
                   height: 30,
                   child: CustomPaint(
                     painter: _HonestSessionSignalPainter(
-                      focusPct: p.focusPct,
+                      focusPct: p.focusPct ?? 0,
                       onTask: recap.onTaskObservations,
                       unsure: recap.unsureObservations,
                       drifting: recap.driftingObservations,

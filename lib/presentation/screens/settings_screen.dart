@@ -115,22 +115,21 @@ class SettingsScreen extends StatelessWidget {
                       ),
               ),
               const Divider(),
-              _ReadinessRow(
-                title: 'Microphone',
-                subtitle: deps.microphoneRecorder.isSupported
-                    ? 'Optional — used only when recording spoken excuses or a voice-clone sample (in memory only). Typed explanations always remain available.'
-                    : 'Optional — microphone capture is unavailable on this device; typed explanations remain available.',
-                status: app.micPermission,
-                actionLabel: !deps.microphoneRecorder.isSupported
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value:
+                    deps.microphoneRecorder.isSupported &&
+                    app.settings.microphoneEnabled &&
+                    app.micPermission.allowsMonitoring,
+                onChanged: !deps.microphoneRecorder.isSupported
                     ? null
-                    : (app.micPermission.allowsMonitoring
-                          ? 'Refresh'
-                          : 'Allow'),
-                onAction: !deps.microphoneRecorder.isSupported
-                    ? null
-                    : (app.micPermission.allowsMonitoring
-                          ? app.refreshPermissionStatus
-                          : app.requestMicPermission),
+                    : app.updateMicrophoneEnabled,
+                title: const Text('Microphone'),
+                subtitle: Text(
+                  deps.microphoneRecorder.isSupported
+                      ? 'Optional — toggle off to disable all microphone capture in Echo (typed fallback stays available). OS privacy settings also apply.'
+                      : 'Optional — microphone capture is unavailable on this device; typed explanations remain available.',
+                ),
               ),
               const Divider(),
               _ReadinessRow(
@@ -428,8 +427,12 @@ class _BackendSettingsCardState extends State<_BackendSettingsCard> {
             onPressed: app.checkingBackend
                 ? null
                 : () async {
-                    await app.updateBackendBaseUrl(_urlController.text);
-                    await app.checkBackendConnection();
+                    final saved = await app.updateBackendBaseUrl(
+                      _urlController.text,
+                    );
+                    if (saved) {
+                      await app.checkBackendConnection();
+                    }
                   },
             icon: const Icon(Icons.network_check_rounded, size: 18),
             label: Text(

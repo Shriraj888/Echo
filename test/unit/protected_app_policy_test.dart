@@ -148,5 +148,43 @@ void main() {
     expect(forged, isNotNull);
     expect(forged!.isBuiltIn, isFalse);
     expect(policy.isProtected('steam.exe', [forged]), isFalse);
+
+    // .exe identifiers cannot auto-approve via sensitive tokens, and persisted
+    // entertainment approvals cannot bypass the blocklist.
+    final exeMail = policy.evaluateRequest(
+      packageName: 'chrome-mail.exe',
+      displayName: 'Chrome Mail',
+      reason: 'Used for work email approvals all day.',
+      requestedAt: now,
+      isSessionActive: false,
+    );
+    expect(exeMail.status, ProtectedAppStatus.rejected);
+    final customExeBank = policy.evaluateRequest(
+      packageName: 'custombank.exe',
+      displayName: 'CustomBank',
+      reason: 'Used for two-factor approvals during work.',
+      requestedAt: now,
+      isSessionActive: false,
+    );
+    expect(customExeBank.status, ProtectedAppStatus.pending);
+    expect(policy.isProtected('custombank.exe', [customExeBank]), isFalse);
+
+    final persistedChromium = ProtectedAppRequest(
+      packageName: 'chromium.exe',
+      displayName: 'Chromium',
+      reason: 'persisted approval',
+      status: ProtectedAppStatus.approved,
+      requestedAt: now,
+    );
+    expect(policy.isProtected('chromium.exe', [persistedChromium]), isFalse);
+    expect(policy.isProtected('vlc.exe', [
+      ProtectedAppRequest(
+        packageName: 'vlc.exe',
+        displayName: 'VLC',
+        reason: 'persisted approval',
+        status: ProtectedAppStatus.approved,
+        requestedAt: now,
+      ),
+    ]), isFalse);
   });
 }

@@ -45,7 +45,10 @@ final class WindowsHybridMonitor
   StreamSubscription<ActivityObservation>? _extensionSub;
   ScheduledTimer? _chromeFallbackTimer;
   bool _isMonitoring = false;
+  bool _disposed = false;
   bool _locked = false;
+  bool _chromeIsForeground = true;
+  int _lifecycleEpoch = 0;
   int _extensionSeq = 0;
   bool _attached = false;
 
@@ -68,12 +71,14 @@ final class WindowsHybridMonitor
     if (!_isMonitoring) return;
     if (event.observation == null) {
       _locked = event.isSessionLocked;
+      _chromeIsForeground = false;
       _cancelChromeFallback();
       onLockStateChanged?.call(event.isSessionLocked);
       return;
     }
     if (event.isSessionLocked) {
       _locked = true;
+      _chromeIsForeground = false;
       _cancelChromeFallback();
       onLockStateChanged?.call(true);
       return;
@@ -86,6 +91,7 @@ final class WindowsHybridMonitor
     // arrives after this Win32 switch so switching quickly to Profile 2 or
     // `chrome://` is never permanently blinded by an earlier Profile 1 event.
     if (event.isAuthenticChrome && !event.isPrivateBrowserWindow) {
+      _chromeIsForeground = true;
       final seqAtSwitch = _extensionSeq;
       if (kDebugMode) {
         debugPrint(
@@ -113,6 +119,7 @@ final class WindowsHybridMonitor
       return;
     }
 
+    _chromeIsForeground = false;
     _cancelChromeFallback();
     if (!_observations.isClosed) {
       _observations.add(observation);
@@ -120,7 +127,7 @@ final class WindowsHybridMonitor
   }
 
   void _onExtensionEvent(ActivityObservation observation) {
-    if (!_isMonitoring || _locked) return;
+    if (!_isMonitoring || _locked || !_chromeIsForeground) return;
     _extensionSeq++;
     if (kDebugMode) {
       debugPrint(
@@ -169,21 +176,42 @@ final class WindowsHybridMonitor
   Future<void> startMonitoring(MonitoringOptions options) async {
     attach();
     _cancelChromeFallback();
+    final epoch = ++_lifecycleEpoch;
+    _locked = false;
+    _chromeIsForeground = true;
+    _isMonitoring = true;
     // Start native Win32 tracking first. Bridge bind failure degrades gracefully
     // (surfacing lastError in Settings) rather than blocking desktop tracking.
     await nativeMonitor.startMonitoring(options);
-    await nativeMonitor.setActiveSession(true);
+    if (_disposed || epoch != _lifecycleEpoch) return;
+    final nativeOk = await nativeMonitor.isMonitoring;
+    if (nativeOk) {
+      await nativeMonitor.setActiveSession(true);
+    } else if (kDebugMode) {
+      debugPrint('[echo-hybrid] native Win32 monitor failed to start');
+    }
+    if (_disposed || epoch != _lifecycleEpoch) return;
     try {
       await extensionMonitor.startMonitoring(options);
     } catch (_) {
       // extensionMonitor.lastError retains the exact bind failure message.
     }
-    _isMonitoring = true;
+    if (_disposed || epoch != _lifecycleEpoch) return;
+    final extOk = await extensionMonitor.isMonitoring;
+    if (!nativeOk && !extOk) {
+      _isMonitoring = false;
+      throw StateError(
+        extensionMonitor.lastError ?? 'Could not start Windows monitoring.',
+      );
+    }
   }
 
   @override
   Future<void> stopMonitoring() async {
+    _lifecycleEpoch++;
     _isMonitoring = false;
+    _locked = false;
+    _chromeIsForeground = true;
     _cancelChromeFallback();
     await Future.wait([
       nativeMonitor.setActiveSession(false),
@@ -231,7 +259,10 @@ final class WindowsHybridMonitor
 
   @override
   Future<void> dispose() async {
+    _disposed = true;
+    _lifecycleEpoch++;
     _isMonitoring = false;
+    _locked = false;
     _cancelChromeFallback();
     await _win32Sub?.cancel();
     await _extensionSub?.cancel();

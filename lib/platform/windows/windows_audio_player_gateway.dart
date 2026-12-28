@@ -9,13 +9,15 @@ final class WindowsAudioPlayerGateway implements AudioPlayerGateway {
   const WindowsAudioPlayerGateway();
 
   static const MethodChannel _channel = MethodChannel('echo/windows_audio');
+  static const int _maxBase64Chars = 14 * 1024 * 1024; // ~10.5 MB decoded WAV cap
 
   @override
   Future<bool> playWavBase64(String audioB64) async {
-    if (audioB64.trim().isEmpty) return false;
+    final normalized = audioB64.replaceAll(RegExp(r'\s+'), '');
+    if (normalized.isEmpty || normalized.length > _maxBase64Chars) return false;
     final Uint8List bytes;
     try {
-      bytes = base64Decode(audioB64);
+      bytes = base64Decode(normalized);
     } on FormatException {
       return false;
     }

@@ -190,7 +190,9 @@ class _WindowsFocusScreenState extends State<WindowsFocusScreen> {
                           minMinutes: deps.defaults.minDurationMinutes,
                           maxMinutes: deps.defaults.maxDurationMinutes,
                           onChanged: (next) {
-                            setState(() => _selectedMinutes = next);
+                            setState(() {
+                              if (next != null) _selectedMinutes = next;
+                            });
                           },
                         ),
                       ),
@@ -328,6 +330,7 @@ class _LastRecapStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = computeEchoRecapPresentation(recap);
+    final focusLabel = p.focusPct != null ? '${p.focusPct}% focus' : 'No signal';
     return EchoGlassCard(
       variant: EchoCardVariant.mist,
       radius: 14,
@@ -336,7 +339,7 @@ class _LastRecapStrip extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              'Last: ${p.focusPct}% focus, ${recap.promptCount} ${recap.promptCount == 1 ? 'prompt' : 'prompts'}, ${p.badge}',
+              'Last: $focusLabel, ${recap.promptCount} ${recap.promptCount == 1 ? 'prompt' : 'prompts'}, ${p.badge}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: EchoWindowsTypography.uiLabel(
@@ -377,11 +380,10 @@ class _ActiveFocusStage extends StatelessWidget {
     final controller = deps.sessionController;
     final now = controller.now();
 
-    final remaining = session.endsAt.isAfter(now)
-        ? session.endsAt.difference(now)
-        : Duration.zero;
-    final elapsed = now.isAfter(session.startedAt)
-        ? now.difference(session.startedAt)
+    final elapsed = controller.elapsedDuration(now);
+    final rawRemaining = controller.remainingDuration(now);
+    final remaining = rawRemaining > Duration.zero
+        ? Duration(seconds: (rawRemaining.inMilliseconds + 999) ~/ 1000)
         : Duration.zero;
 
     final fakeMonitor = deps.activityMonitor is FakeActivityMonitor
@@ -1047,6 +1049,7 @@ class _WindowsListeningCard extends StatefulWidget {
 }
 
 class _WindowsListeningCardState extends State<_WindowsListeningCard> {
+  bool _starting = false;
   bool _recording = false;
   int _elapsedSeconds = 0;
   Timer? _recordTimer;
@@ -1069,45 +1072,66 @@ class _WindowsListeningCardState extends State<_WindowsListeningCard> {
   }
 
   Future<void> _startRecording() async {
-    final deps = EchoScope.of(context);
-    final recorder = deps.microphoneRecorder;
-    final maxDuration = deps.defaults.recordedSpeechLimit;
+    if (_starting || _recording) return;
+    setState(() => _starting = true);
+    try {
+      final deps = EchoScope.of(context);
+      if (!deps.appController.settings.microphoneEnabled) {
+        setState(() {
+          _micStatus =
+              'Microphone is turned off in Settings — type your explanation below.';
+        });
+        return;
+      }
+      final recorder = deps.microphoneRecorder;
+      final maxDuration = deps.defaults.recordedSpeechLimit;
 
-    var permission = await recorder.getMicPermissionStatus();
-    if (!permission.allowsMonitoring) {
-      permission = await recorder.requestMicPermission();
-      await deps.appController.refreshPermissionStatus();
-    }
-    if (!permission.allowsMonitoring) {
-      if (mounted) {
+      var permission = await recorder.getMicPermissionStatus();
+      if (!mounted) return;
+      if (!permission.allowsMonitoring) {
+        permission = await recorder.requestMicPermission();
+        await deps.appController.refreshPermissionStatus();
+      }
+      if (!mounted) return;
+      if (!permission.allowsMonitoring) {
         setState(() {
           _micStatus = 'Microphone denied — type your explanation below.';
         });
+        return;
       }
-      return;
-    }
-    await deps.audioPlayer.stop();
-    final started = await recorder.startRecording(
-      maxDuration: maxDuration,
-      purpose: RecordingPurpose.excuse,
-    );
-    if (!mounted) return;
-    if (!started) {
+      await deps.audioPlayer.stop();
+      if (!mounted) return;
+      final started = await recorder.startRecording(
+        maxDuration: maxDuration,
+        purpose: RecordingPurpose.excuse,
+      );
+      if (!mounted) {
+        if (started) {
+          unawaited(recorder.cancelRecording());
+        }
+        return;
+      }
+      if (!started) {
+        setState(() {
+          _micStatus = 'Could not start microphone — type your explanation below.';
+        });
+        return;
+      }
       setState(() {
-        _micStatus = 'Could not start microphone — type your explanation below.';
+        _recording = true;
+        _elapsedSeconds = 0;
+        _micStatus = 'Recording in memory (never saved to disk)…';
       });
-      return;
+      _recordTimer?.cancel();
+      _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted || !_recording) return;
+        setState(() => _elapsedSeconds++);
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _starting = false);
+      }
     }
-    setState(() {
-      _recording = true;
-      _elapsedSeconds = 0;
-      _micStatus = 'Recording in memory (never saved to disk)…';
-    });
-    _recordTimer?.cancel();
-    _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || !_recording) return;
-      setState(() => _elapsedSeconds++);
-    });
   }
 
   Future<void> _stopAndSubmit() async {
@@ -1184,7 +1208,8 @@ class _WindowsListeningCardState extends State<_WindowsListeningCard> {
               style: EchoWindowsTypography.editorialQuote(size: 16),
             ),
           ),
-          if (deps.microphoneRecorder.isSupported) ...[
+          if (deps.microphoneRecorder.isSupported &&
+              deps.appController.settings.microphoneEnabled) ...[
             const SizedBox(height: 14),
             Center(child: EchoEqBars(active: _recording)),
             const SizedBox(height: 10),
@@ -1210,7 +1235,8 @@ class _WindowsListeningCardState extends State<_WindowsListeningCard> {
                     label: 'Record voice answer (max ${maxSeconds}s)',
                     icon: Icons.mic_none_rounded,
                     variant: EchoButtonVariant.ghost,
-                    onPressed: _startRecording,
+                    loading: _starting,
+                    onPressed: _starting ? null : _startRecording,
                   ),
               ],
             ),

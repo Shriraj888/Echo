@@ -59,6 +59,7 @@ void main() {
         ),
         backendBaseUrl: 'http://10.0.2.2:8787',
         retainHistory: false,
+        microphoneEnabled: false,
         onboardingCompleted: true,
       );
       await writer.save(saved);
@@ -70,6 +71,7 @@ void main() {
       expect(loaded.voiceProfile.speakerId, 'priya');
       expect(loaded.backendBaseUrl, 'http://10.0.2.2:8787');
       expect(loaded.retainHistory, isFalse);
+      expect(loaded.microphoneEnabled, isFalse);
       expect(loaded.onboardingCompleted, isTrue);
 
       await reader.clear();
@@ -80,13 +82,21 @@ void main() {
       expect(reset.onboardingCompleted, isFalse);
     });
 
-    test('falls back to defaults on corrupt JSON', () async {
+    test('falls back to defaults on corrupt or wrong-typed JSON', () async {
       SharedPreferences.setMockInitialValues({
         SharedPreferencesSettingsStore.settingsKey: '{not valid json',
       });
       final loaded = await SharedPreferencesSettingsStore().load();
       expect(loaded.defaultDurationMinutes, 25);
       expect(loaded.languageMode, LanguageMode.enIn);
+
+      SharedPreferences.setMockInitialValues({
+        SharedPreferencesSettingsStore.settingsKey:
+            '{"defaultDurationMinutes":"25"}',
+      });
+      final typedFallback = await SharedPreferencesSettingsStore().load();
+      expect(typedFallback.defaultDurationMinutes, 25);
+      expect(typedFallback.languageMode, LanguageMode.enIn);
     });
   });
 
@@ -111,12 +121,19 @@ void main() {
       expect(await SharedPreferencesSessionStore().loadRecaps(), isEmpty);
     });
 
-    test('ignores corrupt recap and recovery JSON gracefully', () async {
+    test('ignores corrupt and wrong-typed recap/recovery JSON gracefully', () async {
       SharedPreferences.setMockInitialValues({
         SharedPreferencesSessionStore.recapsKey: 'corrupt',
         SharedPreferencesSessionStore.activeSessionKey: '[]',
       });
       final store = SharedPreferencesSessionStore();
+      expect(await store.loadRecaps(), isEmpty);
+      expect(await store.loadActiveSession(), isNull);
+
+      SharedPreferences.setMockInitialValues({
+        SharedPreferencesSessionStore.recapsKey: '[{"sessionId":123}]',
+        SharedPreferencesSessionStore.activeSessionKey: '{"sessionId":123}',
+      });
       expect(await store.loadRecaps(), isEmpty);
       expect(await store.loadActiveSession(), isNull);
     });

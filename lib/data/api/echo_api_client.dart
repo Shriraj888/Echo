@@ -172,7 +172,12 @@ final class EchoApiClient {
     }
 
     request.files.add(
-      http.MultipartFile.fromBytes('file', audioBytes, filename: filename),
+      http.MultipartFile.fromBytes(
+        'file',
+        audioBytes,
+        filename: filename,
+        contentType: _audioMediaType(filename),
+      ),
     );
 
     final response = await _sendMultipart(request, timeout: synthesisTimeout);
@@ -351,7 +356,12 @@ final class EchoApiClient {
     }
     if (audioBytes != null) {
       request.files.add(
-        http.MultipartFile.fromBytes('file', audioBytes, filename: filename),
+        http.MultipartFile.fromBytes(
+          'file',
+          audioBytes,
+          filename: filename,
+          contentType: _audioMediaType(filename),
+        ),
       );
     }
 
@@ -534,7 +544,7 @@ final class EchoApiClient {
         message: serverMessage ?? 'Invalid request sent to Echo backend.',
       ),
       401 => EchoError(
-        code: EchoErrorCode.forbidden,
+        code: EchoErrorCode.unauthenticated,
         message: serverMessage ?? 'Unauthorized — check ECHO_API_TOKEN.',
       ),
       403 => EchoError(
@@ -571,6 +581,20 @@ final class EchoApiClient {
         retryable: status >= 500,
       ),
     };
+  }
+
+  static http.MediaType _audioMediaType(String filename) {
+    final lower = filename.trim().toLowerCase();
+    if (lower.endsWith('.webm')) return http.MediaType('audio', 'webm');
+    if (lower.endsWith('.ogg') || lower.endsWith('.opus')) {
+      return http.MediaType('audio', 'ogg');
+    }
+    if (lower.endsWith('.mp3')) return http.MediaType('audio', 'mpeg');
+    if (lower.endsWith('.m4a') || lower.endsWith('.mp4')) {
+      return http.MediaType('audio', 'mp4');
+    }
+    if (lower.endsWith('.flac')) return http.MediaType('audio', 'flac');
+    return http.MediaType('audio', 'wav');
   }
 
   static String _truncate(String value, int maxLength) =>

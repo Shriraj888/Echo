@@ -37,6 +37,13 @@ void main() {
     expect(await gateway.playWavBase64('!!!not-base64!!!'), isFalse);
     expect(calls, hasLength(1));
 
+    // Whitespace-wrapped base64 decodes cleanly; oversized payload is rejected.
+    final wrapped = '${base64Encode(sample).substring(0, 4)}\n${base64Encode(sample).substring(4)} ';
+    expect(await gateway.playWavBase64(wrapped), isTrue);
+    expect(calls, hasLength(2));
+    expect(await gateway.playWavBase64('A' * (14 * 1024 * 1024 + 4)), isFalse);
+    expect(calls, hasLength(2));
+
     await gateway.stop();
     expect(calls.last.method, 'stopAudio');
   });

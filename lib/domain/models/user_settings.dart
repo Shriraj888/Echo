@@ -12,6 +12,7 @@ final class UserSettings {
     this.backendBaseUrl = 'https://backend-echo-2z00.onrender.com',
     this.useLiveBackend = false,
     this.retainHistory = true,
+    this.microphoneEnabled = true,
     this.onboardingCompleted = false,
     this.protectedAppRequests = const [],
   });
@@ -22,6 +23,7 @@ final class UserSettings {
   final String backendBaseUrl;
   final bool useLiveBackend;
   final bool retainHistory;
+  final bool microphoneEnabled;
   final bool onboardingCompleted;
   final List<ProtectedAppRequest> protectedAppRequests;
 
@@ -32,6 +34,7 @@ final class UserSettings {
     String? backendBaseUrl,
     bool? useLiveBackend,
     bool? retainHistory,
+    bool? microphoneEnabled,
     bool? onboardingCompleted,
     List<ProtectedAppRequest>? protectedAppRequests,
   }) {
@@ -43,6 +46,7 @@ final class UserSettings {
       backendBaseUrl: backendBaseUrl ?? this.backendBaseUrl,
       useLiveBackend: useLiveBackend ?? this.useLiveBackend,
       retainHistory: retainHistory ?? this.retainHistory,
+      microphoneEnabled: microphoneEnabled ?? this.microphoneEnabled,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
       protectedAppRequests: protectedAppRequests ?? this.protectedAppRequests,
     );
@@ -55,6 +59,7 @@ final class UserSettings {
     'backendBaseUrl': backendBaseUrl,
     'useLiveBackend': useLiveBackend,
     'retainHistory': retainHistory,
+    'microphoneEnabled': microphoneEnabled,
     'onboardingCompleted': onboardingCompleted,
     'protectedAppRequests': [
       for (final request in protectedAppRequests) request.toJson(),
@@ -99,6 +104,7 @@ final class UserSettings {
           : defaults.defaultBackendBaseUrl,
       useLiveBackend: json['useLiveBackend'] == true,
       retainHistory: json['retainHistory'] as bool? ?? true,
+      microphoneEnabled: json['microphoneEnabled'] as bool? ?? true,
       onboardingCompleted: json['onboardingCompleted'] as bool? ?? false,
       protectedAppRequests: List<ProtectedAppRequest>.unmodifiable(requests),
     );
