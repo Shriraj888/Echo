@@ -296,4 +296,59 @@ void main() {
     expect(receivedOverlayAudio, sampleBytes);
     expect(receivedVoiceSample, sampleBytes);
   });
+
+  test('routes overlay_dismiss, screen state, max-duration events, and defers consumePendingAction', () async {
+    var overlayDismissed = false;
+    var stopRequested = false;
+    var recordingMaxReached = false;
+    var voiceSampleMaxReached = false;
+    final screenStates = <bool>[];
+    String? pendingReply = 'stop';
+
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(methodChannel, (call) async {
+      recordedCalls.add(call);
+      if (call.method == 'consumePendingAction') {
+        final next = pendingReply;
+        pendingReply = null;
+        return next;
+      }
+      return true;
+    });
+
+    final monitor = AndroidActivityMonitor(
+      onOverlayDismiss: () => overlayDismissed = true,
+      onNotificationStopRequested: () async => stopRequested = true,
+      onScreenStateChanged: screenStates.add,
+      onRecordingMaxReached: () => recordingMaxReached = true,
+      onVoiceSampleMaxReached: () => voiceSampleMaxReached = true,
+    );
+    addTearDown(monitor.dispose);
+    monitor.attach();
+    await emitOnEventChannel(statusChannelName, {'type': 'app_resumed'});
+    await Future<void>.delayed(Duration.zero);
+
+    // Must NOT drain pending stop before consumePendingAction() is called.
+    expect(stopRequested, isFalse);
+
+    await monitor.consumePendingAction();
+    expect(stopRequested, isTrue);
+
+    await emitOnEventChannel(statusChannelName, {'type': 'overlay_dismiss'});
+    await emitOnEventChannel(statusChannelName, {'type': 'screen_off'});
+    await emitOnEventChannel(statusChannelName, {'type': 'screen_on'});
+    await emitOnEventChannel(statusChannelName, {
+      'type': 'recording_max_reached',
+    });
+    await emitOnEventChannel(statusChannelName, {
+      'type': 'voice_sample_max_reached',
+    });
+    await Future<void>.delayed(Duration.zero);
+
+    expect(overlayDismissed, isTrue);
+    expect(screenStates, [false, true]);
+    expect(recordingMaxReached, isTrue);
+    expect(voiceSampleMaxReached, isTrue);
+  });
 }

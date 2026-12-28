@@ -16,6 +16,9 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var pendingNotificationResult: MethodChannel.Result? = null
     private var pendingMicResult: MethodChannel.Result? = null
+    private var myObservationSink: EventChannel.EventSink? = null
+    private var myStatusSink: EventChannel.EventSink? = null
+    private var startedRecordingInActivity: Boolean = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -171,6 +174,7 @@ class MainActivity : FlutterActivity() {
                         context = this,
                         maxDurationMs = maxDurationMs,
                         onMaxDurationReached = { wav ->
+                            startedRecordingInActivity = false
                             if (purpose == "voice_clone") {
                                 ActivityEventBridge.emitOverlayAction("voice_sample_max_reached")
                                 mainHandlerPostVoiceSample(wav)
@@ -180,14 +184,19 @@ class MainActivity : FlutterActivity() {
                             }
                         },
                     )
+                    if (started) {
+                        startedRecordingInActivity = true
+                    }
                     result.success(started)
                 }
 
                 "stopRecording" -> {
+                    startedRecordingInActivity = false
                     result.success(EchoMonitoringService.stopRecording())
                 }
 
                 "cancelRecording" -> {
+                    startedRecordingInActivity = false
                     EchoMonitoringService.cancelRecording()
                     result.success(true)
                 }
@@ -211,11 +220,15 @@ class MainActivity : FlutterActivity() {
         EventChannel(messenger, OBSERVATION_CHANNEL).setStreamHandler(
             object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    myObservationSink = events
                     ActivityEventBridge.observationSink = events
                 }
 
                 override fun onCancel(arguments: Any?) {
-                    ActivityEventBridge.observationSink = null
+                    if (ActivityEventBridge.observationSink === myObservationSink) {
+                        ActivityEventBridge.observationSink = null
+                    }
+                    myObservationSink = null
                 }
             },
         )
@@ -223,11 +236,15 @@ class MainActivity : FlutterActivity() {
         EventChannel(messenger, STATUS_CHANNEL).setStreamHandler(
             object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    myStatusSink = events
                     ActivityEventBridge.statusSink = events
                 }
 
                 override fun onCancel(arguments: Any?) {
-                    ActivityEventBridge.statusSink = null
+                    if (ActivityEventBridge.statusSink === myStatusSink) {
+                        ActivityEventBridge.statusSink = null
+                    }
+                    myStatusSink = null
                 }
             },
         )
@@ -267,11 +284,20 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        ActivityEventBridge.observationSink = null
-        ActivityEventBridge.statusSink = null
+        if (myObservationSink != null && ActivityEventBridge.observationSink === myObservationSink) {
+            ActivityEventBridge.observationSink = null
+        }
+        myObservationSink = null
+        if (myStatusSink != null && ActivityEventBridge.statusSink === myStatusSink) {
+            ActivityEventBridge.statusSink = null
+        }
+        myStatusSink = null
         pendingNotificationResult = null
         pendingMicResult = null
-        EchoMonitoringService.cancelRecording()
+        if (startedRecordingInActivity && !EchoMonitoringService.isOverlayRecording()) {
+            EchoMonitoringService.cancelRecording()
+        }
+        startedRecordingInActivity = false
         super.onDestroy()
     }
 

@@ -235,50 +235,68 @@ class EchoSignalOrbView(context: Context) : View(context) {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !shaderFailed &&
+            canvas.isHardwareAccelerated &&
             runtimeShader is RuntimeShader
         ) {
-            val shader = runtimeShader as RuntimeShader
-            shader.setFloatUniform("uTime", time)
-            shader.setFloatUniform("uResolution", orbDiameter, orbDiameter)
-            shader.setFloatUniform(
-                "uTint",
-                Color.red(tintColor) / 255f,
-                Color.green(tintColor) / 255f,
-                Color.blue(tintColor) / 255f,
-            )
-            shader.setFloatUniform(
-                "uLight",
-                Color.red(lightColor) / 255f,
-                Color.green(lightColor) / 255f,
-                Color.blue(lightColor) / 255f,
-            )
-            shader.setFloatUniform("uMotion", energy, listen, think, 0f)
-            shader.setFloatUniform("uIntensity", 1.0f)
+            val saveCount = canvas.save()
+            try {
+                val shader = runtimeShader as RuntimeShader
+                shader.setFloatUniform("uTime", time)
+                shader.setFloatUniform("uResolution", orbDiameter, orbDiameter)
+                shader.setFloatUniform(
+                    "uTint",
+                    Color.red(tintColor) / 255f,
+                    Color.green(tintColor) / 255f,
+                    Color.blue(tintColor) / 255f,
+                )
+                shader.setFloatUniform(
+                    "uLight",
+                    Color.red(lightColor) / 255f,
+                    Color.green(lightColor) / 255f,
+                    Color.blue(lightColor) / 255f,
+                )
+                shader.setFloatUniform("uMotion", energy, listen, think, 0f)
+                shader.setFloatUniform("uIntensity", 1.0f)
 
-            canvas.save()
-            canvas.translate(orbLeft, orbTop)
-            clipPath.reset()
-            clipPath.addCircle(orbRadius, orbRadius, orbRadius, Path.Direction.CW)
-            canvas.clipPath(clipPath)
-            canvas.drawRect(0f, 0f, orbDiameter, orbDiameter, orbPaint)
-            canvas.restore()
+                canvas.translate(orbLeft, orbTop)
+                clipPath.reset()
+                clipPath.addCircle(orbRadius, orbRadius, orbRadius, Path.Direction.CW)
+                canvas.clipPath(clipPath)
+                canvas.drawRect(0f, 0f, orbDiameter, orbDiameter, orbPaint)
+                canvas.restoreToCount(saveCount)
+            } catch (_: Throwable) {
+                canvas.restoreToCount(saveCount)
+                shaderFailed = true
+                runtimeShader = null
+                orbPaint.shader = null
+                drawFallbackOrb(canvas, cx, cy, orbRadius, orbDiameter)
+            }
         } else {
-            // Graceful fallback for Android < 13.
-            val deepColor = Color.rgb(
-                (Color.red(tintColor) * 0.16f).toInt(),
-                (Color.green(tintColor) * 0.22f).toInt(),
-                (Color.blue(tintColor) * 0.34f).toInt(),
-            )
-            fallbackPaint.shader = RadialGradient(
-                cx - orbRadius * 0.34f,
-                cy - orbRadius * 0.38f,
-                orbDiameter * 0.92f,
-                intArrayOf(lightColor, tintColor, deepColor),
-                floatArrayOf(0f, 0.56f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            canvas.drawCircle(cx, cy, orbRadius, fallbackPaint)
+            drawFallbackOrb(canvas, cx, cy, orbRadius, orbDiameter)
         }
+    }
+
+    private fun drawFallbackOrb(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        orbRadius: Float,
+        orbDiameter: Float,
+    ) {
+        val deepColor = Color.rgb(
+            (Color.red(tintColor) * 0.16f).toInt(),
+            (Color.green(tintColor) * 0.22f).toInt(),
+            (Color.blue(tintColor) * 0.34f).toInt(),
+        )
+        fallbackPaint.shader = RadialGradient(
+            cx - orbRadius * 0.34f,
+            cy - orbRadius * 0.38f,
+            orbDiameter * 0.92f,
+            intArrayOf(lightColor, tintColor, deepColor),
+            floatArrayOf(0f, 0.56f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(cx, cy, orbRadius, fallbackPaint)
     }
 
     private fun withAlpha(color: Int, alpha: Float): Int {

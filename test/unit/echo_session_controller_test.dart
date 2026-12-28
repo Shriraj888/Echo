@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:echo/data/storage/in_memory_session_store.dart';
@@ -49,6 +50,7 @@ final class _StubJudge implements ExcuseJudge {
     replyText: 'Accepted',
   );
   Object? errorToThrow;
+  Completer<String>? openingCompleter;
 
   @override
   Future<String> generateOpening({
@@ -59,6 +61,7 @@ final class _StubJudge implements ExcuseJudge {
     required VoiceProfile voiceProfile,
     required List<ExcuseHistoryItem> history,
   }) async {
+    if (openingCompleter != null) return openingCompleter!.future;
     return 'Opening #$callNumber for ${activity.displayName}';
   }
 
@@ -694,5 +697,113 @@ void main() {
     expect(controller.state, SessionState.closing);
     expect(controller.session!.cooldownUntil, isNotNull);
     expect(controller.session!.previousExcuses.last.text, '(no answer)');
+  });
+
+  test('dismissCall exits listening to watching with cooldown', () async {
+    expect(await controller.startSession(config), isTrue);
+    classifier.nextResult = const ClassificationResult(
+      label: ClassificationLabel.drifting,
+      pDrift: 0.92,
+    );
+    monitor.emitSample(identifier: 'com.game', displayName: 'Game');
+    await scheduler.elapse(const Duration(seconds: 22));
+    controller.answerCall();
+    expect(controller.state, SessionState.listening);
+
+    controller.dismissCall();
+    expect(controller.state, SessionState.watching);
+    expect(controller.session!.activeInteraction, isNull);
+    expect(controller.session!.cooldownUntil, isNotNull);
+
+    // Must not later time out into closing.
+    await scheduler.elapse(const Duration(seconds: 95));
+    expect(controller.state, isNot(SessionState.closing));
+  });
+
+  test('pause and takeBreak are ignored during preparing state', () async {
+    final startFuture = controller.startSession(config);
+    expect(controller.state, SessionState.preparing);
+
+    await controller.pause();
+    expect(await controller.takeBreak(), isFalse);
+    expect(await startFuture, isTrue);
+    expect(controller.state, SessionState.watching);
+    expect(controller.session!.breakUsed, isFalse);
+    expect(controller.session!.counters.pauseCount, 0);
+  });
+
+  test('notifySystemLocked cancels active suspect dwell timer', () async {
+    expect(await controller.startSession(config), isTrue);
+    classifier.nextResult = const ClassificationResult(
+      label: ClassificationLabel.drifting,
+      pDrift: 0.95,
+    );
+    monitor.emitSample(identifier: 'com.game', displayName: 'Game');
+    await scheduler.elapse(const Duration(seconds: 2));
+    expect(controller.state, SessionState.suspect);
+
+    controller.notifySystemLocked(true);
+    expect(controller.state, SessionState.watching);
+
+    await scheduler.elapse(const Duration(seconds: 25));
+    expect(controller.state, SessionState.watching);
+    expect(controller.session!.callCount, 0);
+  });
+
+  test('switching away during generateOpening cancels stale call without freezing classifier', () async {
+    expect(await controller.startSession(config), isTrue);
+    final pendingOpening = Completer<String>();
+    judge.openingCompleter = pendingOpening;
+
+    classifier.nextResult = const ClassificationResult(
+      label: ClassificationLabel.drifting,
+      pDrift: 0.95,
+    );
+    monitor.emitSample(identifier: 'com.game', displayName: 'Game');
+    await scheduler.elapse(const Duration(seconds: 22));
+    expect(controller.state, SessionState.suspect);
+
+    final callsBeforeSwitch = classifier.callCount;
+    classifier.nextResult = const ClassificationResult(
+      label: ClassificationLabel.onTask,
+      pDrift: 0.05,
+    );
+    monitor.emitSample(identifier: 'com.editor', displayName: 'Editor');
+    await scheduler.elapse(const Duration(seconds: 2));
+    expect(classifier.callCount, greaterThan(callsBeforeSwitch));
+    expect(controller.state, SessionState.watching);
+
+    pendingOpening.complete('Stale opening for Game');
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.state, SessionState.watching);
+    expect(controller.session!.callCount, 0);
+  });
+
+  test('elapsedAt and remainingAt freeze while paused and stay synced on resume', () async {
+    expect(await controller.startSession(config), isTrue);
+
+    await scheduler.elapse(const Duration(minutes: 5));
+    expect(controller.elapsedAt(), const Duration(minutes: 5));
+    expect(controller.remainingAt(), const Duration(minutes: 20));
+
+    await controller.pause();
+    expect(controller.state, SessionState.paused);
+
+    // Time passes while paused — displayed elapsed & remaining stay frozen.
+    await scheduler.elapse(const Duration(minutes: 3));
+    expect(controller.elapsedAt(), const Duration(minutes: 5));
+    expect(controller.remainingAt(), const Duration(minutes: 20));
+
+    expect(await controller.resume(), isTrue);
+    expect(controller.elapsedAt(), const Duration(minutes: 5));
+    expect(controller.remainingAt(), const Duration(minutes: 20));
+
+    await scheduler.elapse(const Duration(minutes: 2));
+    expect(controller.elapsedAt(), const Duration(minutes: 7));
+    expect(controller.remainingAt(), const Duration(minutes: 18));
+    expect(
+      controller.elapsedAt() + controller.remainingAt(),
+      config.plannedDuration,
+    );
   });
 }

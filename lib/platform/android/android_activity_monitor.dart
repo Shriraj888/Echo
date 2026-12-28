@@ -32,7 +32,10 @@ final class AndroidActivityMonitor
     this.onOverlaySubmitAudio,
     this.onVoiceSampleReady,
     this.onOverlayDecline,
+    this.onOverlayDismiss,
     this.onOverlayDismissAfterReject,
+    this.onRecordingMaxReached,
+    this.onVoiceSampleMaxReached,
   });
 
   static const MethodChannel _methodChannel = MethodChannel(
@@ -53,13 +56,17 @@ final class AndroidActivityMonitor
   final Future<void> Function(Uint8List wavBytes)? onOverlaySubmitAudio;
   final void Function(Uint8List wavBytes)? onVoiceSampleReady;
   final VoidCallback? onOverlayDecline;
+  final VoidCallback? onOverlayDismiss;
   final VoidCallback? onOverlayDismissAfterReject;
+  final VoidCallback? onRecordingMaxReached;
+  final VoidCallback? onVoiceSampleMaxReached;
 
   final StreamController<ActivityObservation> _observations =
       StreamController<ActivityObservation>.broadcast();
   StreamSubscription<dynamic>? _nativeObservationSub;
   StreamSubscription<dynamic>? _nativeStatusSub;
   bool _streamsAttached = false;
+  bool _pendingActionReady = false;
   bool _disposed = false;
 
   @override
@@ -79,9 +86,18 @@ final class AndroidActivityMonitor
   }
 
   /// Ensures native event/status listeners are wired even before a session starts.
+  ///
+  /// Pending cold-start actions (such as notification "End session") are kept
+  /// queued until [consumePendingAction] is called after session restoration.
   void attach() {
     _ensureStreamsAttached();
-    unawaited(_checkPendingAction());
+  }
+
+  /// Drains any pending native action queued before the status stream attached.
+  /// Call after `restoreInterruptedSession()` so cold-start Stop is not lost.
+  Future<void> consumePendingAction() {
+    _pendingActionReady = true;
+    return _checkPendingAction();
   }
 
   @override
@@ -438,7 +454,9 @@ final class AndroidActivityMonitor
             if (callback != null) unawaited(callback());
           case 'app_resumed':
             onAppResumed?.call();
-            unawaited(_checkPendingAction());
+            if (_pendingActionReady) {
+              unawaited(_checkPendingAction());
+            }
           case 'screen_off':
             onScreenStateChanged?.call(false);
           case 'screen_on':
@@ -464,8 +482,14 @@ final class AndroidActivityMonitor
             }
           case 'overlay_decline':
             onOverlayDecline?.call();
+          case 'overlay_dismiss':
+            onOverlayDismiss?.call();
           case 'overlay_dismiss_after_reject':
             onOverlayDismissAfterReject?.call();
+          case 'recording_max_reached':
+            onRecordingMaxReached?.call();
+          case 'voice_sample_max_reached':
+            onVoiceSampleMaxReached?.call();
         }
       },
     );

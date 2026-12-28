@@ -139,18 +139,17 @@ class SettingsScreen extends StatelessWidget {
                     'Shows the active-session bar (with End session) and fallback check-in alerts.',
                 status: app.notificationPermission,
                 actionLabel:
-                    app.notificationPermission == PermissionStatus.denied
-                    ? 'Allow'
-                    : (app.notificationPermission ==
-                              PermissionStatus.notRequired
-                          ? null
-                          : 'Refresh'),
-                onAction: app.notificationPermission == PermissionStatus.denied
-                    ? app.requestNotificationPermission
-                    : (app.notificationPermission ==
-                              PermissionStatus.notRequired
-                          ? null
-                          : app.refreshPermissionStatus),
+                    app.notificationPermission == PermissionStatus.notRequired
+                    ? null
+                    : (app.notificationPermission.allowsMonitoring
+                          ? 'Refresh'
+                          : 'Allow'),
+                onAction:
+                    app.notificationPermission == PermissionStatus.notRequired
+                    ? null
+                    : (app.notificationPermission.allowsMonitoring
+                          ? app.refreshPermissionStatus
+                          : app.requestNotificationPermission),
               ),
               if (isAndroid) ...[
                 const Divider(),
@@ -429,7 +428,9 @@ class _BackendSettingsCardState extends State<_BackendSettingsCard> {
                 ? null
                 : () async {
                     await app.updateBackendBaseUrl(_urlController.text);
-                    await app.checkBackendConnection();
+                    if (app.backendError == null) {
+                      await app.checkBackendConnection();
+                    }
                   },
             icon: const Icon(Icons.network_check_rounded, size: 18),
             label: Text(
@@ -749,23 +750,26 @@ class _ProtectedAppRequestDialogState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (hasPicker) ...[
-                DropdownMenu<InstalledAppInfo>(
-                  width: 360,
-                  label: const Text('Select installed app'),
-                  dropdownMenuEntries: [
-                    for (final item in widget.installedApps)
-                      DropdownMenuEntry(
-                        value: item,
-                        label: item.displayName,
+                LayoutBuilder(
+                  builder: (context, constraints) =>
+                      DropdownMenu<InstalledAppInfo>(
+                        width: constraints.maxWidth,
+                        label: const Text('Select installed app'),
+                        dropdownMenuEntries: [
+                          for (final item in widget.installedApps)
+                            DropdownMenuEntry(
+                              value: item,
+                              label: item.displayName,
+                            ),
+                        ],
+                        onSelected: (value) {
+                          setState(() {
+                            _selectedApp = value;
+                            _packageController.text = value?.packageName ?? '';
+                            _nameController.text = value?.displayName ?? '';
+                          });
+                        },
                       ),
-                  ],
-                  onSelected: (value) {
-                    setState(() {
-                      _selectedApp = value;
-                      _packageController.text = value?.packageName ?? '';
-                      _nameController.text = value?.displayName ?? '';
-                    });
-                  },
                 ),
                 const SizedBox(height: 12),
               ] else ...[

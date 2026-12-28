@@ -23,12 +23,16 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class EchoAudioRecorder(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val lock = Any()
     private val recordingFlag = AtomicBoolean(false)
 
+    private var sessionId: Long = 0L
     private var audioRecord: AudioRecord? = null
     private var captureThread: Thread? = null
     private var pcmBuffer: ByteArrayOutputStream? = null
     private var autoStopRunnable: Runnable? = null
+    private var activeReleased: AtomicBoolean? = null
+    private var activeDeferRelease: AtomicBoolean? = null
 
     val isRecording: Boolean
         get() = recordingFlag.get()
@@ -39,98 +43,152 @@ class EchoAudioRecorder(private val context: Context) {
         onMaxDurationReached: ((ByteArray) -> Unit)? = null,
     ): Boolean {
         if (!hasMicPermission(context)) return false
-        if (recordingFlag.get()) return true
 
-        val minBuf = AudioRecord.getMinBufferSize(
-            SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-        )
-        if (minBuf <= 0) return false
+        synchronized(lock) {
+            if (recordingFlag.get()) return false
 
-        val bufferSize = maxOf(minBuf * 2, SAMPLE_RATE / 2)
-        val recorder = try {
-            AudioRecord(
-                MediaRecorder.AudioSource.MIC,
+            val minBuf = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
-                bufferSize,
             )
-        } catch (_: Exception) {
-            return false
-        }
+            if (minBuf <= 0) return false
 
-        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-            recorder.release()
-            return false
-        }
+            val bufferSize = maxOf(minBuf * 2, SAMPLE_RATE / 2)
+            val recorder = try {
+                AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufferSize,
+                )
+            } catch (_: Exception) {
+                return false
+            }
 
-        val out = ByteArrayOutputStream(SAMPLE_RATE * 2 * 10)
-        pcmBuffer = out
-        audioRecord = recorder
-        recordingFlag.set(true)
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                recorder.release()
+                return false
+            }
 
-        try {
-            recorder.startRecording()
-        } catch (_: IllegalStateException) {
-            recordingFlag.set(false)
-            recorder.release()
-            audioRecord = null
-            pcmBuffer = null
-            return false
-        }
+            val out = ByteArrayOutputStream(SAMPLE_RATE * 2 * 10)
+            val released = AtomicBoolean(false)
+            val deferRelease = AtomicBoolean(false)
+            val clampedDurationMs = maxDurationMs.coerceIn(1000L, HARD_MAX_DURATION_MS)
+            val maxBytes = ((SAMPLE_RATE * BYTES_PER_SAMPLE) * (clampedDurationMs / 1000.0)).toInt()
+                .coerceAtLeast(SAMPLE_RATE * BYTES_PER_SAMPLE)
+            val mySessionId = ++sessionId
 
-        val maxBytes = ((SAMPLE_RATE * BYTES_PER_SAMPLE) * (maxDurationMs / 1000.0)).toInt()
-            .coerceAtLeast(SAMPLE_RATE * BYTES_PER_SAMPLE)
+            try {
+                recorder.startRecording()
+            } catch (_: IllegalStateException) {
+                releaseOnce(recorder, released)
+                return false
+            }
 
-        val thread = Thread({
-            val chunk = ByteArray(minOf(4096, bufferSize))
-            while (recordingFlag.get()) {
-                val read = try {
-                    recorder.read(chunk, 0, chunk.size)
-                } catch (_: Exception) {
-                    break
-                }
-                if (read > 0) {
-                    synchronized(out) {
-                        val remaining = maxBytes - out.size()
-                        if (remaining <= 0) {
-                            recordingFlag.set(false)
-                        } else {
-                            out.write(chunk, 0, minOf(read, remaining))
+            pcmBuffer = out
+            audioRecord = recorder
+            activeReleased = released
+            activeDeferRelease = deferRelease
+            recordingFlag.set(true)
+
+            val thread = Thread({
+                var hitMaxDuration = false
+                try {
+                    val chunk = ByteArray(minOf(4096, bufferSize))
+                    while (recordingFlag.get()) {
+                        val read = try {
+                            recorder.read(chunk, 0, chunk.size)
+                        } catch (_: Exception) {
+                            break
+                        }
+                        if (read < 0) {
+                            break
+                        }
+                        if (read > 0) {
+                            synchronized(out) {
+                                val remaining = maxBytes - out.size()
+                                if (remaining <= 0) {
+                                    hitMaxDuration = true
+                                } else {
+                                    val count = minOf(read, remaining)
+                                    out.write(chunk, 0, count)
+                                    if (count >= remaining) {
+                                        hitMaxDuration = true
+                                    }
+                                }
+                            }
+                            if (hitMaxDuration) break
                         }
                     }
+                } finally {
+                    if (hitMaxDuration) {
+                        val wav = stopRecordingInternal(
+                            expectedSessionId = mySessionId,
+                            fromCaptureThread = true,
+                        )
+                        if (wav != null && wav.size > WAV_HEADER_SIZE) {
+                            mainHandler.post { onMaxDurationReached?.invoke(wav) }
+                        }
+                    } else if (deferRelease.get()) {
+                        releaseOnce(recorder, released)
+                    }
                 }
-            }
-        }, "EchoAudioRecorder")
-        captureThread = thread
-        thread.start()
+            }, "EchoAudioRecorder")
+            captureThread = thread
+            thread.start()
 
-        val runnable = Runnable {
-            if (recordingFlag.get()) {
-                val wav = stopRecording()
+            val runnable = Runnable {
+                val wav = stopRecordingInternal(
+                    expectedSessionId = mySessionId,
+                    fromCaptureThread = false,
+                )
                 if (wav != null && wav.size > WAV_HEADER_SIZE) {
                     onMaxDurationReached?.invoke(wav)
                 }
             }
+            autoStopRunnable = runnable
+            mainHandler.postDelayed(runnable, clampedDurationMs)
+            return true
         }
-        autoStopRunnable = runnable
-        mainHandler.postDelayed(runnable, maxDurationMs.coerceIn(1000L, HARD_MAX_DURATION_MS))
-        return true
     }
 
-    fun stopRecording(): ByteArray? {
-        autoStopRunnable?.let { mainHandler.removeCallbacks(it) }
-        autoStopRunnable = null
+    fun stopRecording(): ByteArray? = stopRecordingInternal(
+        expectedSessionId = null,
+        fromCaptureThread = false,
+    )
 
-        val wasRecording = recordingFlag.getAndSet(false)
-        val recorder = audioRecord
-        val thread = captureThread
-        val out = pcmBuffer
-        audioRecord = null
-        captureThread = null
-        pcmBuffer = null
+    private fun stopRecordingInternal(
+        expectedSessionId: Long?,
+        fromCaptureThread: Boolean,
+    ): ByteArray? {
+        val wasRecording: Boolean
+        val recorder: AudioRecord?
+        val thread: Thread?
+        val out: ByteArrayOutputStream?
+        val released: AtomicBoolean?
+        val deferRelease: AtomicBoolean?
+
+        synchronized(lock) {
+            if (expectedSessionId != null && expectedSessionId != sessionId) {
+                return null
+            }
+            autoStopRunnable?.let { mainHandler.removeCallbacks(it) }
+            autoStopRunnable = null
+
+            wasRecording = recordingFlag.getAndSet(false)
+            recorder = audioRecord
+            thread = captureThread
+            out = pcmBuffer
+            released = activeReleased
+            deferRelease = activeDeferRelease
+            audioRecord = null
+            captureThread = null
+            pcmBuffer = null
+            activeReleased = null
+            activeDeferRelease = null
+        }
 
         if (recorder != null) {
             try {
@@ -140,18 +198,25 @@ class EchoAudioRecorder(private val context: Context) {
             } catch (_: IllegalStateException) {
                 // Ignore if already stopped.
             }
-            try {
-                recorder.release()
-            } catch (_: Exception) {
-                // Ignore release error.
-            }
         }
 
-        if (thread != null) {
+        if (!fromCaptureThread && thread != null && thread !== Thread.currentThread()) {
             try {
                 thread.join(400L)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
+            }
+        }
+
+        if (recorder != null && released != null) {
+            if (fromCaptureThread || thread == null || !thread.isAlive) {
+                releaseOnce(recorder, released)
+            } else {
+                // Read is still blocked in HAL; let captureThread release in finally.
+                deferRelease?.set(true)
+                if (!thread.isAlive) {
+                    releaseOnce(recorder, released)
+                }
             }
         }
 
@@ -161,6 +226,16 @@ class EchoAudioRecorder(private val context: Context) {
 
         if (pcmBytes.isEmpty()) return null
         return wrapPcmAsWav(pcmBytes)
+    }
+
+    private fun releaseOnce(recorder: AudioRecord, released: AtomicBoolean) {
+        if (released.compareAndSet(false, true)) {
+            try {
+                recorder.release()
+            } catch (_: Exception) {
+                // Ignore release error.
+            }
+        }
     }
 
     fun cancelRecording() {

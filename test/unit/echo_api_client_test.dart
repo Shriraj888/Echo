@@ -431,6 +431,55 @@ void main() {
       expect(verdict.isFailOpen, isTrue);
     });
 
+    test('passes interactionId to onVerdictAudio callback', () async {
+      String? seenAudio;
+      String? seenInteractionId;
+      final client = EchoApiClient(
+        baseUrlProvider: () => 'http://127.0.0.1:8787',
+        httpClient: MockClient.streaming((request, bodyStream) async {
+          await bodyStream.toBytes();
+          return http.StreamedResponse(
+            Stream.value(
+              utf8.encode(
+                jsonEncode({
+                  'transcript': 'Checking docs',
+                  'verdict': 'accept',
+                  'repeated': false,
+                  'reply': {
+                    'text': 'Okay.',
+                    'audioB64': 'UklGRg==',
+                    'fallback': false,
+                  },
+                }),
+              ),
+            ),
+            200,
+          );
+        }),
+      );
+      addTearDown(client.dispose);
+
+      final judge = EchoApiExcuseJudge(
+        client: client,
+        onVerdictAudio: (audioB64, interactionId) {
+          seenAudio = audioB64;
+          seenInteractionId = interactionId;
+        },
+      );
+      await judge.judgeExcuse(
+        interactionId: 'int_42',
+        task: 'Study',
+        activity: androidApp,
+        excuseText: 'Checking docs',
+        round: 1,
+        language: LanguageMode.enIn,
+        voiceProfile: bulbulVoice,
+        history: const [],
+      );
+      expect(seenAudio, 'UklGRg==');
+      expect(seenInteractionId, 'int_42');
+    });
+
     test('maps HTTP 401 unauthorized with clear token error', () async {
       final client = EchoApiClient(
         baseUrlProvider: () => 'https://backend-echo-2z00.onrender.com',

@@ -12,6 +12,7 @@
     <!-- Required for the visible, user-initiated focus-session foreground service. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <!-- Runtime permission on Android 13+ for the ongoing bar and check-in alerts. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -52,7 +53,7 @@
             android:name=".EchoMonitoringService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|microphone">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Voluntary user-initiated focus session monitoring using UsageStatsManager while a session is active." />

@@ -28,11 +28,17 @@ class EchoMonitoringService : Service() {
     private var workerThread: HandlerThread? = null
     private var workerHandler: Handler? = null
 
+    @Volatile
     private var pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS
+    @Volatile
     private var taskLabel: String = "Focus session"
+    @Volatile
     private var sessionStartMs: Long = 0L
+    @Volatile
     private var lastQueryEndMs: Long = 0L
+    @Volatile
     private var isScreenInteractive: Boolean = true
+    @Volatile
     private var isPolling: Boolean = false
     private var receiverRegistered: Boolean = false
 
@@ -41,12 +47,17 @@ class EchoMonitoringService : Service() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenInteractive = false
+                    workerHandler?.removeCallbacks(pollRunnable)
                     ActivityEventBridge.emitStatus("screen_off")
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     isScreenInteractive = true
                     // Avoid replaying stale pre-sleep transitions.
                     lastQueryEndMs = System.currentTimeMillis()
+                    if (isPolling) {
+                        workerHandler?.removeCallbacks(pollRunnable)
+                        workerHandler?.postDelayed(pollRunnable, pollIntervalMs)
+                    }
                     ActivityEventBridge.emitStatus("screen_on")
                 }
             }
@@ -55,7 +66,7 @@ class EchoMonitoringService : Service() {
 
     private val pollRunnable = object : Runnable {
         override fun run() {
-            if (!isPolling) return
+            if (!isPolling || !isScreenInteractive) return
 
             if (!UsageEventReader.hasUsageStatsPermission(this@EchoMonitoringService)) {
                 ActivityEventBridge.emitStatus(
@@ -66,29 +77,29 @@ class EchoMonitoringService : Service() {
                 return
             }
 
-            if (isScreenInteractive) {
-                val nowMs = System.currentTimeMillis()
-                val windowStart = maxOf(
-                    sessionStartMs,
-                    lastQueryEndMs - OVERLAP_WINDOW_MS,
-                )
-                try {
-                    val observations = eventReader.readNewForegroundEvents(windowStart, nowMs)
-                    for (obs in observations) {
-                        ActivityEventBridge.emitObservation(obs)
-                    }
-                    lastQueryEndMs = nowMs
-                } catch (err: Exception) {
-                    ActivityEventBridge.emitStatus(
-                        "collector_error",
-                        err.message ?: "Failed to read usage events.",
-                    )
-                    stopSelfSafely()
-                    return
+            val nowMs = System.currentTimeMillis()
+            val windowStart = maxOf(
+                sessionStartMs,
+                lastQueryEndMs - OVERLAP_WINDOW_MS,
+            )
+            try {
+                val observations = eventReader.readNewForegroundEvents(windowStart, nowMs)
+                for (obs in observations) {
+                    ActivityEventBridge.emitObservation(obs)
                 }
+                lastQueryEndMs = nowMs
+            } catch (err: Exception) {
+                ActivityEventBridge.emitStatus(
+                    "collector_error",
+                    err.message ?: "Failed to read usage events.",
+                )
+                stopSelfSafely()
+                return
             }
 
-            workerHandler?.postDelayed(this, pollIntervalMs)
+            if (isPolling && isScreenInteractive) {
+                workerHandler?.postDelayed(this, pollIntervalMs)
+            }
         }
     }
 
@@ -113,6 +124,7 @@ class EchoMonitoringService : Service() {
 
         workerThread = HandlerThread("EchoUsagePoller").also { it.start() }
         workerHandler = Handler(workerThread!!.looper)
+        activeInstance = this
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -130,14 +142,6 @@ class EchoMonitoringService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
-                if (!UsageEventReader.hasUsageStatsPermission(this)) {
-                    ActivityEventBridge.emitStatus(
-                        "permission_revoked",
-                        "Usage Access is required to start monitoring.",
-                    )
-                    stopSelfSafely()
-                    return START_NOT_STICKY
-                }
                 taskLabel = intent?.getStringExtra(EXTRA_TASK_LABEL)
                     ?.takeIf { it.isNotBlank() }
                     ?: "Focus session"
@@ -146,7 +150,19 @@ class EchoMonitoringService : Service() {
                     DEFAULT_POLL_INTERVAL_MS,
                 ) ?: DEFAULT_POLL_INTERVAL_MS).coerceIn(MIN_POLL_INTERVAL_MS, MAX_POLL_INTERVAL_MS)
 
-                startInForeground()
+                val foregroundStarted = startInForeground(includeMicrophone = false)
+                if (!UsageEventReader.hasUsageStatsPermission(this)) {
+                    ActivityEventBridge.emitStatus(
+                        "permission_revoked",
+                        "Usage Access is required to start monitoring.",
+                    )
+                    stopSelfSafely()
+                    return START_NOT_STICKY
+                }
+                if (!foregroundStarted) {
+                    stopSelfSafely()
+                    return START_NOT_STICKY
+                }
                 startPollingLoop()
                 return START_NOT_STICKY
             }
@@ -177,23 +193,55 @@ class EchoMonitoringService : Service() {
             }
             receiverRegistered = false
         }
+        ActivityEventBridge.isServiceRunning = false
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         cancelPromptNotification(this)
         dismissOverlay(this)
         stopAudio()
         cancelRecording()
-        ActivityEventBridge.isServiceRunning = false
         super.onDestroy()
     }
 
-    private fun startInForeground() {
-        val notification = buildOngoingNotification(taskLabel)
-        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-        } else {
-            0
+    private fun computeFgsType(includeMicrophone: Boolean): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return 0
+        var fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        if (includeMicrophone && EchoAudioRecorder.hasMicPermission(this)) {
+            fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         }
-        ServiceCompat.startForeground(this, ONGOING_NOTIFICATION_ID, notification, fgsType)
-        ActivityEventBridge.isServiceRunning = true
+        return fgsType
+    }
+
+    private fun startInForeground(includeMicrophone: Boolean): Boolean {
+        val notification = buildOngoingNotification(taskLabel)
+        val fgsType = computeFgsType(includeMicrophone)
+        return try {
+            ServiceCompat.startForeground(this, ONGOING_NOTIFICATION_ID, notification, fgsType)
+            ActivityEventBridge.isServiceRunning = true
+            true
+        } catch (err: RuntimeException) {
+            if (!includeMicrophone) {
+                ActivityEventBridge.emitStatus(
+                    "collector_error",
+                    err.message ?: "Unable to start foreground monitoring service.",
+                )
+            }
+            false
+        }
+    }
+
+    private fun promoteToMicrophoneFgs() {
+        if (!ActivityEventBridge.isServiceRunning) return
+        if (!EchoAudioRecorder.hasMicPermission(this)) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        startInForeground(includeMicrophone = true)
+    }
+
+    private fun demoteFromMicrophoneFgs() {
+        if (!ActivityEventBridge.isServiceRunning) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        startInForeground(includeMicrophone = false)
     }
 
     private fun startPollingLoop() {
@@ -203,16 +251,18 @@ class EchoMonitoringService : Service() {
         eventReader.resetSession()
         isPolling = true
         workerHandler?.removeCallbacks(pollRunnable)
-        workerHandler?.postDelayed(pollRunnable, pollIntervalMs)
+        if (isScreenInteractive) {
+            workerHandler?.postDelayed(pollRunnable, pollIntervalMs)
+        }
     }
 
     private fun stopSelfSafely() {
         isPolling = false
+        ActivityEventBridge.isServiceRunning = false
         workerHandler?.removeCallbacksAndMessages(null)
         dismissOverlay(this)
         stopAudio()
         cancelRecording()
-        ActivityEventBridge.isServiceRunning = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -346,6 +396,9 @@ class EchoMonitoringService : Service() {
         }
 
         @Volatile
+        private var activeInstance: EchoMonitoringService? = null
+
+        @Volatile
         private var overlayController: EchoOverlayController? = null
 
         private fun getOrCreateOverlay(context: Context): EchoOverlayController {
@@ -365,6 +418,8 @@ class EchoMonitoringService : Service() {
         fun dismissOverlay(context: Context) {
             overlayController?.dismiss()
         }
+
+        fun isOverlayRecording(): Boolean = overlayController?.isRecording() == true
 
         @Volatile
         private var audioPlayer: EchoAudioPlayer? = null
@@ -409,16 +464,29 @@ class EchoMonitoringService : Service() {
             maxDurationMs: Long,
             onMaxDurationReached: ((ByteArray) -> Unit)? = null,
         ): Boolean {
-            return getOrCreateAudioRecorder(context).startRecording(
+            activeInstance?.promoteToMicrophoneFgs()
+            val started = getOrCreateAudioRecorder(context).startRecording(
                 maxDurationMs = maxDurationMs,
-                onMaxDurationReached = onMaxDurationReached,
+                onMaxDurationReached = { wav ->
+                    activeInstance?.demoteFromMicrophoneFgs()
+                    onMaxDurationReached?.invoke(wav)
+                },
             )
+            if (!started) {
+                activeInstance?.demoteFromMicrophoneFgs()
+            }
+            return started
         }
 
-        fun stopRecording(): ByteArray? = audioRecorder?.stopRecording()
+        fun stopRecording(): ByteArray? {
+            val wav = audioRecorder?.stopRecording()
+            activeInstance?.demoteFromMicrophoneFgs()
+            return wav
+        }
 
         fun cancelRecording() {
             audioRecorder?.cancelRecording()
+            activeInstance?.demoteFromMicrophoneFgs()
         }
 
         fun isRecording(): Boolean = audioRecorder?.isRecording == true

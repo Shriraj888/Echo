@@ -79,6 +79,8 @@ final class EchoSessionController extends ChangeNotifier {
   DateTime? _pausedAt;
   bool _judgeInFlight = false;
   bool _openingInFlight = false;
+  String? _openingForKey;
+  int _openingToken = 0;
   bool _breakStarting = false;
   ActivityObservation? _latestForegroundObservation;
   int _rejectCloseTapCount = 0;
@@ -106,6 +108,38 @@ final class EchoSessionController extends ChangeNotifier {
       ? defaults.rejectCloseTapsRequired
       : 1;
   DateTime now() => _clock.now();
+
+  DateTime _effectiveNow(Session s, DateTime instant) {
+    final pauseStart = switch (s.state) {
+      SessionState.paused => _pausedAt ?? s.lastTransitionAt,
+      SessionState.interrupted => _pausedAt ?? s.interruptedAt ?? s.lastTransitionAt,
+      _ => null,
+    };
+    return pauseStart != null && pauseStart.isBefore(instant)
+        ? pauseStart
+        : instant;
+  }
+
+  /// Remaining focus time, frozen while paused or interrupted.
+  Duration remainingAt([DateTime? instant]) {
+    final s = _session;
+    if (s == null) return Duration.zero;
+    final ref = _effectiveNow(s, instant ?? _clock.now());
+    return s.endsAt.isAfter(ref) ? s.endsAt.difference(ref) : Duration.zero;
+  }
+
+  /// Active elapsed focus time (excludes paused/interrupted intervals).
+  Duration elapsedAt([DateTime? instant]) {
+    final s = _session;
+    if (s == null) return Duration.zero;
+    final ref = _effectiveNow(s, instant ?? _clock.now());
+    final raw = ref.isAfter(s.startedAt)
+        ? ref.difference(s.startedAt)
+        : Duration.zero;
+    final excluded =
+        s.counters.totalPausedDuration + s.counters.totalInterruption;
+    return raw > excluded ? raw - excluded : Duration.zero;
+  }
 
   /// Restores a previously active session after app restart in `interrupted`
   /// state without silently restarting activity monitoring.
@@ -151,6 +185,8 @@ final class EchoSessionController extends ChangeNotifier {
     _cancelAllTimers();
     _judgeInFlight = false;
     _openingInFlight = false;
+    _openingForKey = null;
+    _openingToken++;
     _breakStarting = false;
     _latestForegroundObservation = null;
     _stickyDriftKey = null;
@@ -222,6 +258,7 @@ final class EchoSessionController extends ChangeNotifier {
     final current = _session;
     if (current == null || !current.state.isActive) return;
     if (current.state == SessionState.paused ||
+        current.state == SessionState.preparing ||
         current.state == SessionState.interrupted ||
         current.state.isInCall ||
         current.state == SessionState.closing) {
@@ -231,6 +268,8 @@ final class EchoSessionController extends ChangeNotifier {
     final epoch = ++_asyncEpoch;
     _judgeInFlight = false;
     _openingInFlight = false;
+    _openingForKey = null;
+    _openingToken++;
     _stickyDriftKey = null;
     _stickyDriftStartedAt = null;
     _lastLeftDriftAt = null;
@@ -283,6 +322,8 @@ final class EchoSessionController extends ChangeNotifier {
     final epoch = ++_asyncEpoch;
     _judgeInFlight = false;
     _openingInFlight = false;
+    _openingForKey = null;
+    _openingToken++;
     _stickyDriftKey = null;
     _stickyDriftStartedAt = null;
     _lastLeftDriftAt = null;
@@ -400,13 +441,9 @@ final class EchoSessionController extends ChangeNotifier {
       updatedCounters = updatedCounters.copyWith(
         totalPausedDuration: updatedCounters.totalPausedDuration + pausedDelta,
       );
-    } else if (current.state == SessionState.interrupted &&
-        current.interruptedAt != null) {
-      final interDelta = now.isAfter(current.interruptedAt!)
-          ? now.difference(current.interruptedAt!)
-          : Duration.zero;
+    } else if (current.state == SessionState.interrupted) {
       updatedCounters = updatedCounters.copyWith(
-        totalInterruption: updatedCounters.totalInterruption + interDelta,
+        totalInterruption: updatedCounters.totalInterruption + pausedDelta,
       );
     }
 
@@ -440,6 +477,8 @@ final class EchoSessionController extends ChangeNotifier {
     final epoch = ++_asyncEpoch;
     _judgeInFlight = false;
     _openingInFlight = false;
+    _openingForKey = null;
+    _openingToken++;
     _stickyDriftKey = null;
     _stickyDriftStartedAt = null;
     _lastLeftDriftAt = null;
@@ -513,6 +552,32 @@ final class EchoSessionController extends ChangeNotifier {
       return;
     }
     _startClosingCountdown(activity, reason: 'call_declined');
+  }
+
+  /// Dismisses an active call interaction when the user closes the overlay
+  /// during `listening` or `probing`, returning to `watching` with cooldown
+  /// instead of stranding the call until the 90s answer timeout.
+  void dismissCall() {
+    final current = _session;
+    if (current == null) return;
+    if (current.state != SessionState.listening &&
+        current.state != SessionState.probing) {
+      return;
+    }
+    _answerTimer?.cancel();
+    _answerTimer = null;
+    _onPromptCleared?.call();
+    _onStopAudio?.call();
+    _updateSession(
+      current.copyWith(
+        cooldownUntil:
+            current.cooldownUntil ?? _clock.now().add(defaults.callCooldown),
+        clearAnswerEndsAt: true,
+        clearActiveInteraction: true,
+      ),
+    );
+    _transitionTo(SessionState.watching, reason: 'overlay_dismissed');
+    _scheduleCurrentActivityRecheck();
   }
 
   /// Registers a tap on the small `×` close button when an explanation has been
@@ -755,6 +820,11 @@ final class EchoSessionController extends ChangeNotifier {
 
     if (observation.isExcluded) {
       _cancelDwellAndDebounce();
+      if (_openingInFlight) {
+        _openingInFlight = false;
+        _openingForKey = null;
+        _openingToken++;
+      }
       if (_stickyDriftKey != null && _lastLeftDriftAt == null) {
         _lastLeftDriftAt = now;
       }
@@ -770,6 +840,11 @@ final class EchoSessionController extends ChangeNotifier {
     // Active grace covers this app/host without triggering classifier requests.
     if (_session!.activeGraceFor(observation, now) != null) {
       _cancelDwellAndDebounce();
+      if (_openingInFlight) {
+        _openingInFlight = false;
+        _openingForKey = null;
+        _openingToken++;
+      }
       _stickyDriftKey = null;
       _stickyDriftStartedAt = null;
       _lastLeftDriftAt = null;
@@ -786,11 +861,17 @@ final class EchoSessionController extends ChangeNotifier {
       _transitionTo(SessionState.watching, reason: 'left_graced_activity');
     }
 
-    // Staying on the same drifting activity (or while opening is in-flight)
-    // preserves its running dwell timer.
+    // Staying on the same drifting activity (or while opening is in-flight
+    // for that exact activity) preserves its running dwell timer.
     if (_openingInFlight) {
-      _notify();
-      return;
+      if (_session!.state == SessionState.suspect &&
+          _openingForKey == observation.classificationKey) {
+        _notify();
+        return;
+      }
+      _openingInFlight = false;
+      _openingForKey = null;
+      _openingToken++;
     }
     if (_session!.state == SessionState.suspect && sameActivity) {
       _lastLeftDriftAt = null;
@@ -1051,7 +1132,9 @@ final class EchoSessionController extends ChangeNotifier {
     final interactionId = 'int_${now.millisecondsSinceEpoch}_$_interactionCounter';
     final callNumber = current.callCount + 1;
     final epoch = _asyncEpoch;
+    final openingToken = ++_openingToken;
     _openingInFlight = true;
+    _openingForKey = observation.classificationKey;
 
     String opening;
     try {
@@ -1067,13 +1150,34 @@ final class EchoSessionController extends ChangeNotifier {
       opening =
           "Quick check-in: you switched to ${observation.displayName} during '${current.taskDescription}'. What's up?";
     } finally {
-      if (epoch == _asyncEpoch) {
+      if (epoch == _asyncEpoch && openingToken == _openingToken) {
         _openingInFlight = false;
+        _openingForKey = null;
       }
     }
 
-    if (_disposed || epoch != _asyncEpoch || _session == null) return;
+    if (_disposed ||
+        epoch != _asyncEpoch ||
+        openingToken != _openingToken ||
+        _session == null) {
+      return;
+    }
     if (_session!.state != SessionState.suspect) return;
+    if (_session!.currentActivity?.classificationKey !=
+        observation.classificationKey) {
+      _dwellTimer = null;
+      _dwellKey = null;
+      _stickyDriftKey = null;
+      _stickyDriftStartedAt = null;
+      _lastLeftDriftAt = null;
+      _updateSession(_session!.copyWith(clearSuspectUntil: true));
+      _transitionTo(
+        SessionState.watching,
+        reason: 'activity_changed_during_opening',
+      );
+      _scheduleCurrentActivityRecheck();
+      return;
+    }
     _stickyDriftKey = null;
     _stickyDriftStartedAt = null;
     _lastLeftDriftAt = null;
@@ -1502,6 +1606,9 @@ final class EchoSessionController extends ChangeNotifier {
 
     _asyncEpoch++;
     _judgeInFlight = false;
+    _openingInFlight = false;
+    _openingForKey = null;
+    _openingToken++;
     _cancelAllTimers();
 
     final endedAt = _clock.now();

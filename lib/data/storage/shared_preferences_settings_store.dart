@@ -14,13 +14,23 @@ final class SharedPreferencesSettingsStore implements SettingsStore {
   static const String settingsKey = 'echo.user_settings.v1';
 
   SharedPreferences? _prefs;
+  Future<void> _writeChain = Future<void>.value();
 
   Future<SharedPreferences> _instance() async {
     return _prefs ??= await SharedPreferences.getInstance();
   }
 
+  /// Serializes writes and clears so stale settings cannot overwrite newer
+  /// updates or resurrect cleared preferences.
+  Future<void> _enqueue(Future<void> Function() action) {
+    final next = _writeChain.then((_) => action(), onError: (_) => action());
+    _writeChain = next.catchError((_) {});
+    return next;
+  }
+
   @override
   Future<UserSettings> load() async {
+    await _writeChain;
     final prefs = await _instance();
     final raw = prefs.getString(settingsKey);
     if (raw == null || raw.isEmpty) return const UserSettings();
@@ -40,14 +50,18 @@ final class SharedPreferencesSettingsStore implements SettingsStore {
   }
 
   @override
-  Future<void> save(UserSettings settings) async {
-    final prefs = await _instance();
-    await prefs.setString(settingsKey, jsonEncode(settings.toJson()));
+  Future<void> save(UserSettings settings) {
+    return _enqueue(() async {
+      final prefs = await _instance();
+      await prefs.setString(settingsKey, jsonEncode(settings.toJson()));
+    });
   }
 
   @override
-  Future<void> clear() async {
-    final prefs = await _instance();
-    await prefs.remove(settingsKey);
+  Future<void> clear() {
+    return _enqueue(() async {
+      final prefs = await _instance();
+      await prefs.remove(settingsKey);
+    });
   }
 }

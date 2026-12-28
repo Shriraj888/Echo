@@ -164,6 +164,9 @@ final class AppController extends ChangeNotifier {
     _overlayPermission = await overlayGateway.getOverlayPermissionStatus();
     _micPermission = await microphoneRecorder.getMicPermissionStatus();
     await sessionController.restoreInterruptedSession();
+    if (activityMonitor is AndroidActivityMonitor) {
+      await (activityMonitor as AndroidActivityMonitor).consumePendingAction();
+    }
     _initialized = true;
     notifyListeners();
     if (_settings.useLiveBackend && apiClient != null) {
@@ -198,9 +201,15 @@ final class AppController extends ChangeNotifier {
 
   void setVoiceSampleBytes(Uint8List bytes) {
     _recordingVoiceSample = false;
-    _voiceSampleBytes = bytes;
-    _voiceCloneMessage =
-        'Sample captured (${(bytes.length / 1024).round()} KB in memory). Ready to create clone.';
+    if (bytes.length <= 44) {
+      _voiceSampleBytes = null;
+      _voiceCloneMessage =
+          'No audio captured — try speaking clearly closer to the mic.';
+    } else {
+      _voiceSampleBytes = bytes;
+      _voiceCloneMessage =
+          'Sample captured (${(bytes.length / 1024).round()} KB in memory). Ready to create clone.';
+    }
     notifyListeners();
   }
 
@@ -247,8 +256,9 @@ final class AppController extends ChangeNotifier {
       _voiceCloneMessage = silent
           ? 'Only silence was captured. Check Windows microphone privacy/mute settings and try again.'
           : 'Sample ready (${(bytes.length / 1024).round()} KB in memory, never saved to disk).';
-    } else {
-      _voiceCloneMessage = 'No audio captured — try speaking clearly closer to the mic.';
+    } else if (_voiceSampleBytes == null) {
+      _voiceCloneMessage =
+          'No audio captured — try speaking clearly closer to the mic.';
     }
     notifyListeners();
   }
@@ -264,6 +274,7 @@ final class AppController extends ChangeNotifier {
   }
 
   Future<bool> createVoiceClone({String name = 'My Echo Voice'}) async {
+    if (_uploadingVoiceClone) return false;
     final client = apiClient;
     final sample = _voiceSampleBytes;
     if (!_settings.voiceProfile.cloneConsentGranted) {
@@ -295,13 +306,19 @@ final class AppController extends ChangeNotifier {
         language: _settings.languageMode,
         name: name,
       );
+      final voiceId = created.voiceId.trim();
+      if (voiceId.isEmpty) {
+        _voiceCloneMessage =
+            'Backend did not return a valid voice ID. Please try again.';
+        return false;
+      }
       _voiceSampleBytes = null;
       await _saveSettings(
         _settings.copyWith(
           voiceProfile: VoiceProfile(
             source: VoiceSource.clone,
             language: _settings.languageMode,
-            voiceId: created.voiceId,
+            voiceId: voiceId,
             displayName: name,
             cloneConsentGranted: true,
           ),
@@ -441,6 +458,16 @@ final class AppController extends ChangeNotifier {
         (parsed.scheme != 'http' && parsed.scheme != 'https') ||
         parsed.host.isEmpty) {
       _backendError = 'Enter a valid http:// or https:// backend URL.';
+      notifyListeners();
+      return;
+    }
+    final isLoopback =
+        parsed.host == '127.0.0.1' ||
+        parsed.host == 'localhost' ||
+        parsed.host == '::1';
+    if (kReleaseMode && parsed.scheme != 'https' && !isLoopback) {
+      _backendError =
+          'Release builds require HTTPS for non-loopback backend URLs.';
       notifyListeners();
       return;
     }

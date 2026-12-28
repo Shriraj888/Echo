@@ -61,7 +61,7 @@ final class EchoApiExcuseJudge implements ExcuseJudge {
   final EchoApiClient _client;
   final void Function(EchoError error)? _onError;
   final void Function(String audioB64)? _onOpeningAudio;
-  final void Function(String audioB64)? _onVerdictAudio;
+  final void Function(String audioB64, String interactionId)? _onVerdictAudio;
 
   @override
   Future<String> generateOpening({
@@ -131,7 +131,7 @@ final class EchoApiExcuseJudge implements ExcuseJudge {
         probeQuestion: probeQuestion,
       );
       if (result.audioB64.trim().isNotEmpty) {
-        _onVerdictAudio?.call(result.audioB64);
+        _onVerdictAudio?.call(result.audioB64, interactionId);
       }
       return result;
     } on EchoError catch (err) {

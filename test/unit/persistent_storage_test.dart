@@ -88,6 +88,18 @@ void main() {
       expect(loaded.defaultDurationMinutes, 25);
       expect(loaded.languageMode, LanguageMode.enIn);
     });
+
+    test('serializes concurrent save and clear calls in FIFO order', () async {
+      final store = SharedPreferencesSettingsStore();
+      final saveFuture = store.save(
+        const UserSettings(defaultDurationMinutes: 75),
+      );
+      final clearFuture = store.clear();
+      await Future.wait([saveFuture, clearFuture]);
+
+      final loaded = await store.load();
+      expect(loaded.defaultDurationMinutes, 25);
+    });
   });
 
   group('SharedPreferencesSessionStore', () {

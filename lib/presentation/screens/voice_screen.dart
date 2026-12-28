@@ -6,6 +6,7 @@ import '../../app/app_dependencies.dart';
 import '../../app/theme.dart';
 import '../../domain/models/language_mode.dart';
 import '../../domain/models/voice_profile.dart';
+import '../state/app_controller.dart';
 import '../widgets/echo_ui_parts.dart';
 import '../widgets/section_card.dart';
 import '../widgets/signal_orb.dart';
@@ -47,10 +48,25 @@ class _VoiceScreenState extends State<VoiceScreen> {
   int _recordedSeconds = 0;
   int _passageIndex = 0;
   _VoiceStudioTab _tab = _VoiceStudioTab.clone;
+  AppController? _appRef;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _appRef = EchoScope.of(context).appController;
+  }
 
   @override
   void dispose() {
     _recordTimer?.cancel();
+    final app = _appRef;
+    if (app != null && app.recordingVoiceSample) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (app.recordingVoiceSample) {
+          app.discardVoiceSample();
+        }
+      });
+    }
     _voiceNameController.dispose();
     super.dispose();
   }
@@ -213,6 +229,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
                 // Centered mode switch: Clone my voice | Default voice
                 _StudioModeSwitch(
                   selected: _tab,
+                  enabled: !app.recordingVoiceSample && !app.uploadingVoiceClone,
                   onChanged: (next) => setState(() => _tab = next),
                 ),
                 const SizedBox(height: 16),
@@ -380,8 +397,10 @@ class _VoiceScreenState extends State<VoiceScreen> {
                         vertical: 6,
                       ),
                       value: consentDone,
-                      onChanged: (value) =>
-                          app.updateCloneConsent(value ?? false),
+                      onChanged:
+                          app.recordingVoiceSample || app.uploadingVoiceClone
+                          ? null
+                          : (value) => app.updateCloneConsent(value ?? false),
                       title: const Text(
                         'I explicitly consent to creating a clone of my voice for Echo accountability calls.',
                         style: TextStyle(
@@ -416,7 +435,16 @@ class _VoiceScreenState extends State<VoiceScreen> {
                       spacing: 10,
                       runSpacing: 10,
                       children: [
-                        if (app.recordingVoiceSample)
+                        if (app.recordingVoiceSample) ...[
+                          const SizedBox(
+                            width: 120,
+                            child: EchoWaveformBars(
+                              barCount: 18,
+                              height: 22,
+                              active: true,
+                              color: EchoPalette.coral,
+                            ),
+                          ),
                           FilledButton.icon(
                             onPressed: app.stopVoiceSampleRecording,
                             style: FilledButton.styleFrom(
@@ -427,8 +455,8 @@ class _VoiceScreenState extends State<VoiceScreen> {
                             label: Text(
                               'Stop (${_recordedSeconds}s / ${maxSeconds}s)',
                             ),
-                          )
-                        else
+                          ),
+                        ] else
                           FilledButton.icon(
                             onPressed: app.uploadingVoiceClone
                                 ? null
@@ -469,7 +497,9 @@ class _VoiceScreenState extends State<VoiceScreen> {
                             ),
                           ),
                           OutlinedButton(
-                            onPressed: app.discardVoiceSample,
+                            onPressed: app.uploadingVoiceClone
+                                ? null
+                                : app.discardVoiceSample,
                             child: const Text('Discard'),
                           ),
                         ],
@@ -479,13 +509,25 @@ class _VoiceScreenState extends State<VoiceScreen> {
 
                   if (app.voiceCloneMessage != null) ...[
                     const SizedBox(height: 12),
-                    Text(
-                      app.voiceCloneMessage!,
-                      textAlign: TextAlign.center,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: EchoPalette.accentText,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    Builder(
+                      builder: (context) {
+                        final msg = app.voiceCloneMessage!;
+                        final isInfo =
+                            msg.startsWith('Sample captured') ||
+                            msg.startsWith('Sample ready') ||
+                            msg.startsWith('Creating voice clone') ||
+                            msg.startsWith('Voice clone ready');
+                        return Text(
+                          msg,
+                          textAlign: TextAlign.center,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: isInfo
+                                ? EchoPalette.accentText
+                                : EchoPalette.coralText,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        );
+                      },
                     ),
                   ],
 
@@ -623,10 +665,12 @@ class _StudioModeSwitch extends StatelessWidget {
   const _StudioModeSwitch({
     required this.selected,
     required this.onChanged,
+    this.enabled = true,
   });
 
   final _VoiceStudioTab selected;
   final ValueChanged<_VoiceStudioTab> onChanged;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -643,6 +687,7 @@ class _StudioModeSwitch extends StatelessWidget {
             child: _buildSegment(
               label: 'Clone my voice',
               active: selected == _VoiceStudioTab.clone,
+              enabled: enabled,
               onTap: () => onChanged(_VoiceStudioTab.clone),
             ),
           ),
@@ -650,6 +695,7 @@ class _StudioModeSwitch extends StatelessWidget {
             child: _buildSegment(
               label: 'Default voice',
               active: selected == _VoiceStudioTab.defaults,
+              enabled: enabled,
               onTap: () => onChanged(_VoiceStudioTab.defaults),
             ),
           ),
@@ -661,6 +707,7 @@ class _StudioModeSwitch extends StatelessWidget {
   Widget _buildSegment({
     required String label,
     required bool active,
+    required bool enabled,
     required VoidCallback onTap,
   }) {
     return Material(
@@ -668,7 +715,7 @@ class _StudioModeSwitch extends StatelessWidget {
       borderRadius: BorderRadius.circular(EchoPalette.radiusPill),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onTap,
+        onTap: enabled ? onTap : null,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Text(
@@ -680,7 +727,9 @@ class _StudioModeSwitch extends StatelessWidget {
               fontSize: 13,
               fontWeight: active ? FontWeight.w700 : FontWeight.w500,
               letterSpacing: -0.15,
-              color: active ? EchoPalette.btnInk : EchoPalette.ink90,
+              color: active
+                  ? EchoPalette.btnInk
+                  : (enabled ? EchoPalette.ink90 : EchoPalette.ink40),
             ),
           ),
         ),

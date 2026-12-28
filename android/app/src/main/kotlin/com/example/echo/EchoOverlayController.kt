@@ -20,6 +20,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 
 /**
@@ -62,46 +63,67 @@ class EchoOverlayController(context: Context) {
     private var consecutiveCloseTaps: Int = 0
     private var resetTapsRunnable: Runnable? = null
 
+    fun isRecording(): Boolean = isOverlayRecording
+
     fun showOrUpdate(payload: Map<String, Any?>): Boolean {
         if (!hasOverlayPermission(appContext)) return false
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
 
-        mainHandler.post {
-            val nextState = (payload["state"] as? String) ?: "ringing"
-            val voiceName = (payload["voiceName"] as? String)?.takeIf { it.isNotBlank() }
-                ?: "Future you"
-            val task = (payload["task"] as? String)?.takeIf { it.isNotBlank() }
-                ?: "Focus session"
-            val activityLabel = (payload["activityLabel"] as? String)?.takeIf { it.isNotBlank() }
-                ?: ""
-            val message = (payload["message"] as? String)?.takeIf { it.isNotBlank() }
-                ?: "Quick check-in on your focus session."
-            val nextRequiredTaps = ((payload["requiredCloseTaps"] as? Number)?.toInt() ?: 1)
-                .coerceAtLeast(1)
+        val update = {
+            if (!hasOverlayPermission(appContext)) {
+                false
+            } else {
+                val nextState = (payload["state"] as? String) ?: "ringing"
+                val voiceName = (payload["voiceName"] as? String)?.takeIf { it.isNotBlank() }
+                    ?: "Future you"
+                val task = (payload["task"] as? String)?.takeIf { it.isNotBlank() }
+                    ?: "Focus session"
+                val activityLabel = (payload["activityLabel"] as? String)?.takeIf { it.isNotBlank() }
+                    ?: ""
+                val message = (payload["message"] as? String)?.takeIf { it.isNotBlank() }
+                    ?: "Quick check-in on your focus session."
+                val nextRequiredTaps = ((payload["requiredCloseTaps"] as? Number)?.toInt() ?: 1)
+                    .coerceAtLeast(1)
 
-            val enteringNewReject =
-                nextState == "closing" && currentState != "closing"
-            currentState = nextState
-            requiredCloseTaps = nextRequiredTaps
-            if (enteringNewReject || nextState != "closing") {
-                resetCloseTaps(updateUi = false)
+                if (isOverlayRecording && nextState != "listening" && nextState != "probing") {
+                    stopOverlayRecording(submit = false)
+                }
+
+                val enteringNewReject =
+                    nextState == "closing" && currentState != "closing"
+                currentState = nextState
+                requiredCloseTaps = nextRequiredTaps
+                if (enteringNewReject || nextState != "closing") {
+                    resetCloseTaps(updateUi = false)
+                }
+
+                if (rootView == null) {
+                    createView()
+                }
+                if (rootView == null) {
+                    currentState = "idle"
+                    false
+                } else {
+                    applyFocusFlags(needsKeyboard = nextState == "listening" || nextState == "probing")
+                    applyMoodTheme(nextState)
+                    bindContent(
+                        state = nextState,
+                        voiceName = voiceName,
+                        task = task,
+                        activityLabel = activityLabel,
+                        message = message,
+                    )
+                    true
+                }
             }
-
-            if (rootView == null) {
-                createView()
-            }
-
-            applyFocusFlags(needsKeyboard = nextState == "listening" || nextState == "probing")
-            applyMoodTheme(nextState)
-            bindContent(
-                state = nextState,
-                voiceName = voiceName,
-                task = task,
-                activityLabel = activityLabel,
-                message = message,
-            )
         }
-        return true
+
+        return if (Looper.myLooper() == Looper.getMainLooper()) {
+            update()
+        } else {
+            mainHandler.post { update() }
+            true
+        }
     }
 
     private var isOverlayRecording: Boolean = false
@@ -113,16 +135,37 @@ class EchoOverlayController(context: Context) {
             stopOverlayRecording(submit = false)
             resetCloseTaps(updateUi = false)
             EchoMonitoringService.stopAudio()
-            val view = rootView ?: return@post
-            try {
-                windowManager.removeView(view)
-            } catch (_: IllegalArgumentException) {
-                // Already detached.
+            val view = rootView
+            if (view != null) {
+                try {
+                    windowManager.removeView(view)
+                } catch (_: RuntimeException) {
+                    // Already detached or invalid window token.
+                }
             }
-            rootView = null
-            cardView = null
+            clearViewRefs()
             currentState = "idle"
         }
+    }
+
+    private fun clearViewRefs() {
+        rootView = null
+        cardView = null
+        orbView = null
+        statusDotView = null
+        statusBadgeView = null
+        callerView = null
+        taskPillView = null
+        openedPillView = null
+        messageBoxView = null
+        messageView = null
+        hintView = null
+        closeButton = null
+        excuseInput = null
+        primaryButton = null
+        secondaryButton = null
+        progressBar = null
+        emergencyLink = null
     }
 
     private fun createView() {
@@ -379,18 +422,30 @@ class EchoOverlayController(context: Context) {
         }
         card.addView(emergencyLink)
 
-        val cardParams = FrameLayout.LayoutParams(
+        val scrollView = ScrollView(appContext).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(
+                card,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+        }
+        val scrollParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.CENTER,
         )
-        backdrop.addView(card, cardParams)
+        backdrop.addView(scrollView, scrollParams)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
         ).apply {
@@ -398,8 +453,12 @@ class EchoOverlayController(context: Context) {
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
 
-        windowManager.addView(backdrop, params)
-        rootView = backdrop
+        try {
+            windowManager.addView(backdrop, params)
+            rootView = backdrop
+        } catch (_: RuntimeException) {
+            clearViewRefs()
+        }
     }
 
     private fun applyMoodTheme(state: String) {
@@ -456,8 +515,8 @@ class EchoOverlayController(context: Context) {
             params.flags = nextFlags
             try {
                 windowManager.updateViewLayout(view, params)
-            } catch (_: IllegalArgumentException) {
-                // Ignore if detached mid-transition.
+            } catch (_: RuntimeException) {
+                // Ignore if detached mid-transition or token invalidated.
             }
         }
     }
@@ -673,6 +732,7 @@ class EchoOverlayController(context: Context) {
             maxDurationMs = EchoAudioRecorder.DEFAULT_MAX_DURATION_MS,
             onMaxDurationReached = { wav ->
                 mainHandler.post {
+                    if (!isOverlayRecording || rootView == null) return@post
                     clearRecordingTimer()
                     isOverlayRecording = false
                     ActivityEventBridge.emitOverlayAudio(wav)
