@@ -45,7 +45,7 @@ class _EchoDurationDialState extends State<EchoDurationDial>
     ]).animate(
       CurvedAnimation(
         parent: _popController,
-        curve: EchoWindowsMotion.easeSpring,
+        curve: EchoWindowsMotion.easeOut,
       ),
     );
   }
