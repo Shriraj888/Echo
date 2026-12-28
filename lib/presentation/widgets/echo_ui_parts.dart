@@ -386,14 +386,18 @@ class EchoStackedFocusCard extends StatelessWidget {
                                 color: EchoPalette.ink,
                               ),
                               const SizedBox(width: 7),
-                              Text(
-                                primaryLabel,
-                                style: const TextStyle(
-                                  fontFamily: EchoPalette.displayFamily,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: -0.2,
-                                  color: EchoPalette.ink,
+                              Flexible(
+                                child: Text(
+                                  primaryLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontFamily: EchoPalette.displayFamily,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: -0.2,
+                                    color: EchoPalette.ink,
+                                  ),
                                 ),
                               ),
                             ],

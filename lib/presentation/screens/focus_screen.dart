@@ -16,6 +16,7 @@ import '../widgets/echo_ui_parts.dart';
 import '../widgets/section_card.dart';
 import '../widgets/signal_orb.dart';
 import '../widgets/status_pill.dart';
+import '../windows/components/echo_celebration_view.dart';
 
 class FocusScreen extends StatefulWidget {
   const FocusScreen({super.key});
@@ -92,6 +93,20 @@ class _FocusScreenState extends State<FocusScreen> {
       );
     }
 
+    if (controller.lastRecap != null) {
+      return EchoCelebrationView(
+        recap: controller.lastRecap!,
+        celebrate: true,
+        primaryLabel: 'Start another',
+        onPrimary: controller.dismissRecap,
+        secondaryLabel: 'View history',
+        onSecondary: () {
+          controller.dismissRecap();
+          app.selectDestination(EchoDestination.history);
+        },
+      );
+    }
+
     final minM = deps.defaults.minDurationMinutes;
     final maxM = deps.defaults.maxDurationMinutes;
 
@@ -120,10 +135,6 @@ class _FocusScreenState extends State<FocusScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        if (controller.lastRecap != null) ...[
-          _RecapBanner(recap: controller.lastRecap!),
-          const SizedBox(height: 14),
-        ],
         // Primary setup panel — open & borderless (no nested box around Duration!)
         SectionCard(
           tone: SectionCardTone.deep,
@@ -175,7 +186,7 @@ class _FocusScreenState extends State<FocusScreen> {
                         tooltip: 'Decrease duration by 5 minutes',
                         onPressed: () => _stepMinutes(-5, minM, maxM),
                       ),
-                      const SizedBox(width: 24),
+                      SizedBox(width: isWide ? 24 : 14),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.baseline,
                         textBaseline: TextBaseline.alphabetic,
@@ -200,7 +211,7 @@ class _FocusScreenState extends State<FocusScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(width: 24),
+                      SizedBox(width: isWide ? 24 : 14),
                       _DialStepButton(
                         icon: Icons.add_rounded,
                         tooltip: 'Increase duration by 5 minutes',
@@ -1474,55 +1485,6 @@ class _ListeningCardState extends State<_ListeningCard> {
                   ),
                 ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RecapBanner extends StatelessWidget {
-  const _RecapBanner({required this.recap});
-
-  final SessionRecap recap;
-
-  @override
-  Widget build(BuildContext context) {
-    final deps = EchoScope.of(context);
-    final isComplete = recap.endState == SessionState.completed;
-    return SectionCard(
-      tone: isComplete ? SectionCardTone.aqua : SectionCardTone.accent,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              StatusPill(
-                label: 'Session ${recap.endState.displayLabel.toLowerCase()}',
-                icon: isComplete
-                    ? Icons.check_circle_outline
-                    : Icons.stop_circle_outlined,
-                tone: isComplete ? StatusTone.aqua : StatusTone.sky,
-                showDot: true,
-              ),
-              const Spacer(),
-              IconButton(
-                tooltip: 'Dismiss recap',
-                onPressed: deps.sessionController.dismissRecap,
-                icon: const Icon(Icons.close, size: 18),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            recap.summaryMessage,
-            style: const TextStyle(color: EchoPalette.ink90),
-          ),
-          const SizedBox(height: 6),
-          TextButton(
-            onPressed: () =>
-                deps.appController.selectDestination(EchoDestination.history),
-            child: const Text('Open history'),
           ),
         ],
       ),
