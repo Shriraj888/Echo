@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import {
+  extractHost,
+  getProtectedSiteCategory,
+  type ProtectedSiteCategory,
+} from "../../background/drift";
 import { CelebrationView } from "../../components/CelebrationView";
 import { DriftReadout } from "../../components/DriftSparkline";
-import { AlertIcon, EchoMark, CoffeeIcon } from "../../components/Icons";
+import { AlertIcon, EchoMark, CoffeeIcon, ShieldIcon } from "../../components/Icons";
 import { LanguageSelect } from "../../components/LanguageSelect";
 import { ECHO_ORB_COLORS, SignalOrb } from "../../components/SignalOrb";
 import { checkHealth, deleteVoiceApi } from "../../lib/api";
@@ -54,6 +59,19 @@ function parseDurationMinutes(raw: string): { value: number | null; error: strin
   return { value: num, error: null };
 }
 
+type ProtectedTabNotice = ProtectedSiteCategory | "incognito";
+
+const PROTECTED_SITE_MESSAGES: Record<ProtectedTabNotice, string> = {
+  banking: "Protected bank or payment site — your activity isn't accessed or tracked.",
+  government: "Protected government site — your activity isn't accessed or tracked.",
+  security: "Protected sign-in site — your activity isn't accessed or tracked.",
+  email: "Protected email site — your activity isn't accessed or tracked.",
+  health: "Protected health site — your activity isn't accessed or tracked.",
+  local: "Local page — your activity isn't accessed or tracked.",
+  important: "Protected site — your activity isn't accessed or tracked.",
+  incognito: "Incognito tab — your activity isn't accessed or tracked.",
+};
+
 function verdictBadgeClass(verdict: Verdict): string {
   if (verdict === "accept") return "badge badge-mocha";
   if (verdict === "reject") return "badge badge-coral";
@@ -72,6 +90,7 @@ export function PopupApp() {
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [viewingRecap, setViewingRecap] = useState(false);
   const [serverStatus, setServerStatus] = useState<"checking" | "ok" | "offline" | "unconfigured">("checking");
+  const [protectedNotice, setProtectedNotice] = useState<ProtectedTabNotice | null>(null);
 
   const deleteDialogRef = useRef<HTMLDialogElement | null>(null);
   const langInitializedRef = useRef(false);
@@ -121,14 +140,53 @@ export function PopupApp() {
       }
       void refresh().catch(() => {});
     };
+    let cancelled = false;
+    const checkActiveTabProtection = async () => {
+      try {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (cancelled) return;
+        if (!tab) {
+          setProtectedNotice(null);
+          return;
+        }
+        if (tab.incognito) {
+          setProtectedNotice("incognito");
+          return;
+        }
+        const host = extractHost(tab.url);
+        setProtectedNotice(host ? getProtectedSiteCategory(host) : null);
+      } catch {
+        if (!cancelled) setProtectedNotice(null);
+      }
+    };
+    void checkActiveTabProtection();
+    const onTabActivated = () => {
+      void checkActiveTabProtection();
+    };
+    const onTabUpdated = (
+      _tabId: number,
+      changeInfo: { url?: string; status?: string },
+      tab: chrome.tabs.Tab
+    ) => {
+      if (!tab.active) return;
+      if (changeInfo.url || changeInfo.status === "complete") {
+        void checkActiveTabProtection();
+      }
+    };
     const onFocus = () => {
       void refreshServerStatus();
+      void checkActiveTabProtection();
     };
+    chrome.tabs.onActivated.addListener(onTabActivated);
+    chrome.tabs.onUpdated.addListener(onTabUpdated);
     chrome.storage.onChanged.addListener(onChanged);
     window.addEventListener("focus", onFocus);
     return () => {
+      cancelled = true;
       window.clearInterval(interval);
       window.clearInterval(healthInterval);
+      chrome.tabs.onActivated.removeListener(onTabActivated);
+      chrome.tabs.onUpdated.removeListener(onTabUpdated);
       chrome.storage.onChanged.removeListener(onChanged);
       window.removeEventListener("focus", onFocus);
     };
@@ -380,6 +438,9 @@ export function PopupApp() {
       topStatusTone = "warn";
     } else if (paused) {
       topStatusText = "On break";
+      topStatusTone = "ready";
+    } else if (protectedNotice) {
+      topStatusText = "Private · safe";
       topStatusTone = "ready";
     } else if (state.appState === "SUSPECT") {
       topStatusText = "Checking tab";
@@ -653,7 +714,7 @@ export function PopupApp() {
               </span>
             </div>
 
-            {lastCheck && <DriftReadout lastCheck={lastCheck} />}
+            {lastCheck && !protectedNotice && <DriftReadout lastCheck={lastCheck} />}
           </div>
 
           <div className="pop2-active-dock">
@@ -675,6 +736,13 @@ export function PopupApp() {
               End
             </button>
           </div>
+        </div>
+      )}
+
+      {protectedNotice && (
+        <div className="status-note status-note-safe small" role="status" aria-live="polite">
+          <ShieldIcon size={15} />
+          <span>{PROTECTED_SITE_MESSAGES[protectedNotice]}</span>
         </div>
       )}
 

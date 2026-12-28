@@ -99,7 +99,7 @@ Then open `chrome://extensions`, turn on **Developer mode**, click **Load unpack
 - **Tab checks send only** your task, the hostname, page title and YouTube channel. No full URLs, page text or keystrokes.
 - **Calls send your excuse** (audio or text) to Sarvam, as does your voice sample if you clone it. Echo's server does not write audio to disk.
 - **Cloning needs consent**, and you can delete the voice.
-- **Some sites are never checked:** incognito tabs, browser pages, localhost, GitHub, Stack Overflow, MDN, and listed webmail and Indian bank sites.
+- **Sensitive sites are never checked, counted as drift, or closed:** incognito tabs, browser pages, localhost, GitHub, Stack Overflow, MDN, government/military domains (`.gov`, `.mil`, `.gov.*`, `.nic.*`, `.gouv.*`, `.gob.*`, `.gc.*`, `.go.*`, etc.), banks/regulators/payment/tax/brokerage portals (including `.bank`, `.bank.in`, `.fin.in`, and major Indian and global banks), webmail, password managers, health portals, and sensitive subdomains (`netbanking.*`, `checkout.*`, `payments.*`, `billing.*`, `sso.*`, `oauth.*`, `login.*`, `signin.*`, `auth.*`, `2fa.*`, `mfa.*`, `vault.*`). The tab's current URL is also re-checked right before closing, so switching to a protected site mid-call or mid-countdown keeps the tab open.
 - **You stay in control:** at most 4 calls per session, 3 minutes apart, one 5-minute break, and you can end a session at any time.
 - **Errors fail open:** if the AI is unavailable, your tab is not closed.
 

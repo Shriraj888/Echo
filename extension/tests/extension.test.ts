@@ -2,6 +2,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { canTransitionCallPhase } from "../src/background/calls";
 import {
+  getProtectedSiteCategory,
+  getSensitiveSiteCategory,
+  isAllowlistedHost,
+  isInspectableTab,
+  isSensitiveHost,
+} from "../src/background/drift";
+import {
   withDriftStart,
   withExcuse,
   withFlushedDrift,
@@ -505,5 +512,114 @@ describe("summary.ts — computeSummaryMetrics & 12-language localization", () =
         }
       }
     }
+  });
+});
+
+describe("drift.ts — sensitive & important site protection", () => {
+  test("protects government, military, banking, payment, auth, vault, and health domains", () => {
+    const protectedHosts = [
+      // Government & military TLDs / ccTLDs
+      "irs.gov",
+      "www.usa.gov.",
+      "incometax.gov.in",
+      "digilocker.gov.in",
+      "parivahan.gov.in",
+      "nta.nic.in",
+      "gov.uk",
+      "service.gov.uk",
+      "service.gov.au",
+      "canada.gc.ca",
+      "impots.gouv.fr",
+      "nta.go.jp",
+      "defense.mil",
+      "europa.eu",
+      "who.int",
+      "nhs.uk",
+      // Banks, regulators, brokerages & payments
+      "sbi.bank.in",
+      "onlinesbi.sbi",
+      "retail.hdfcbank.com",
+      "chase.com",
+      "bankofamerica.com",
+      "barclays.co.uk",
+      "mybank.example.bank",
+      "portal.example.fin.in",
+      "rbi.org.in",
+      "npci.org.in",
+      "zerodha.com",
+      "paypal.com",
+      "checkout.stripe.com",
+      "irctc.co.in",
+      // Sensitive subdomains on arbitrary hosts
+      "netbanking.somebank.co",
+      "onlinebanking.regional.org",
+      "checkout.shop.example",
+      "sso.company.example",
+      "login.service.example",
+      "2fa.service.example",
+      "vault.bitwarden.com",
+      "accounts.google.com",
+    ];
+    for (const host of protectedHosts) {
+      assert.equal(isAllowlistedHost(host), true, `Expected protected host: ${host}`);
+    }
+    assert.equal(isSensitiveHost("incometax.gov.in"), true);
+    assert.equal(isSensitiveHost("checkout.randomstore.com"), true);
+    assert.equal(getSensitiveSiteCategory("incometax.gov.in"), "government");
+    assert.equal(getSensitiveSiteCategory("gov.uk"), "government");
+    assert.equal(getSensitiveSiteCategory("retail.hdfcbank.com"), "banking");
+    assert.equal(getSensitiveSiteCategory("checkout.randomstore.com"), "banking");
+    assert.equal(getSensitiveSiteCategory("bitwarden.com"), "security");
+    assert.equal(getSensitiveSiteCategory("login.service.example"), "security");
+    assert.equal(getSensitiveSiteCategory("mail.proton.me"), "email");
+    assert.equal(getSensitiveSiteCategory("nhs.uk"), "health");
+    assert.equal(getSensitiveSiteCategory("github.com"), null);
+    assert.equal(getSensitiveSiteCategory("youtube.com"), null);
+    assert.equal(getProtectedSiteCategory("github.com"), "important");
+    assert.equal(getProtectedSiteCategory("stackoverflow.com"), "important");
+    assert.equal(getProtectedSiteCategory("developer.mozilla.org"), "important");
+    assert.equal(getProtectedSiteCategory("localhost"), "local");
+    assert.equal(getProtectedSiteCategory("127.0.0.1"), "local");
+    assert.equal(getProtectedSiteCategory("incometax.gov.in"), "government");
+    assert.equal(getProtectedSiteCategory("youtube.com"), null);
+  });
+
+  test("does not falsely allowlist normal distraction or lookalike sites", () => {
+    const normalHosts = [
+      "youtube.com",
+      "reddit.com",
+      "x.com",
+      "instagram.com",
+      "go.com",
+      "notgithub.com",
+      "governor-game.com",
+      "foodbank.org",
+      "id.wikipedia.org",
+      "author.blog.com",
+      "mybankingmemes.com",
+    ];
+    for (const host of normalHosts) {
+      assert.equal(isSensitiveHost(host), false, `False positive sensitive host: ${host}`);
+      assert.equal(isAllowlistedHost(host), false, `False positive allowlisted host: ${host}`);
+    }
+  });
+
+  test("isInspectableTab returns false for bank/gov/incognito tabs and true for normal sites", () => {
+    assert.equal(
+      isInspectableTab({ id: 1, url: "https://incometax.gov.in/iec/foportal/", incognito: false } as chrome.tabs.Tab),
+      false
+    );
+    assert.equal(
+      isInspectableTab({ id: 2, url: "https://retail.onlinesbi.sbi/retail/login.htm", incognito: false } as chrome.tabs.Tab),
+      false
+    );
+    assert.equal(
+      isInspectableTab({ id: 3, url: "https://www.youtube.com/watch?v=abc", incognito: false } as chrome.tabs.Tab),
+      true
+    );
+    assert.equal(
+      isInspectableTab({ id: 4, url: "https://www.youtube.com/watch?v=abc", incognito: true } as chrome.tabs.Tab),
+      false
+    );
   });
 });

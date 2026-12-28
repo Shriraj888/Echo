@@ -25,6 +25,7 @@ import {
 import {
   canPlaceCall,
   extractHost,
+  isAllowlistedHost,
   isHostGraced,
   isInspectableTab,
   isSessionActive,
@@ -158,9 +159,9 @@ async function fireDwellIfStillSuspect(): Promise<void> {
   if (!hasConfiguredVoice(state.profile)) return;
   if (Date.now() - suspect.since < CONFIG.dwellMs - 200) return;
 
-  // Confirm the exact same tab is still active in the focused window
+  // Confirm the exact same tab is still active, focused, and not on a sensitive/allowlisted host
   const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!activeTab || activeTab.id !== suspect.tabId) {
+  if (!activeTab || activeTab.id !== suspect.tabId || !isInspectableTab(activeTab)) {
     await clearSuspectState();
     return;
   }
@@ -220,7 +221,7 @@ async function evaluateActiveTab(): Promise<void> {
   }
 
   const tabContext = await getTabContext(activeTab);
-  if (!tabContext) {
+  if (!tabContext || isAllowlistedHost(tabContext.host)) {
     await clearSuspectState();
     return;
   }

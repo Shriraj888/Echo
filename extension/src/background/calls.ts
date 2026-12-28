@@ -2,6 +2,7 @@ import { fetchOpeningApi } from "../lib/api";
 import { CONFIG } from "../lib/config";
 import { getAllStorage, saveActiveCall, setStorage } from "../lib/storage";
 import { resolveVoice, type ActiveCall, type LanguageCode, type SuspectState } from "../lib/types";
+import { isAllowlistedHost, isInspectableTab } from "./drift";
 import {
   withExcuse,
   withFlushedDrift,
@@ -104,6 +105,7 @@ function makeCallId(): string {
 }
 
 export async function initiateCall(suspect: SuspectState): Promise<ActiveCall | null> {
+  if (isAllowlistedHost(suspect.tab.host)) return null;
   const state = await getAllStorage();
   const voice = resolveVoice(state.profile);
   if (!state.session || !voice) return null;
@@ -618,8 +620,19 @@ export async function executeRejectClose(callId: string): Promise<void> {
     await chrome.alarms.create(CONFIG.alarms.sessionEnd, { when: nextEndsAt });
   }
 
-  // Close the drifting tab (only called after the visible 10 s countdown finishes)
-  await chrome.tabs.remove(call.tabId).catch(() => {});
+  // Defense in depth: never close a tab if it is now on a sensitive, allowlisted, incognito, or restricted page.
+  const currentTab = await chrome.tabs.get(call.tabId).catch(() => null);
+  const canCloseTab =
+    !isAllowlistedHost(call.tab.host) &&
+    currentTab !== null &&
+    isInspectableTab(currentTab);
+  if (canCloseTab) {
+    await chrome.tabs.remove(call.tabId).catch(() => {});
+  } else if (currentTab !== null) {
+    console.info(
+      `[echo] Skipping tab close for protected/allowlisted tab ${call.tabId}`
+    );
+  }
   if (callWindowId !== undefined) {
     await chrome.windows.remove(callWindowId).catch(() => {});
   }

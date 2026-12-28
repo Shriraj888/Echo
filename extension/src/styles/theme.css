@@ -1816,6 +1816,16 @@ dialog.echo-dialog[open]::backdrop {
   color: var(--vermillion-text);
 }
 
+.status-note-safe {
+  background: rgba(10, 48, 46, 0.56);
+  border-color: var(--mocha-line);
+  color: var(--mocha-text);
+  align-items: center;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .notice-box {
   background: rgba(3, 12, 22, 0.28);
   border: 1px solid var(--ink-12);
