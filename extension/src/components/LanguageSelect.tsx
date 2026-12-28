@@ -331,13 +331,19 @@ export function LanguageSelect({
       syncHighlight(activeIndex);
     }
 
+    function onScroll(e: Event) {
+      const target = e.target;
+      if (target instanceof Node && popoverRef.current?.contains(target)) return;
+      onReposition();
+    }
+
     document.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("resize", onReposition);
-    window.addEventListener("scroll", onReposition, true);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("resize", onReposition);
-      window.removeEventListener("scroll", onReposition, true);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [activeIndex, closeMenu, computePlacement, isMounted, syncHighlight]);
 
@@ -359,6 +365,10 @@ export function LanguageSelect({
 
   function handleTriggerKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
     if (disabled) return;
+    if ((e.key === "Enter" || e.key === " ") && menuState === "opening") {
+      e.preventDefault();
+      return;
+    }
     if (e.key === "ArrowUp" || e.key === "ArrowDown") {
       e.preventDefault();
       if (!isMounted) openMenu();
@@ -430,8 +440,10 @@ export function LanguageSelect({
       store.timer = window.setTimeout(() => {
         store.buffer = "";
       }, 600);
-      const match = ORDERED_OPTIONS.findIndex((o) =>
-        o.label.toLowerCase().startsWith(store.buffer)
+      const match = ORDERED_OPTIONS.findIndex(
+        (o) =>
+          o.label.toLowerCase().startsWith(store.buffer) ||
+          o.nativeLabel.toLowerCase().startsWith(store.buffer)
       );
       if (match >= 0) moveFocus(match);
     }

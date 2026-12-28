@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { computeSummaryMetrics, formatDurationShort, type CelebrationTier } from "../lib/summary";
 import type { LanguageCode, SessionSummary, Verdict } from "../lib/types";
 import { CelebrationCanvas } from "./CelebrationCanvas";
-import { EchoMark } from "./Icons";
+import { AlertIcon, EchoMark } from "./Icons";
 import { ECHO_ORB_COLORS, SignalOrb } from "./SignalOrb";
 
 function formatClockTime(ts: number): string {
@@ -15,13 +15,16 @@ function verdictBadgeClass(verdict: Verdict): string {
   return "badge badge-soft-marigold";
 }
 
-function playCompletionChime(tier: CelebrationTier): void {
+function playCompletionChime(tier: CelebrationTier): () => void {
   try {
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
+    if (!AudioCtx) return () => {};
     const ctx = new AudioCtx();
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+    }
     const now = ctx.currentTime;
 
     const notes =
@@ -50,11 +53,17 @@ function playCompletionChime(tier: CelebrationTier): void {
       osc.stop(now + idx * 0.085 + 0.9);
     });
 
-    window.setTimeout(() => {
+    const closeTimer = window.setTimeout(() => {
       void ctx.close().catch(() => {});
     }, 1700);
+
+    return () => {
+      window.clearTimeout(closeTimer);
+      void ctx.close().catch(() => {});
+    };
   } catch {
     // Autoplay may be blocked; visual celebration still plays.
+    return () => {};
   }
 }
 
@@ -371,12 +380,15 @@ export function CelebrationView({
   summary,
   celebrate,
   onDone,
+  error,
 }: {
   summary: SessionSummary;
   celebrate: boolean;
   onDone: () => void;
+  error?: string | null;
 }) {
   const metrics = useMemo(() => computeSummaryMetrics(summary), [summary]);
+  const excuses = Array.isArray(summary.excuses) ? summary.excuses : [];
   const chimedRef = useRef(false);
 
   // Sync popup body horizon mesh tone with the session outcome while visible.
@@ -391,9 +403,12 @@ export function CelebrationView({
     if (!celebrate || !metrics.completed || chimedRef.current) return;
     chimedRef.current = true;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!reduced) {
-      playCompletionChime(metrics.tier);
-    }
+    if (reduced) return;
+    const cleanup = playCompletionChime(metrics.tier);
+    return () => {
+      cleanup();
+      chimedRef.current = false;
+    };
   }, [celebrate, metrics.completed, metrics.tier]);
 
   const copy = CELEBRATION_COPY[metrics.language];
@@ -532,16 +547,16 @@ export function CelebrationView({
           </div>
         )}
 
-        {summary.excuses.length > 0 ? (
+        {excuses.length > 0 ? (
           <div className="sum-excuses-card">
             <div className="sum-excuses-head">
               <span className="sum-section-label">{copy.excusesLog}</span>
               <span className="xs dim tabular">
-                {metrics.acceptedCount}/{summary.excuses.length} {copy.survived}
+                {metrics.acceptedCount}/{excuses.length} {copy.survived}
               </span>
             </div>
             <div className="sum-excuses-list pop-cel-excuses-list">
-              {summary.excuses.map((ex, i) => (
+              {excuses.map((ex, i) => (
                 <div key={`${ex.at}-${i}`} className="excuse-row small" style={{ ["--i" as string]: i }}>
                   <div className="sum-excuse-body">
                     <span className="sum-excuse-text" title={ex.text}>
@@ -563,6 +578,17 @@ export function CelebrationView({
           )
         )}
       </div>
+
+      {error && (
+        <div
+          className="status-note status-note-coral small pop-cel-layer"
+          role="alert"
+          style={{ width: "100%" }}
+        >
+          <AlertIcon size={15} />
+          <span>{error}</span>
+        </div>
+      )}
 
       <footer className="sum-dock pop-cel-layer">
         <button type="button" className="popup-cta-dark sum-cta" onClick={onDone}>

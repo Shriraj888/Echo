@@ -306,8 +306,9 @@ export function computeSummaryMetrics(summary: SessionSummary): SummaryMetrics {
   const callsMade = Math.max(0, summary.callsMade || 0);
   const driftCount = Math.max(summary.driftCount ?? 0, callsMade);
   const driftedHosts = summary.driftedHosts ?? [];
-  const acceptedCount = summary.excuses.filter((e) => e.verdict === "accept").length;
-  const rejectedCount = summary.excuses.filter((e) => e.verdict === "reject").length;
+  const excuses = Array.isArray(summary.excuses) ? summary.excuses : [];
+  const acceptedCount = excuses.filter((e) => e.verdict === "accept").length;
+  const rejectedCount = excuses.filter((e) => e.verdict === "reject").length;
   const breakUsed = Boolean(summary.breakUsed);
 
   const plannedMs = Math.max(60_000, (summary.durationMin ?? 25) * 60_000);

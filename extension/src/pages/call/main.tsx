@@ -1,10 +1,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "../../styles/theme.css";
+import { ErrorBoundary } from "../../components/ErrorBoundary";
 import { CallApp } from "./CallApp";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <CallApp />
+    <ErrorBoundary label="the call screen">
+      <CallApp />
+    </ErrorBoundary>
   </StrictMode>
 );

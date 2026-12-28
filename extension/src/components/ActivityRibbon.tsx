@@ -38,6 +38,8 @@ export interface ActivityRibbonProps {
   minSpan?: number;
   /** Optional horizontal dashed threshold line (same unit as values, e.g. 65 for drift trigger). */
   threshold?: number;
+  /** Optional label positioned at the right end of the threshold line (e.g. "65%"). */
+  thresholdLabel?: string;
   /** Curve wave smoothness (0 = straight segments, 0.35–0.5 = flowing wavy spikes/dips). */
   waveTension?: number;
   /** Invert delta sentiment (true for drift: rising value is worse/coral, falling is better/aqua). */
@@ -338,6 +340,7 @@ export function ActivityRibbon({
   autoDomain = false,
   minSpan = 40,
   threshold,
+  thresholdLabel,
   waveTension = 0.44,
   invertDelta = false,
   className = "",
@@ -710,12 +713,41 @@ export function ActivityRibbon({
             ))}
 
           {thresholdPct !== null && (
-            <span
-              aria-hidden="true"
-              className="activity-ribbon__guide"
-              data-threshold="true"
-              style={{ top: `${thresholdPct}%` }}
-            />
+            <>
+              <span
+                aria-hidden="true"
+                className="activity-ribbon__guide"
+                data-threshold="true"
+                style={{ top: `${thresholdPct}%` }}
+              />
+              {thresholdLabel && (
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: "absolute",
+                    right: 0,
+                    top: `${thresholdPct}%`,
+                    transform:
+                      thresholdPct < 14
+                        ? "translateY(2px)"
+                        : "translateY(calc(-100% - 2px))",
+                    fontSize: 9,
+                    lineHeight: 1,
+                    fontWeight: 600,
+                    letterSpacing: "0.01em",
+                    color: "rgba(255, 198, 186, 0.85)",
+                    background: "rgba(5, 20, 34, 0.56)",
+                    padding: "1px 4px",
+                    borderRadius: 4,
+                    whiteSpace: "nowrap",
+                    pointerEvents: "none",
+                    transition: "top 380ms cubic-bezier(0.22, 1, 0.36, 1)",
+                  }}
+                >
+                  {thresholdLabel}
+                </span>
+              )}
+            </>
           )}
 
           <svg

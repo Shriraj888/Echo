@@ -160,7 +160,7 @@ export async function initiateCall(suspect: SuspectState): Promise<ActiveCall | 
       url: chrome.runtime.getURL("call.html"),
       type: "popup",
       width: 390,
-      height: 640,
+      height: 680,
       focused: true,
     });
     if (win?.id !== undefined) {
@@ -377,7 +377,7 @@ export async function handleCallWindowClosed(windowId: number): Promise<void> {
       url: chrome.runtime.getURL("call.html"),
       type: "popup",
       width: 390,
-      height: 640,
+      height: 680,
       focused: true,
     });
     if (win?.id !== undefined) {

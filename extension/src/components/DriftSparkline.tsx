@@ -34,10 +34,11 @@ function colorForLabel(label: TabLabel): string {
   return "#7ec4f8";
 }
 
-function formatClock(ts: number): string {
+function formatClock(ts: number, includeSeconds = false): string {
   return new Date(ts).toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
+    ...(includeSeconds ? { second: "2-digit" } : {}),
     hour12: false,
   });
 }
@@ -105,8 +106,19 @@ export function DriftReadout({ lastCheck }: { lastCheck: LastCheck }) {
 
   const ribbonData = useMemo<ActivityPoint[]>(() => {
     const hasSyntheticStart = !lastCheck.history || lastCheck.history.length <= 1;
+    const seenMinutes = new Set<string>();
+    let needsSeconds = false;
+    for (let idx = 0; idx < points.length; idx++) {
+      if (hasSyntheticStart && idx === 0) continue;
+      const key = formatClock(points[idx]!.at, false);
+      if (seenMinutes.has(key)) {
+        needsSeconds = true;
+        break;
+      }
+      seenMinutes.add(key);
+    }
     return points.map((pt, idx) => ({
-      label: hasSyntheticStart && idx === 0 ? "Start" : formatClock(pt.at),
+      label: hasSyntheticStart && idx === 0 ? "Start" : formatClock(pt.at, needsSeconds),
       value: Math.round(Math.max(0, Math.min(1, pt.p)) * 100),
     }));
   }, [points, lastCheck.history]);
@@ -166,6 +178,7 @@ export function DriftReadout({ lastCheck }: { lastCheck: LastCheck }) {
         minSpan={40}
         waveTension={0.44}
         threshold={DRIFT_THRESHOLD_PCT}
+        thresholdLabel={`${DRIFT_THRESHOLD_PCT}%`}
         invertDelta
         unit={
           lastCheck.fallback

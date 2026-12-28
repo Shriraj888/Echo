@@ -248,8 +248,32 @@ function writeAscii(view: DataView, offset: number, str: string): void {
   }
 }
 
+/**
+ * Decodes a base64 audio payload into a Blob object URL.
+ * Throws a descriptive Error if the input is empty or malformed base64.
+ */
 export function base64ToBlobUrl(audioB64: string, mime = "audio/wav"): string {
-  const binary = atob(audioB64);
+  const cleaned = typeof audioB64 === "string" ? audioB64.trim() : "";
+  if (!cleaned) {
+    throw new Error("Audio data is empty.");
+  }
+  const commaIdx = cleaned.indexOf(",");
+  const raw =
+    cleaned.startsWith("data:") && commaIdx !== -1
+      ? cleaned.slice(commaIdx + 1).trim()
+      : cleaned;
+  if (!raw) {
+    throw new Error("Audio data is empty.");
+  }
+  let binary: string;
+  try {
+    binary = atob(raw);
+  } catch {
+    throw new Error("Audio data is malformed or corrupted.");
+  }
+  if (binary.length === 0) {
+    throw new Error("Audio data is empty.");
+  }
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);

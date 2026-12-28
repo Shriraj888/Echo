@@ -28,6 +28,7 @@ import {
 } from "../../lib/speech-follower";
 import { getProfile, saveProfile } from "../../lib/storage";
 import {
+  isLanguageCode,
   resolveVoice,
   toSpeechLanguageCode,
   type BulbulVoiceOption,
@@ -151,6 +152,7 @@ export function SetupApp() {
   const [trackingMode, setTrackingMode] = useState<TrackingMode>("speech");
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
   const [conditionedWav, setConditionedWav] = useState<Blob | null>(null);
+  const [conditioningFailed, setConditioningFailed] = useState(false);
   const [audioStats, setAudioStats] = useState<VoiceAudioStats | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -158,10 +160,12 @@ export function SetupApp() {
   const [finishing, setFinishing] = useState(false);
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [closeHint, setCloseHint] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [serverStatus, setServerStatus] = useState<"checking" | "ok" | "offline" | "unconfigured">("checking");
 
-  const activePassage = PASSAGES[language][passageIdx % PASSAGES[language].length] ?? PASSAGES[language][0]!;
+  const activePassages = PASSAGES[language] ?? PASSAGES["en-IN"];
+  const activePassage = activePassages[passageIdx % activePassages.length] ?? activePassages[0]!;
   const displayWords = useMemo(() => splitDisplayWords(activePassage), [activePassage]);
   // Map each display word to its normalized token index so punctuation/em-dashes stay clean visually.
   const wordMeta = useMemo(() => {
@@ -197,6 +201,10 @@ export function SetupApp() {
   const previewUrlRef = useRef<string | null>(null);
   const takeIdRef = useRef(0);
   const mountedRef = useRef(true);
+  const micRequestingRef = useRef(false);
+  const previewReqIdRef = useRef(0);
+  const closeTimerRef = useRef<number | null>(null);
+  const voiceRadioRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const bulbulAudioRef = useRef<HTMLAudioElement | null>(null);
   const bulbulPreviewCacheRef = useRef<Map<string, { text: string; audioB64: string }>>(new Map());
   const bulbulUrlRef = useRef<string | null>(null);
@@ -219,8 +227,14 @@ export function SetupApp() {
     setServerStatus("ok");
     void fetchDefaultVoicesApi()
       .then((res) => {
+        if (!mountedRef.current) return;
         if (Array.isArray(res.voices) && res.voices.length > 0) {
-          setDefaultVoices(res.voices);
+          const nextVoices = res.voices;
+          setDefaultVoices(nextVoices);
+          setSelectedSpeaker((cur) => {
+            if (nextVoices.some((v) => v.id === cur)) return cur;
+            return nextVoices.find((v) => v.default)?.id ?? nextVoices[0]!.id;
+          });
         }
       })
       .catch(() => {
@@ -234,7 +248,7 @@ export function SetupApp() {
       const profile = await getProfile();
       if (!mountedRef.current) return;
       setExistingProfile(profile);
-      if (profile.language) setLanguage(profile.language);
+      if (isLanguageCode(profile.language)) setLanguage(profile.language);
       const active = resolveVoice(profile);
       if (active?.source === "bulbul") {
         setVoiceMode("bulbul");
@@ -261,6 +275,11 @@ export function SetupApp() {
     return () => {
       mountedRef.current = false;
       takeIdRef.current += 1;
+      previewReqIdRef.current += 1;
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
       window.removeEventListener("focus", onFocus);
       stopAllTracking();
       detachAndStopRecorder();
@@ -333,6 +352,7 @@ export function SetupApp() {
     if (rec) {
       rec.ondataavailable = null;
       rec.onstop = null;
+      rec.onerror = null;
       if (rec.state !== "inactive") {
         try {
           rec.stop();
@@ -354,14 +374,63 @@ export function SetupApp() {
 
   function stopStream() {
     if (streamRef.current) {
-      for (const track of streamRef.current.getTracks()) track.stop();
+      for (const track of streamRef.current.getTracks()) {
+        track.onended = null;
+        track.stop();
+      }
       streamRef.current = null;
     }
     setMicReady(false);
   }
 
+  function attachStream(stream: MediaStream) {
+    const prev = streamRef.current;
+    if (prev && prev !== stream) {
+      for (const track of prev.getTracks()) {
+        track.onended = null;
+        track.stop();
+      }
+    }
+    streamRef.current = stream;
+    for (const track of stream.getAudioTracks()) {
+      track.onended = () => {
+        if (streamRef.current !== stream) return;
+        streamRef.current = null;
+        stopMeter();
+        setMicReady(false);
+        if (isRecordingRef.current) {
+          discardRecording(
+            "Microphone was disconnected or revoked during recording. Reconnect it and try again."
+          );
+        }
+      };
+    }
+  }
+
+  function tryCloseTab() {
+    setCloseHint(null);
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    try {
+      window.close();
+    } catch {
+      // Ignore if browser blocks programmatic close.
+    }
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      if (mountedRef.current && !window.closed) {
+        setCloseHint("You can close this tab now and open the Echo popup from the toolbar.");
+      }
+    }, 200);
+  }
+
   function stopBulbulPreview() {
+    previewReqIdRef.current += 1;
     if (bulbulAudioRef.current) {
+      bulbulAudioRef.current.onended = null;
+      bulbulAudioRef.current.onerror = null;
       bulbulAudioRef.current.pause();
       bulbulAudioRef.current = null;
     }
@@ -370,12 +439,15 @@ export function SetupApp() {
       bulbulUrlRef.current = null;
     }
     setPreviewingSpeaker(null);
+    setLoadingPreviewSpeaker(null);
   }
 
   function switchVoiceMode(next: VoiceSource) {
     if (next === voiceMode || recording || saving) return;
     takeIdRef.current += 1;
+    previewReqIdRef.current += 1;
     setError(null);
+    setCloseHint(null);
     stopBulbulPreview();
     if (next === "bulbul") {
       stopAllTracking();
@@ -393,6 +465,7 @@ export function SetupApp() {
     }
 
     stopBulbulPreview();
+    const reqId = previewReqIdRef.current;
     setSelectedSpeaker(speaker);
 
     const cacheKey = `${speaker}:${language}`;
@@ -404,6 +477,7 @@ export function SetupApp() {
         data = await previewDefaultVoiceApi({ speaker, language });
         bulbulPreviewCacheRef.current.set(cacheKey, data);
       } catch (err) {
+        if (!mountedRef.current || reqId !== previewReqIdRef.current) return;
         setError(
           err instanceof Error
             ? err.message
@@ -411,8 +485,14 @@ export function SetupApp() {
         );
         return;
       } finally {
-        setLoadingPreviewSpeaker((cur) => (cur === speaker ? null : cur));
+        if (mountedRef.current && reqId === previewReqIdRef.current) {
+          setLoadingPreviewSpeaker((cur) => (cur === speaker ? null : cur));
+        }
       }
+    }
+
+    if (!mountedRef.current || reqId !== previewReqIdRef.current) {
+      return;
     }
 
     if (!data.audioB64) {
@@ -420,20 +500,44 @@ export function SetupApp() {
       return;
     }
 
-    const url = base64ToBlobUrl(data.audioB64, "audio/wav");
+    let url: string;
+    try {
+      url = base64ToBlobUrl(data.audioB64, "audio/wav");
+    } catch {
+      setError("Voice preview returned malformed audio. Please try another voice.");
+      return;
+    }
+
+    if (!mountedRef.current || reqId !== previewReqIdRef.current) {
+      URL.revokeObjectURL(url);
+      return;
+    }
+
     bulbulUrlRef.current = url;
     const audio = new Audio(url);
     bulbulAudioRef.current = audio;
     setPreviewingSpeaker(speaker);
     audio.onended = () => {
+      if (reqId !== previewReqIdRef.current) return;
       stopBulbulPreview();
     };
     audio.onerror = () => {
+      if (reqId !== previewReqIdRef.current) return;
       stopBulbulPreview();
-      setError("Could not play voice preview.");
+      if (mountedRef.current) {
+        setError("Could not play voice preview.");
+      }
     };
-    void audio.play().catch(() => {
+    void audio.play().catch((err) => {
+      if (reqId !== previewReqIdRef.current) return;
       stopBulbulPreview();
+      if (!mountedRef.current) return;
+      const msg = err instanceof Error && err.message ? err.message : "";
+      setError(
+        msg
+          ? `Could not play voice preview: ${msg}`
+          : "Could not play voice preview. Check browser audio permissions and try again."
+      );
     });
   }
 
@@ -499,6 +603,7 @@ export function SetupApp() {
     replacePreviewUrl(null);
     setRecordedBlob(null);
     setConditionedWav(null);
+    setConditioningFailed(false);
     setAudioStats(null);
     setRecording(false);
     setCompleted(false);
@@ -515,6 +620,9 @@ export function SetupApp() {
     stopMeter();
     const ctx = new AudioContext();
     audioCtxRef.current = ctx;
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => { });
+    }
     const source = ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 256;
@@ -648,18 +756,29 @@ export function SetupApp() {
   }
 
   async function requestMic() {
+    if (micRequestingRef.current) return;
+    micRequestingRef.current = true;
     setError(null);
     try {
       const stream = await acquireStudioMicStream();
-      streamRef.current = stream;
+      if (!mountedRef.current) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
+      attachStream(stream);
       setMicReady(true);
       startMeter(stream);
     } catch {
-      setError("Microphone permission was denied. Allow mic access in Chrome to record your voice.");
+      if (mountedRef.current) {
+        setError("Microphone permission was denied. Allow mic access in Chrome to record your voice.");
+      }
+    } finally {
+      micRequestingRef.current = false;
     }
   }
 
   async function startRecording() {
+    if (isRecordingRef.current) return;
     setError(null);
     if (!consent) {
       setError("Tick the consent box before recording your voice.");
@@ -671,18 +790,30 @@ export function SetupApp() {
       stream && stream.active && stream.getAudioTracks().some((t) => t.readyState === "live")
     );
     if (!stream || !hasLiveTrack) {
+      if (micRequestingRef.current) return;
+      micRequestingRef.current = true;
       try {
         stream = await acquireStudioMicStream();
-        streamRef.current = stream;
+        if (!mountedRef.current) {
+          for (const track of stream.getTracks()) track.stop();
+          return;
+        }
+        attachStream(stream);
         setMicReady(true);
         startMeter(stream);
       } catch {
-        setError("Microphone access is required to record your voice sample.");
+        if (mountedRef.current) {
+          setError("Microphone access is required to record your voice sample.");
+        }
         return;
+      } finally {
+        micRequestingRef.current = false;
       }
     } else if (!audioCtxRef.current) {
       startMeter(stream);
     }
+
+    if (isRecordingRef.current) return;
 
     takeIdRef.current += 1;
     const takeId = takeIdRef.current;
@@ -690,10 +821,12 @@ export function SetupApp() {
     replacePreviewUrl(null);
     setRecordedBlob(null);
     setConditionedWav(null);
+    setConditioningFailed(false);
     setAudioStats(null);
     setPreviewPlaying(false);
     setFinishing(false);
     setSaved(false);
+    setCloseHint(null);
     setCompleted(false);
     setWordIndex(0);
     setRecordSec(0);
@@ -708,16 +841,27 @@ export function SetupApp() {
     const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
       ? "audio/webm;codecs=opus"
       : undefined;
-    const recorder = new MediaRecorder(stream, {
-      ...(mimeType ? { mimeType } : {}),
-      audioBitsPerSecond: 192_000,
-    });
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream, {
+        ...(mimeType ? { mimeType } : {}),
+        audioBitsPerSecond: 192_000,
+      });
+    } catch {
+      isRecordingRef.current = false;
+      setError("Could not initialize the audio recorder. Please try again or check your microphone.");
+      return;
+    }
     recorderRef.current = recorder;
 
     recorder.ondataavailable = (ev) => {
       if (ev.data.size > 0 && takeId === takeIdRef.current) {
         chunksRef.current.push(ev.data);
       }
+    };
+    recorder.onerror = () => {
+      if (!mountedRef.current || takeId !== takeIdRef.current) return;
+      discardRecording("Recording encountered an audio error. Please check your microphone and try again.");
     };
     recorder.onstop = () => {
       if (!mountedRef.current || discardNextStopRef.current || takeId !== takeIdRef.current) {
@@ -738,6 +882,7 @@ export function SetupApp() {
             URL.revokeObjectURL(nextUrl);
             return;
           }
+          setConditioningFailed(false);
           setConditionedWav(wavBlob);
           setAudioStats(stats);
           replacePreviewUrl(nextUrl);
@@ -752,12 +897,23 @@ export function SetupApp() {
             URL.revokeObjectURL(nextUrl);
             return;
           }
+          setConditionedWav(null);
+          setAudioStats(null);
+          setConditioningFailed(true);
+          setError(
+            "WAV conversion failed — playing the raw recording instead. Saving may fail if the audio cannot be converted; try re-recording."
+          );
           replacePreviewUrl(nextUrl);
         });
     };
 
-    isRecordingRef.current = true;
-    recorder.start(200);
+    try {
+      isRecordingRef.current = true;
+      recorder.start(200);
+    } catch {
+      discardRecording("Could not start recording. Please check your microphone and try again.");
+      return;
+    }
     setRecording(true);
     startSpeechFollower();
 
@@ -783,17 +939,21 @@ export function SetupApp() {
     replacePreviewUrl(null);
     setRecordedBlob(null);
     setConditionedWav(null);
+    setConditioningFailed(false);
     setAudioStats(null);
   }
 
   function shufflePassage() {
-    if (recording) return;
-    setPassageIdx((i) => (i + 1) % PASSAGES[language].length);
+    if (recording || saving) return;
+    const list = PASSAGES[language] ?? PASSAGES["en-IN"];
+    setPassageIdx((i) => (i + 1) % list.length);
     resetTakeState();
   }
 
   function switchLanguage(next: LanguageCode) {
-    if (recording) return;
+    if (recording || saving) return;
+    previewReqIdRef.current += 1;
+    setCloseHint(null);
     stopBulbulPreview();
     setLanguage(next);
     setPassageIdx(0);
@@ -821,6 +981,7 @@ export function SetupApp() {
         wavBlob = prepared.wavBlob;
         stats = prepared.stats;
         if (mountedRef.current && saveTakeId === takeIdRef.current) {
+          setConditioningFailed(false);
           setConditionedWav(wavBlob);
           setAudioStats(stats);
         }
@@ -1189,8 +1350,10 @@ export function SetupApp() {
         {voiceMode === "bulbul" ? (
           <section className="set2-voice-wrap stagger-item" style={{ ["--i" as string]: 3 }}>
             <div className="set2-voice-grid" role="radiogroup" aria-label="Sarvam Bulbul default voices">
-              {defaultVoices.map((voice) => {
+              {defaultVoices.map((voice, idx) => {
                 const isSelected = selectedSpeaker === voice.id;
+                const hasSelectedMatch = defaultVoices.some((v) => v.id === selectedSpeaker);
+                const isTabStop = isSelected || (!hasSelectedMatch && idx === 0);
                 const isPlaying = previewingSpeaker === voice.id;
                 const isLoading = loadingPreviewSpeaker === voice.id;
                 return (
@@ -1198,15 +1361,43 @@ export function SetupApp() {
                     key={voice.id}
                     className="set2-voice-card"
                     data-selected={isSelected ? "true" : "false"}
+                    onClick={(e) => {
+                      if ((e.target as HTMLElement).closest("button")) return;
+                      setError(null);
+                      setSelectedSpeaker(voice.id);
+                    }}
                   >
                     <button
+                      ref={(el) => {
+                        voiceRadioRefs.current[idx] = el;
+                      }}
                       type="button"
                       className="set2-voice-select"
                       role="radio"
                       aria-checked={isSelected}
+                      tabIndex={isTabStop ? 0 : -1}
                       onClick={() => {
                         setError(null);
                         setSelectedSpeaker(voice.id);
+                      }}
+                      onKeyDown={(e) => {
+                        let nextIdx: number | null = null;
+                        if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+                          nextIdx = (idx + 1) % defaultVoices.length;
+                        } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+                          nextIdx = (idx - 1 + defaultVoices.length) % defaultVoices.length;
+                        } else if (e.key === "Home") {
+                          nextIdx = 0;
+                        } else if (e.key === "End") {
+                          nextIdx = defaultVoices.length - 1;
+                        }
+                        if (nextIdx === null) return;
+                        e.preventDefault();
+                        const nextVoice = defaultVoices[nextIdx];
+                        if (!nextVoice) return;
+                        setError(null);
+                        setSelectedSpeaker(nextVoice.id);
+                        voiceRadioRefs.current[nextIdx]?.focus();
                       }}
                     >
                       <span className="set2-voice-name-row">
@@ -1287,6 +1478,7 @@ export function SetupApp() {
                 <button
                   type="button"
                   className="set2-shuffle-btn"
+                  disabled={saving}
                   onClick={shufflePassage}
                 >
                   Shuffle script
@@ -1300,23 +1492,30 @@ export function SetupApp() {
           <div className="set2-preview enter-rise">
             <div className="row-between">
               <span className="xs muted" style={{ fontWeight: 500 }}>
-                Studio preview ({(audioStats?.durationSec ?? recordSec).toFixed(1)}s · 24 kHz WAV)
+                {conditioningFailed
+                  ? "Raw preview (WAV conversion failed)"
+                  : `Studio preview (${(audioStats?.durationSec ?? recordSec).toFixed(1)}s · 24 kHz WAV)`}
               </span>
               <span
                 className="set2-quality-pill"
-                data-warn={Boolean(audioStats?.clipped || audioStats?.tooQuiet || audioStats?.tooShort)}
+                data-warn={
+                  conditioningFailed ||
+                  Boolean(audioStats?.clipped || audioStats?.tooQuiet || audioStats?.tooShort)
+                }
               >
-                {audioStats
-                  ? audioStats.tooShort
-                    ? "Too short — re-record"
-                    : audioStats.clipped
-                      ? "Clipping — step back slightly"
-                      : audioStats.tooQuiet
-                        ? "Too quiet — move closer"
-                        : "Great level & clean"
-                  : trackingMode === "speech"
-                    ? "Auto-tracked"
-                    : "Voice-tracked"}
+                {conditioningFailed
+                  ? "WAV conversion failed"
+                  : audioStats
+                    ? audioStats.tooShort
+                      ? "Too short — re-record"
+                      : audioStats.clipped
+                        ? "Clipping — step back slightly"
+                        : audioStats.tooQuiet
+                          ? "Too quiet — move closer"
+                          : "Great level & clean"
+                    : trackingMode === "speech"
+                      ? "Auto-tracked"
+                      : "Voice-tracked"}
               </span>
             </div>
             <audio
@@ -1361,6 +1560,7 @@ export function SetupApp() {
                 <LanguageSelect
                   variant="wide"
                   ariaLabel="Preview and default language"
+                  disabled={saving}
                   value={language}
                   onChange={switchLanguage}
                 />
@@ -1394,7 +1594,7 @@ export function SetupApp() {
                   className="popup-cta-dark set2-primary-pill"
                   disabled={saving}
                   onClick={() =>
-                    defaultVoiceAlreadySaved ? window.close() : void handleSaveDefaultVoice()
+                    defaultVoiceAlreadySaved ? tryCloseTab() : void handleSaveDefaultVoice()
                   }
                 >
                   {saving && <span className="spinner-inline" aria-hidden="true" />}
@@ -1412,8 +1612,8 @@ export function SetupApp() {
                 <span className="check-pop">
                   <CheckIcon size={14} />
                 </span>
-                {selectedBulbulVoice?.name} selected — open the Echo popup from the toolbar to
-                start a session.
+                {closeHint ??
+                  `${selectedBulbulVoice?.name} selected — open the Echo popup from the toolbar to start a session.`}
               </div>
             )}
           </>
@@ -1474,7 +1674,7 @@ export function SetupApp() {
                 <LanguageSelect
                   variant="wide"
                   ariaLabel="Language"
-                  disabled={recording}
+                  disabled={recording || saving}
                   value={language}
                   onChange={switchLanguage}
                 />
@@ -1525,7 +1725,7 @@ export function SetupApp() {
                   <button
                     type="button"
                     className="popup-cta-dark set2-primary-pill"
-                    onClick={() => (saved && !recordedBlob ? window.close() : void handleSave())}
+                    onClick={() => (saved && !recordedBlob ? tryCloseTab() : void handleSave())}
                     disabled={saved && !recordedBlob ? false : saving || !consent || !completed || !recordedBlob}
                   >
                     {saving && <span className="spinner-inline" aria-hidden="true" />}
@@ -1540,7 +1740,8 @@ export function SetupApp() {
                 <span className="check-pop">
                   <CheckIcon size={14} />
                 </span>
-                Voice saved — open the Echo popup from the toolbar to start a session.
+                {closeHint ??
+                  "Voice saved — open the Echo popup from the toolbar to start a session."}
               </div>
             )}
           </>

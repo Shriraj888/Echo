@@ -444,21 +444,22 @@ button:disabled {
 }
 
 .popup-secondary-cream {
-  background: rgba(7, 25, 38, 0.12);
-  color: #071926;
-  border-color: rgba(7, 25, 38, 0.24);
-  box-shadow: inset 0 1px 0 rgba(240, 250, 255, 0.42);
-  backdrop-filter: blur(12px);
+  background: rgba(232, 244, 248, 0.78);
+  color: var(--cream-ink);
+  border-color: rgba(7, 25, 38, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 4px 12px rgba(4, 18, 30, 0.12);
+  backdrop-filter: blur(14px) saturate(1.18);
   font-weight: 500;
 }
 
 .popup-secondary-cream:hover:not(:disabled) {
-  background: rgba(7, 25, 38, 0.2);
-  border-color: rgba(7, 25, 38, 0.36);
+  background: rgba(238, 248, 252, 0.9);
+  border-color: rgba(7, 25, 38, 0.3);
 }
 
 .popup-secondary-cream:disabled {
-  color: rgba(7, 25, 38, 0.44);
+  background: rgba(232, 244, 248, 0.56);
+  color: rgba(7, 25, 38, 0.52);
   border-color: rgba(7, 25, 38, 0.14);
   opacity: 1;
 }
@@ -1076,8 +1077,8 @@ dialog.echo-dialog[open]::backdrop {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 10px;
-  padding: 16px 18px 14px;
+  gap: 8px;
+  padding: 12px 16px 12px;
   text-align: center;
   background-color: var(--canvas);
   transition: background-color 320ms ease;
@@ -1091,7 +1092,7 @@ dialog.echo-dialog[open]::backdrop {
 .call-stage {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-height: 0;
   margin: auto 0;
 }
@@ -1151,8 +1152,8 @@ dialog.echo-dialog[open]::backdrop {
 }
 
 .call-orb-wrap[data-compact="true"] {
-  width: 118px;
-  height: 118px;
+  width: 100px;
+  height: 100px;
 }
 
 /* Open luminous ring around orb */
@@ -1231,7 +1232,7 @@ dialog.echo-dialog[open]::backdrop {
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-highlight);
   border-radius: var(--radius-card);
-  padding: 12px 14px;
+  padding: 10px 12px;
   backdrop-filter: var(--glass-blur);
   flex-shrink: 0;
 }
@@ -1245,16 +1246,27 @@ dialog.echo-dialog[open]::backdrop {
 }
 
 .call-dock .btn-ghost {
-  color: var(--cream-ink-muted);
+  background: rgba(232, 244, 248, 0.74);
+  border-color: rgba(7, 25, 38, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(12px) saturate(1.16);
+  color: var(--cream-ink);
 }
 
 .call-dock .btn-ghost:hover:not(:disabled) {
-  background: rgba(7, 25, 38, 0.08);
+  background: rgba(238, 248, 252, 0.88);
+  border-color: rgba(7, 25, 38, 0.24);
   color: var(--cream-ink);
 }
 
 .call-dock-meta {
-  color: var(--cream-ink-muted);
+  align-self: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(232, 244, 248, 0.74);
+  border: 1px solid rgba(7, 25, 38, 0.12);
+  backdrop-filter: blur(12px) saturate(1.16);
+  color: var(--cream-ink);
 }
 
 .call-dock .btn-primary {
@@ -1299,8 +1311,8 @@ dialog.echo-dialog[open]::backdrop {
 /* Circular countdown ring */
 .countdown-ring-wrap {
   position: relative;
-  width: 96px;
-  height: 96px;
+  width: 84px;
+  height: 84px;
   margin: 2px auto 0;
   display: grid;
   place-items: center;
@@ -1330,7 +1342,7 @@ dialog.echo-dialog[open]::backdrop {
 }
 
 .countdown-num {
-  font-size: 32px;
+  font-size: 28px;
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.02em;
@@ -1381,13 +1393,13 @@ dialog.echo-dialog[open]::backdrop {
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-highlight);
   border-radius: var(--radius-card);
-  padding: 12px 14px;
+  padding: 10px 12px;
   font-family: var(--font-serif);
-  font-size: 15.5px;
-  line-height: 1.46;
+  font-size: 15px;
+  line-height: 1.42;
   color: var(--ink-95);
   backdrop-filter: var(--glass-blur);
-  max-height: 118px;
+  max-height: 98px;
   overflow-y: auto;
   overflow-wrap: anywhere;
 }
@@ -2026,7 +2038,8 @@ dialog.echo-dialog[open]::backdrop {
 }
 
 .pop2-dial-input {
-  width: 82px;
+  min-width: 86px;
+  width: 112px;
   background: transparent;
   border: none;
   box-shadow: none;
@@ -2101,9 +2114,12 @@ dialog.echo-dialog[open]::backdrop {
 
 .pop2-dial-hint {
   font-size: 11.5px;
-  color: rgba(226, 241, 250, 0.6);
+  color: rgba(235, 246, 255, 0.84);
   font-variant-numeric: tabular-nums;
   min-height: 16px;
+  border: none;
+  background: transparent;
+  text-shadow: 0 1px 2px rgba(3, 12, 22, 0.35);
 }
 
 .pop2-dial-error {
@@ -2129,10 +2145,11 @@ dialog.echo-dialog[open]::backdrop {
   gap: 10px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(7, 25, 38, 0.14);
-  border: 1px solid rgba(7, 25, 38, 0.2);
+  background: rgba(232, 244, 248, 0.78);
+  border: 1px solid rgba(7, 25, 38, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.68), 0 4px 14px rgba(4, 18, 30, 0.12);
   color: var(--cream-ink);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(14px) saturate(1.18);
 }
 
 /* Bottom control bar: compact language toggle + Start pill */
@@ -2207,10 +2224,10 @@ dialog.echo-dialog[open]::backdrop {
   height: 40px;
   padding: 0 13px 0 14px;
   border-radius: var(--radius-pill);
-  background: rgba(7, 25, 38, 0.11);
-  border: 1px solid rgba(7, 25, 38, 0.2);
-  box-shadow: inset 0 1px 0 rgba(240, 250, 255, 0.36);
-  backdrop-filter: blur(14px);
+  background: rgba(232, 244, 248, 0.8);
+  border: 1px solid rgba(7, 25, 38, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 4px 12px rgba(4, 18, 30, 0.12);
+  backdrop-filter: blur(14px) saturate(1.18);
   color: var(--cream-ink);
   font-size: 12.5px;
   font-weight: 500;
@@ -2235,8 +2252,8 @@ dialog.echo-dialog[open]::backdrop {
 }
 
 .ld-trigger:hover:not(:disabled) {
-  background: rgba(7, 25, 38, 0.17);
-  border-color: rgba(7, 25, 38, 0.32);
+  background: rgba(238, 248, 252, 0.92);
+  border-color: rgba(7, 25, 38, 0.28);
 }
 
 .ld-trigger:active:not(:disabled) {
@@ -2244,8 +2261,8 @@ dialog.echo-dialog[open]::backdrop {
 }
 
 .ld-trigger[data-open="true"] {
-  background: rgba(7, 25, 38, 0.2);
-  border-color: rgba(7, 25, 38, 0.36);
+  background: rgba(240, 250, 254, 0.94);
+  border-color: rgba(7, 25, 38, 0.34);
 }
 
 .ld-trigger:focus-visible {
@@ -2410,6 +2427,8 @@ dialog.echo-dialog[open]::backdrop {
   justify-content: flex-start;
   gap: 7px;
   width: 100%;
+  min-width: 0;
+  overflow: hidden;
   height: 36px;
   padding: 0 10px 0 9px;
   border-radius: 9px;
@@ -2471,11 +2490,18 @@ dialog.echo-dialog[open]::backdrop {
 }
 
 .ld-item-name {
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   letter-spacing: -0.005em;
 }
 
 .ld-item-native {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin-left: auto;
   padding-left: 6px;
   font-size: 12px;
@@ -2533,17 +2559,35 @@ dialog.echo-dialog[open]::backdrop {
 
 .pop2-start-btn {
   flex: 1;
+  min-width: 0;
+  white-space: nowrap;
   padding: 11px 18px;
   border-radius: var(--radius-pill);
   font-size: 14px;
 }
 
+@media (max-width: 360px) {
+  .pop2-shell {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .ld-trigger-compact {
+    min-width: 96px;
+    max-width: 132px;
+  }
+  .pop2-start-btn {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+}
+
 /* Collapsible summary strip */
 .pop2-summary {
   border-radius: 12px;
-  background: rgba(7, 25, 38, 0.08);
-  border: 1px solid rgba(7, 25, 38, 0.12);
-  backdrop-filter: blur(12px);
+  background: rgba(232, 244, 248, 0.78);
+  border: 1px solid rgba(7, 25, 38, 0.15);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 4px 14px rgba(4, 18, 30, 0.1);
+  backdrop-filter: blur(14px) saturate(1.18);
   overflow: hidden;
   color: var(--cream-ink);
 }
@@ -2551,6 +2595,7 @@ dialog.echo-dialog[open]::backdrop {
 .pop2-summary-toggle {
   width: 100%;
   justify-content: space-between;
+  gap: 6px;
   padding: 9px 12px;
   border: none;
   background: transparent;
@@ -2561,12 +2606,22 @@ dialog.echo-dialog[open]::backdrop {
   border-radius: 0;
 }
 
+.pop2-summary-toggle > span.tabular,
+.pop2-summary-toggle > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
 .pop2-summary-toggle:hover:not(:disabled) {
   background: rgba(7, 25, 38, 0.06);
 }
 
 .pop2-chevron {
   display: inline-flex;
+  flex-shrink: 0;
   transition: transform 200ms var(--ease);
 }
 
@@ -2738,18 +2793,20 @@ dialog.echo-dialog[open]::backdrop {
 }
 
 .pop2-footer-btn {
-  padding: 4px 8px;
-  border: none;
-  background: transparent;
-  box-shadow: none;
-  color: var(--cream-ink-muted);
+  padding: 5px 11px;
+  border: 1px solid rgba(7, 25, 38, 0.14);
+  background: rgba(232, 244, 248, 0.74);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(12px) saturate(1.16);
+  color: rgba(7, 25, 38, 0.84);
   font-size: 12px;
   font-weight: 500;
-  border-radius: 6px;
+  border-radius: var(--radius-pill);
 }
 
 .pop2-footer-btn:hover:not(:disabled) {
-  background: rgba(7, 25, 38, 0.08);
+  background: rgba(238, 248, 252, 0.88);
+  border-color: rgba(7, 25, 38, 0.24);
   color: var(--cream-ink);
 }
 
@@ -2949,15 +3006,16 @@ dialog.echo-dialog[open]::backdrop {
   gap: 8px;
   padding: 12px 14px;
   border-radius: 14px;
-  background: rgba(7, 25, 38, 0.1);
+  background: rgba(232, 244, 248, 0.76);
   border: 1px solid rgba(7, 25, 38, 0.16);
-  backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.68), 0 4px 14px rgba(4, 18, 30, 0.12);
+  backdrop-filter: blur(14px) saturate(1.18);
   color: var(--cream-ink);
   transition: background-color var(--ease), border-color var(--ease);
 }
 
 .set2-consent-block[data-checked="true"] {
-  background: rgba(232, 244, 248, 0.34);
+  background: rgba(236, 248, 252, 0.88);
   border-color: rgba(7, 25, 38, 0.24);
 }
 
@@ -3074,7 +3132,14 @@ dialog.echo-dialog[open]::backdrop {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  align-self: center;
   gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(226, 246, 244, 0.84);
+  border: 1px solid rgba(9, 59, 58, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(12px) saturate(1.15);
   font-size: 12.5px;
   font-weight: 500;
   color: #093b3a;

@@ -13,12 +13,15 @@ import { checkHealth, deleteVoiceApi } from "../../lib/api";
 import { CONFIG } from "../../lib/config";
 import { computeSummaryMetrics, formatDurationShort } from "../../lib/summary";
 import {
+  isLanguageCode,
   resolveVoice,
   type LanguageCode,
   type RuntimeMessage,
   type StorageShape,
   type Verdict,
 } from "../../lib/types";
+
+const SESSION_END_GRACE_MS = 10_000;
 
 function formatRemaining(ms: number): string {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
@@ -99,11 +102,9 @@ export function PopupApp() {
 
   async function refreshServerStatus() {
     const health = await checkHealth();
-    if (!health.ok) {
-      setServerStatus("offline");
-      return;
-    }
-    setServerStatus(health.sarvamConfigured ? "ok" : "unconfigured");
+    const next = !health.ok ? "offline" : health.sarvamConfigured ? "ok" : "unconfigured";
+    serverStatusRef.current = next;
+    setServerStatus(next);
   }
 
   async function refresh() {
@@ -112,7 +113,7 @@ export function PopupApp() {
       | undefined;
     if (!resp) return;
     setState(resp);
-    if (!langInitializedRef.current && resp.profile?.language) {
+    if (!langInitializedRef.current && isLanguageCode(resp.profile?.language)) {
       langInitializedRef.current = true;
       setLanguage(resp.profile.language);
     }
@@ -122,13 +123,19 @@ export function PopupApp() {
     void refresh().catch((err) => {
       setStatusError(err instanceof Error ? err.message : "Could not load extension state.");
     });
-    void refreshServerStatus();
-    const interval = window.setInterval(() => setNow(Date.now()), 1000);
-    const healthInterval = window.setInterval(() => {
-      if (serverStatusRef.current !== "ok") {
-        void refreshServerStatus();
-      }
-    }, 30_000);
+    let disposed = false;
+    let healthTimer: number | undefined;
+    const scheduleHealthPoll = () => {
+      const delay = serverStatusRef.current === "ok" ? 60_000 : 30_000;
+      healthTimer = window.setTimeout(() => {
+        void refreshServerStatus().finally(() => {
+          if (!disposed) scheduleHealthPoll();
+        });
+      }, delay);
+    };
+    void refreshServerStatus().finally(() => {
+      if (!disposed) scheduleHealthPoll();
+    });
     const onChanged = (
       changes: Record<string, chrome.storage.StorageChange>,
       areaName: string
@@ -183,14 +190,24 @@ export function PopupApp() {
     window.addEventListener("focus", onFocus);
     return () => {
       cancelled = true;
-      window.clearInterval(interval);
-      window.clearInterval(healthInterval);
+      disposed = true;
+      if (healthTimer !== undefined) {
+        window.clearTimeout(healthTimer);
+      }
       chrome.tabs.onActivated.removeListener(onTabActivated);
       chrome.tabs.onUpdated.removeListener(onTabUpdated);
       chrome.storage.onChanged.removeListener(onChanged);
       window.removeEventListener("focus", onFocus);
     };
   }, []);
+
+  const hasSession = Boolean(state?.session);
+  useEffect(() => {
+    if (!hasSession) return;
+    setNow(Date.now());
+    const interval = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, [hasSession]);
 
   if (!state) {
     return (
@@ -213,9 +230,13 @@ export function PopupApp() {
       : null;
   const { value: durationMin, error: durationError } = parseDurationMinutes(durationInput);
   const inCall = Boolean(state.activeCall) || typeof state.session?.callPausedAt === "number";
+  const rawSession = state.session;
+  const sessionEnding = Boolean(
+    rawSession && !inCall && rawSession.endsAt <= now && now - rawSession.endsAt < SESSION_END_GRACE_MS
+  );
   const session =
-    state.session && (inCall || state.session.endsAt > now) ? state.session : null;
-  const paused = Boolean(session?.pauseEndsAt && session.pauseEndsAt > now);
+    rawSession && (inCall || rawSession.endsAt > now || sessionEnding) ? rawSession : null;
+  const paused = Boolean(!sessionEnding && session?.pauseEndsAt && session.pauseEndsAt > now);
   const frozenRemainingMs =
     session && inCall
       ? typeof session.callRemainingMs === "number"
@@ -386,10 +407,9 @@ export function PopupApp() {
   }
 
   const summary = state.lastSummary;
+  const summaryExcuses = summary && Array.isArray(summary.excuses) ? summary.excuses : [];
   const summaryMetrics = summary ? computeSummaryMetrics(summary) : null;
-  const survivedCount = summary
-    ? summary.excuses.filter((e) => e.verdict === "accept").length
-    : 0;
+  const survivedCount = summaryExcuses.filter((e) => e.verdict === "accept").length;
 
   async function handleDismissCelebration() {
     setViewingRecap(false);
@@ -421,6 +441,7 @@ export function PopupApp() {
       <CelebrationView
         summary={summary}
         celebrate={state.pendingCelebration || Boolean(summary.completed)}
+        error={statusError}
         onDone={() => void handleDismissCelebration()}
       />
     );
@@ -433,7 +454,10 @@ export function PopupApp() {
     : "Setup needed";
   let topStatusTone: "idle" | "ready" | "active" | "warn" = hasVoice ? "ready" : "idle";
   if (session) {
-    if (inCall) {
+    if (sessionEnding) {
+      topStatusText = "Finishing…";
+      topStatusTone = "active";
+    } else if (inCall) {
       topStatusText = "In call · paused";
       topStatusTone = "warn";
     } else if (paused) {
@@ -463,7 +487,7 @@ export function PopupApp() {
 
         <span className="pop2-status" data-tone={topStatusTone}>
           {session && (
-            <span className={`live-dot${paused || inCall ? "" : " live-dot-pulse"}`} aria-hidden="true" />
+            <span className={`live-dot${paused || inCall || sessionEnding ? "" : " live-dot-pulse"}`} aria-hidden="true" />
           )}
           {topStatusText}
         </span>
@@ -627,7 +651,7 @@ export function PopupApp() {
                         {summary.callsMade > 0 ? ` · ${survivedCount} survived` : ""}
                       </span>
                     </div>
-                    {summary.excuses.map((ex, i) => (
+                    {summaryExcuses.map((ex, i) => (
                       <div key={`${ex.at}-${i}`} className="excuse-row small" style={{ ["--i" as string]: i + 1 }}>
                         <span
                           className="muted"
@@ -655,13 +679,13 @@ export function PopupApp() {
           <div className="pop2-active-hero">
             <SignalOrb
               state={
-                inCall || paused
+                sessionEnding || inCall || paused
                   ? "idle"
                   : state.appState === "SUSPECT"
                     ? "thinking"
                     : "listening"
               }
-              level={inCall || paused ? 0.08 : 0.22}
+              level={sessionEnding || inCall || paused ? 0.08 : 0.22}
               size={76}
               color={
                 inCall
@@ -678,20 +702,24 @@ export function PopupApp() {
                     : ECHO_ORB_COLORS.default.highlight
               }
               ariaLabel={
-                inCall
-                  ? "Timer paused during call"
-                  : paused
-                    ? "Session paused for break"
-                    : "Session active"
+                sessionEnding
+                  ? "Finishing session"
+                  : inCall
+                    ? "Timer paused during call"
+                    : paused
+                      ? "Session paused for break"
+                      : "Session active"
               }
             />
 
             <div className="pop2-active-timer">
-              {inCall && frozenRemainingMs !== null
-                ? formatRemaining(frozenRemainingMs)
-                : paused && session.pauseEndsAt
-                  ? formatRemaining(session.pauseEndsAt - now)
-                  : formatRemaining(session.endsAt - now)}
+              {sessionEnding
+                ? "0:00"
+                : inCall && frozenRemainingMs !== null
+                  ? formatRemaining(frozenRemainingMs)
+                  : paused && session.pauseEndsAt
+                    ? formatRemaining(session.pauseEndsAt - now)
+                    : formatRemaining(session.endsAt - now)}
             </div>
 
             <div className="pop2-active-task" title={session.task}>
@@ -704,13 +732,15 @@ export function PopupApp() {
               </span>
               <span className="pop2-meta-dot" aria-hidden="true" />
               <span>
-                {inCall
-                  ? "Timer paused"
-                  : paused
-                    ? `Session ${formatRemaining(session.endsAt - now)}`
-                    : cooldownLeftMs > 0
-                      ? `Next in ${formatRemaining(cooldownLeftMs)}`
-                      : "Ready"}
+                {sessionEnding
+                  ? "Finishing…"
+                  : inCall
+                    ? "Timer paused"
+                    : paused
+                      ? `Session ${formatRemaining(session.endsAt - now)}`
+                      : cooldownLeftMs > 0
+                        ? `Next in ${formatRemaining(cooldownLeftMs)}`
+                        : "Ready"}
               </span>
             </div>
 
@@ -722,7 +752,7 @@ export function PopupApp() {
               type="button"
               className="popup-secondary-cream"
               onClick={() => void handleBreak()}
-              disabled={session.breakUsed || paused || busy}
+              disabled={session.breakUsed || paused || sessionEnding || busy}
             >
               <CoffeeIcon size={14} />
               {session.breakUsed ? "Break used" : "Break (5m)"}
@@ -808,7 +838,23 @@ export function PopupApp() {
         </button>
       </footer>
 
-      <dialog ref={deleteDialogRef} className="echo-dialog" aria-labelledby="del-title">
+      <dialog
+        ref={deleteDialogRef}
+        className="echo-dialog"
+        aria-labelledby="del-title"
+        onClick={(e) => {
+          if (e.target !== e.currentTarget || e.detail === 0) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          const inside =
+            e.clientX >= rect.left &&
+            e.clientX <= rect.right &&
+            e.clientY >= rect.top &&
+            e.clientY <= rect.bottom;
+          if (!inside) {
+            deleteDialogRef.current?.close();
+          }
+        }}
+      >
         <h2 id="del-title" style={{ fontSize: 16, fontWeight: 600, margin: "0 0 8px", color: "var(--ink)" }}>
           {hasClonedVoice ? "Delete cloned voice?" : "Clear default voice?"}
         </h2>

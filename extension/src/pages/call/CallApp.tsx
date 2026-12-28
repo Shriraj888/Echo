@@ -41,6 +41,9 @@ export function CallApp() {
   const [typeMode, setTypeMode] = useState(false);
   const [typedText, setTypedText] = useState("");
   const [micError, setMicError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [closeHint, setCloseHint] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [rejectCountdownActive, setRejectCountdownActive] = useState(false);
@@ -52,6 +55,8 @@ export function CallApp() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const listenTimerRef = useRef<number | null>(null);
+  const acceptTimeoutRef = useRef<number | null>(null);
+  const closeHintTimerRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const ringActionBusyRef = useRef(false);
@@ -85,12 +90,36 @@ export function CallApp() {
     chrome.storage.onChanged.addListener(onChange);
     return () => {
       chrome.storage.onChanged.removeListener(onChange);
+      clearAcceptTimeout();
+      if (closeHintTimerRef.current !== null) {
+        window.clearTimeout(closeHintTimerRef.current);
+        closeHintTimerRef.current = null;
+      }
       stopRinging();
       stopVoiceAudio(false);
       cleanupRecording();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    setActionError(null);
+    setAudioBlocked(false);
+    setCloseHint(false);
+    clearAcceptTimeout();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [call?.id]);
+
+  useEffect(() => {
+    if (!call || call.phase === "RINGING") {
+      stopVoiceAudio(true);
+      setAudioBlocked(false);
+    }
+    if (call?.phase !== "ACCEPT") {
+      clearAcceptTimeout();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [call?.id, call?.phase]);
 
   useEffect(() => {
     if (call?.phase === "RINGING") {
@@ -146,7 +175,11 @@ export function CallApp() {
   }, [call?.id, call?.phase, call?.round, call?.needsRepeat, call?.opening, call?.reply]);
 
   useEffect(() => {
-    if (!call || call.phase !== "LISTENING" || !call.answerDeadlineAt) return;
+    if (!call || call.phase !== "LISTENING") return;
+    if (!call.answerDeadlineAt) {
+      setAnswerSecLeft(Math.ceil(CONFIG.answerTimeoutMs / 1000));
+      return;
+    }
     const deadline = call.answerDeadlineAt;
     const tick = () => {
       setAnswerSecLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
@@ -154,30 +187,44 @@ export function CallApp() {
     tick();
     const id = window.setInterval(tick, 250);
     return () => window.clearInterval(id);
-  }, [call?.phase, call?.answerDeadlineAt]);
+  }, [call?.id, call?.phase, call?.round, call?.needsRepeat, call?.answerDeadlineAt]);
 
   useEffect(() => {
     if (!call || call.phase !== "ACCEPT" || acceptStartedCallIdRef.current === call.id) return;
     acceptStartedCallIdRef.current = call.id;
     cleanupRecording();
+    let cancelled = false;
+    const callId = call.id;
+
+    const scheduleFinish = () => {
+      if (cancelled) return;
+      clearAcceptTimeout();
+      acceptTimeoutRef.current = window.setTimeout(() => {
+        acceptTimeoutRef.current = null;
+        if (cancelled) return;
+        void chrome.runtime
+          .sendMessage({
+            type: "CALL_FINISH_ACCEPT",
+            callId,
+          } satisfies RuntimeMessage)
+          .catch(() => {});
+      }, CONFIG.acceptAutoCloseMs);
+    };
+
     if (call.reply) {
       setCaption(call.reply.text);
-      void playAudioOnly(call.reply).finally(() => {
-        window.setTimeout(() => {
-          void chrome.runtime.sendMessage({
-            type: "CALL_FINISH_ACCEPT",
-            callId: call.id,
-          } satisfies RuntimeMessage);
-        }, CONFIG.acceptAutoCloseMs);
-      });
+      void playAudioOnly(call.reply).finally(scheduleFinish);
     } else {
-      window.setTimeout(() => {
-        void chrome.runtime.sendMessage({
-          type: "CALL_FINISH_ACCEPT",
-          callId: call.id,
-        } satisfies RuntimeMessage);
-      }, CONFIG.acceptAutoCloseMs);
+      scheduleFinish();
     }
+
+    return () => {
+      cancelled = true;
+      clearAcceptTimeout();
+      if (acceptStartedCallIdRef.current === callId) {
+        acceptStartedCallIdRef.current = null;
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [call?.id, call?.phase]);
 
@@ -235,9 +282,19 @@ export function CallApp() {
     return () => {
       cancelled = true;
       if (intervalId !== undefined) window.clearInterval(intervalId);
+      if (rejectStartedCallIdRef.current === call.id) {
+        rejectStartedCallIdRef.current = null;
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [call?.id, call?.phase]);
+
+  function clearAcceptTimeout() {
+    if (acceptTimeoutRef.current !== null) {
+      window.clearTimeout(acceptTimeoutRef.current);
+      acceptTimeoutRef.current = null;
+    }
+  }
 
   function stopRinging() {
     if (ringAudioRef.current) {
@@ -275,7 +332,12 @@ export function CallApp() {
     }
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
       recorderRef.current.onstop = null;
-      recorderRef.current.stop();
+      recorderRef.current.onerror = null;
+      try {
+        recorderRef.current.stop();
+      } catch {
+        // Ignore stop errors during teardown.
+      }
     }
     recorderRef.current = null;
     if (streamRef.current) {
@@ -287,42 +349,88 @@ export function CallApp() {
 
   function playAudioOnly(line: SpokenLine): Promise<void> {
     stopVoiceAudio();
+    setAudioBlocked(false);
     if (!line.audioB64) {
       return Promise.resolve();
     }
     return new Promise((resolve) => {
-      const url = base64ToBlobUrl(line.audioB64, "audio/wav");
-      voiceUrlRef.current = url;
-      const audio = new Audio(url);
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+
+      let url: string;
+      let audio: HTMLAudioElement;
+      try {
+        url = base64ToBlobUrl(line.audioB64, "audio/wav");
+        voiceUrlRef.current = url;
+        audio = new Audio(url);
+      } catch {
+        if (voiceUrlRef.current) {
+          URL.revokeObjectURL(voiceUrlRef.current);
+          voiceUrlRef.current = null;
+        }
+        setAudioPlaying(false);
+        done();
+        return;
+      }
+
       voiceAudioRef.current = audio;
-      audio.onplay = () => setAudioPlaying(true);
+      audio.onplay = () => {
+        setAudioBlocked(false);
+        setAudioPlaying(true);
+      };
       audio.onended = () => {
         setAudioPlaying(false);
-        resolve();
+        done();
       };
       audio.onerror = () => {
         setAudioPlaying(false);
-        resolve();
+        done();
       };
-      void audio.play().catch(() => {
+      try {
+        void audio.play().catch(() => {
+          setAudioPlaying(false);
+          setAudioBlocked(true);
+          done();
+        });
+      } catch {
         setAudioPlaying(false);
-        resolve();
-      });
+        setAudioBlocked(true);
+        done();
+      }
     });
   }
 
   async function playLineThenListen(callId: string, line: SpokenLine, listenKey: string) {
+    setActionError(null);
     setCaption(line.text);
     await playAudioOnly(line);
     // Bail out if the call ended, changed, or left SPEAKING while audio played.
     if (activeCallIdRef.current !== callId || activeCallPhaseRef.current !== "SPEAKING") {
       return;
     }
-    await chrome.runtime.sendMessage({
-      type: "CALL_PHASE",
-      callId,
-      phase: "LISTENING",
-    } satisfies RuntimeMessage);
+    let res: { ok?: boolean; error?: string; reason?: string } | undefined;
+    try {
+      res = (await chrome.runtime.sendMessage({
+        type: "CALL_PHASE",
+        callId,
+        phase: "LISTENING",
+      } satisfies RuntimeMessage)) as { ok?: boolean; error?: string; reason?: string } | undefined;
+    } catch {
+      if (activeCallIdRef.current === callId && activeCallPhaseRef.current === "SPEAKING") {
+        setActionError("Couldn't start listening — please retry or close this window.");
+      }
+      return;
+    }
+    if (!res?.ok) {
+      if (activeCallIdRef.current === callId && activeCallPhaseRef.current === "SPEAKING") {
+        setActionError(res?.reason || res?.error || "Couldn't switch call to listening.");
+      }
+      return;
+    }
     if (
       !typeModeRef.current &&
       activeCallIdRef.current === callId &&
@@ -353,6 +461,9 @@ export function CallApp() {
 
       const ctx = new AudioContext();
       audioCtxRef.current = ctx;
+      if (ctx.state === "suspended") {
+        void ctx.resume().catch(() => {});
+      }
       const src = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
@@ -370,22 +481,43 @@ export function CallApp() {
       };
       updateLevel();
 
-      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-        ? "audio/webm;codecs=opus"
-        : undefined;
-      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-      recorderRef.current = recorder;
+      let recorder: MediaRecorder;
+      try {
+        const mimeType =
+          typeof MediaRecorder !== "undefined" &&
+          typeof MediaRecorder.isTypeSupported === "function" &&
+          MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+            ? "audio/webm;codecs=opus"
+            : undefined;
+        recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+        recorderRef.current = recorder;
 
-      recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunksRef.current.push(ev.data);
-      };
-      recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        recorder.ondataavailable = (ev) => {
+          if (ev.data.size > 0) chunksRef.current.push(ev.data);
+        };
+        recorder.onerror = () => {
+          if (gen !== listenGenRef.current) return;
+          recorder.onstop = null;
+          recorder.onerror = null;
+          cleanupRecording();
+          setMicError("Recorder error — type your excuse below.");
+          setTypeMode(true);
+        };
+        recorder.onstop = () => {
+          const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+          cleanupRecording();
+          void submitExcuse({ audioBlob: blob });
+        };
+
+        recorder.start(200);
+      } catch {
+        if (gen !== listenGenRef.current) return;
         cleanupRecording();
-        void submitExcuse({ audioBlob: blob });
-      };
+        setMicError("Couldn't start recording — type your excuse below.");
+        setTypeMode(true);
+        return;
+      }
 
-      recorder.start(200);
       const deadline = Date.now() + CONFIG.maxRecordSec * 1000;
       listenTimerRef.current = window.setInterval(() => {
         const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
@@ -419,14 +551,28 @@ export function CallApp() {
 
   async function submitExcuse(payload: { audioBlob?: Blob; typedExcuse?: string }) {
     if (!call || !voice || submitting) return;
+    setActionError(null);
     setSubmitting(true);
-    await chrome.runtime.sendMessage({
-      type: "CALL_PHASE",
-      callId: call.id,
-      phase: "JUDGING",
-    } satisfies RuntimeMessage);
 
     try {
+      let phaseRes: { ok?: boolean; error?: string; reason?: string } | undefined;
+      try {
+        phaseRes = (await chrome.runtime.sendMessage({
+          type: "CALL_PHASE",
+          callId: call.id,
+          phase: "JUDGING",
+        } satisfies RuntimeMessage)) as { ok?: boolean; error?: string; reason?: string } | undefined;
+      } catch {
+        setActionError("Couldn't submit your excuse — please try again.");
+        return;
+      }
+      if (!phaseRes?.ok) {
+        setActionError(
+          phaseRes?.reason || phaseRes?.error || "Call is no longer waiting for an answer."
+        );
+        return;
+      }
+
       const result = await judgeExcuseApi({
         audioBlob: payload.audioBlob,
         typedExcuse: payload.typedExcuse,
@@ -442,7 +588,7 @@ export function CallApp() {
       });
 
       setTypedText("");
-      await chrome.runtime.sendMessage({
+      const judgeRes = (await chrome.runtime.sendMessage({
         type: "CALL_JUDGE_RESULT",
         callId: call.id,
         transcript: result.transcript,
@@ -451,7 +597,12 @@ export function CallApp() {
         needsRepeat: result.needsRepeat,
         rateLimited: result.rateLimited,
         reply: result.reply,
-      } satisfies RuntimeMessage);
+      } satisfies RuntimeMessage)) as { ok?: boolean; error?: string; reason?: string } | undefined;
+      if (judgeRes && judgeRes.ok === false) {
+        setActionError(judgeRes.reason || judgeRes.error || "Couldn't record the call verdict.");
+      }
+    } catch {
+      setActionError("Couldn't submit your excuse — please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -460,12 +611,18 @@ export function CallApp() {
   async function handleAnswer() {
     if (!call || ringActionBusyRef.current) return;
     ringActionBusyRef.current = true;
+    setActionError(null);
     stopRinging();
     try {
-      await chrome.runtime.sendMessage({
+      const res = (await chrome.runtime.sendMessage({
         type: "CALL_ANSWERED",
         callId: call.id,
-      } satisfies RuntimeMessage);
+      } satisfies RuntimeMessage)) as { ok?: boolean; reason?: string; error?: string } | undefined;
+      if (!res?.ok) {
+        setActionError(res?.reason || res?.error || "Couldn't answer the call. Please try again.");
+      }
+    } catch {
+      setActionError("Couldn't answer the call. Please try again.");
     } finally {
       ringActionBusyRef.current = false;
     }
@@ -474,12 +631,18 @@ export function CallApp() {
   async function handleDecline() {
     if (!call || ringActionBusyRef.current) return;
     ringActionBusyRef.current = true;
+    setActionError(null);
     stopRinging();
     try {
-      await chrome.runtime.sendMessage({
+      const res = (await chrome.runtime.sendMessage({
         type: "CALL_DECLINED",
         callId: call.id,
-      } satisfies RuntimeMessage);
+      } satisfies RuntimeMessage)) as { ok?: boolean; reason?: string; error?: string } | undefined;
+      if (!res?.ok) {
+        setActionError(res?.reason || res?.error || "Couldn't decline the call. Please try again.");
+      }
+    } catch {
+      setActionError("Couldn't decline the call. Please try again.");
     } finally {
       ringActionBusyRef.current = false;
     }
@@ -488,23 +651,47 @@ export function CallApp() {
   async function handleBreak() {
     if (!call || ringActionBusyRef.current) return;
     ringActionBusyRef.current = true;
+    setActionError(null);
     stopRinging();
     try {
-      await chrome.runtime.sendMessage({
+      const res = (await chrome.runtime.sendMessage({
         type: "CALL_BREAK",
         callId: call.id,
-      } satisfies RuntimeMessage);
+      } satisfies RuntimeMessage)) as { ok?: boolean; reason?: string; error?: string } | undefined;
+      if (!res?.ok) {
+        setActionError(res?.reason || res?.error || "Couldn't start a break right now.");
+      }
+    } catch {
+      setActionError("Couldn't start a break right now.");
     } finally {
       ringActionBusyRef.current = false;
     }
+  }
+
+  function handleCloseFallback() {
+    window.close();
+    if (closeHintTimerRef.current !== null) {
+      window.clearTimeout(closeHintTimerRef.current);
+    }
+    closeHintTimerRef.current = window.setTimeout(() => {
+      closeHintTimerRef.current = null;
+      setCloseHint(true);
+    }, 150);
   }
 
   if (!call) {
     return (
       <main className="call-shell">
         <div />
-        <p className="muted">No active call.</p>
-        <button type="button" onClick={() => window.close()}>
+        <div className="stack-xs" style={{ alignItems: "center" }}>
+          <p className="muted" style={{ margin: 0 }}>No active call.</p>
+          {closeHint && (
+            <p className="xs dim" style={{ margin: 0 }}>
+              You can close this window safely.
+            </p>
+          )}
+        </div>
+        <button type="button" onClick={handleCloseFallback}>
           Close
         </button>
       </main>
@@ -662,6 +849,11 @@ export function CallApp() {
                 Cloned voice unavailable — using backup voice.
               </div>
             )}
+            {audioBlocked && (
+              <div className="xs dim" style={{ textAlign: "center" }}>
+                Sound muted by browser — read captions below
+              </div>
+            )}
           </div>
         )}
 
@@ -724,7 +916,9 @@ export function CallApp() {
                 className="stack-sm"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (typedText.trim()) void submitExcuse({ typedExcuse: typedText.trim() });
+                  if (typedText.trim() && !submitting && answerSecLeft > 0) {
+                    void submitExcuse({ typedExcuse: typedText.trim() });
+                  }
                 }}
               >
                 <textarea
@@ -743,7 +937,11 @@ export function CallApp() {
                   <span>{answerSecLeft}s left</span>
                 </div>
                 <div className="row-gap" style={{ justifyContent: "center" }}>
-                  <button type="submit" className="btn-primary" disabled={!typedText.trim() || submitting}>
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    disabled={!typedText.trim() || submitting || answerSecLeft <= 0}
+                  >
                     Submit excuse
                   </button>
                   {!micError && (
@@ -794,6 +992,11 @@ export function CallApp() {
                 Cloned voice unavailable — using backup voice.
               </div>
             )}
+            {audioBlocked && (
+              <div className="xs dim" style={{ textAlign: "center" }}>
+                Sound muted by browser — read captions below
+              </div>
+            )}
           </div>
         )}
 
@@ -813,6 +1016,11 @@ export function CallApp() {
             {call.reply?.fallbackVoice && (
               <div className="xs dim" style={{ textAlign: "center" }}>
                 Cloned voice unavailable — using backup voice.
+              </div>
+            )}
+            {audioBlocked && (
+              <div className="xs dim" style={{ textAlign: "center" }}>
+                Sound muted by browser — read captions below
               </div>
             )}
             <div className="call-panel stack-xs" style={{ alignItems: "center" }}>
@@ -860,6 +1068,12 @@ export function CallApp() {
       </section>
 
       <footer className="call-dock">
+        {actionError && (
+          <div className="status-note status-note-coral small" role="alert">
+            <AlertIcon size={14} />
+            <span>{actionError}</span>
+          </div>
+        )}
         {call.phase === "RINGING" ? (
           <>
             <div className="call-btn-row">
