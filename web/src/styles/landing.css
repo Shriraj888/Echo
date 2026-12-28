@@ -314,7 +314,7 @@
   overflow: hidden;
   border-radius: clamp(22px, 3.2vw, 32px);
   background-color: #05090d;
-  padding: clamp(5.25rem, 10vh, 8.25rem) clamp(1.1rem, 4vw, 3rem) clamp(2rem, 5vw, 4rem);
+  padding: clamp(5.25rem, 10vh, 8.25rem) clamp(1.1rem, 4vw, 3rem) clamp(3.25rem, 6.2vw, 5.25rem);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -380,7 +380,7 @@
 
 .hero-inner {
   position: relative;
-  z-index: 1;
+  z-index: 3;
   width: 100%;
   max-width: 980px;
   display: flex;
@@ -451,7 +451,7 @@
 /* ── Borderless Listening Orb Showcase ── */
 .hero-stage {
   position: relative;
-  z-index: 1;
+  z-index: 3;
   width: 100%;
   max-width: 620px;
   margin-top: clamp(1.75rem, 4vw, 3.25rem);
@@ -516,6 +516,170 @@
 .hero-orb-pure .signal-orb {
   width: clamp(138px, 40vw, 196px) !important;
   height: auto;
+}
+
+/* ── Flanking Hardware Mockups (blended into atmospheric hero + multi-plane parallax) ── */
+.hero-mockups {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.hero-mockup {
+  position: absolute;
+  pointer-events: none;
+}
+
+.hero-mockup-parallax,
+.hero-mockup-entrance,
+.hero-mockup-pointer,
+.hero-mockup-float {
+  position: relative;
+  background: transparent;
+  will-change: transform;
+}
+
+.hero-mockup-img {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: auto;
+  background: transparent;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Phone mockup (left side, shifted inward slightly right) */
+.hero-mockup--phone {
+  left: clamp(1.25rem, 3.6vw, 4.25rem);
+  bottom: clamp(1.25rem, 3.8vw, 3rem);
+  width: clamp(174px, 22.8vw, 345px);
+  transform: rotate(-1.5deg);
+  transform-origin: center bottom;
+}
+
+.hero-mockup-img--phone {
+  opacity: 0.98;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 88%,
+    rgba(0, 0, 0, 0.62) 95%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 88%,
+    rgba(0, 0, 0, 0.62) 95%,
+    transparent 100%
+  );
+}
+
+/* Desktop mockup (right side, angled bezel bleeding softly off right edge) */
+.hero-mockup--desktop {
+  right: clamp(-3rem, -1.6vw, -0.5rem);
+  bottom: clamp(-2rem, -1.4vw, -0.5rem);
+  width: clamp(195px, 26.5vw, 395px);
+  transform-origin: right bottom;
+}
+
+.hero-mockup-img--desktop {
+  opacity: 0.97;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 78%,
+    rgba(0, 0, 0, 0.45) 92%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 78%,
+    rgba(0, 0, 0, 0.45) 92%,
+    transparent 100%
+  );
+}
+
+/* Bottom atmospheric mist veil — melts both mockups seamlessly into the horizon */
+.hero-mist-blend {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: clamp(90px, 19%, 165px);
+  background: linear-gradient(
+    to top,
+    rgba(202, 222, 232, 0.62) 0%,
+    rgba(176, 212, 228, 0.22) 48%,
+    rgba(148, 198, 222, 0) 100%
+  );
+  pointer-events: none;
+  z-index: 2;
+}
+
+@media (max-width: 1120px) and (min-width: 761px) {
+  .hero-mockup--phone {
+    left: clamp(0.5rem, 2.2vw, 2rem);
+    bottom: clamp(0.5rem, 2.5vw, 1.75rem);
+    width: clamp(162px, 22vw, 240px);
+  }
+
+  .hero-mockup--desktop {
+    right: clamp(-3rem, -2.6vw, -1.5rem);
+    bottom: clamp(-1.75rem, -1.4vw, -0.5rem);
+    width: clamp(175px, 25vw, 275px);
+  }
+
+  .hero-mockup-img--phone,
+  .hero-mockup-img--desktop {
+    opacity: 0.9;
+  }
+}
+
+@media (max-width: 760px) {
+  .hero-field {
+    padding-bottom: 0;
+  }
+
+  .hero-mockups {
+    position: relative;
+    inset: auto;
+    width: calc(100% + clamp(2.2rem, 8vw, 6rem));
+    margin-top: clamp(1.25rem, 4vw, 2rem);
+    margin-inline: calc(-1 * clamp(1.1rem, 4vw, 3rem));
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px;
+    padding-inline: 0;
+  }
+
+  .hero-mockup {
+    position: relative;
+    inset: auto;
+    transform: none;
+  }
+
+  .hero-mockup--phone {
+    width: 50%;
+    max-width: 262px;
+    margin-left: 4%;
+    margin-bottom: 2%;
+  }
+
+  .hero-mockup--desktop {
+    width: 56%;
+    max-width: 290px;
+    margin-right: -4%;
+    margin-bottom: -4%;
+  }
+
+  .hero-mist-blend {
+    height: clamp(80px, 18%, 140px);
+  }
 }
 
 /* ── Monochrome Partner / Model Wordmark Row (Bevel Compatibility Proof) ── */

@@ -69,9 +69,33 @@ export function HeroSection() {
               duration: 0.75,
             },
             "-=0.68"
+          )
+          .from(
+            ".hero-mockup-entrance--phone",
+            {
+              x: -36,
+              y: 34,
+              scale: 0.94,
+              opacity: 0,
+              duration: 1.05,
+              ease: "power3.out",
+            },
+            "-=0.88"
+          )
+          .from(
+            ".hero-mockup-entrance--desktop",
+            {
+              x: 42,
+              y: 28,
+              scale: 0.94,
+              opacity: 0,
+              duration: 1.1,
+              ease: "power3.out",
+            },
+            "-=0.96"
           );
 
-        // Ambient breathing float on dedicated inner wrapper
+        // Ambient breathing float on dedicated inner wrappers
         gsap.to(".hero-orb-float", {
           y: -10,
           scale: 1.028,
@@ -79,6 +103,23 @@ export function HeroSection() {
           ease: "sine.inOut",
           repeat: -1,
           yoyo: true,
+        });
+
+        gsap.to(".hero-mockup-float--phone", {
+          y: -8,
+          duration: 4.8,
+          ease: "sine.inOut",
+          repeat: -1,
+          yoyo: true,
+        });
+
+        gsap.to(".hero-mockup-float--desktop", {
+          y: -6,
+          duration: 5.8,
+          ease: "sine.inOut",
+          repeat: -1,
+          yoyo: true,
+          delay: 0.7,
         });
 
         // Multi-plane scroll parallax synchronized smoothly with wheel & trackpad scroll
@@ -119,6 +160,28 @@ export function HeroSection() {
               yPercent: -26,
               scale: 1.28,
               opacity: 0.95,
+            },
+            0
+          )
+          // Phone mockup (left) glides upward on a mid-foreground plane
+          .to(
+            ".hero-mockup-parallax--phone",
+            {
+              y: () => -Math.round(section.offsetHeight * (window.innerWidth > 760 ? 0.13 : 0.055)),
+              x: () => (window.innerWidth > 760 ? -12 : 0),
+              scale: () => (window.innerWidth > 760 ? 1.07 : 1.04),
+              rotation: () => (window.innerWidth > 760 ? -1.4 : -0.6),
+            },
+            0
+          )
+          // Desktop mockup (right) drifts slower on a deeper plane for 3D separation
+          .to(
+            ".hero-mockup-parallax--desktop",
+            {
+              y: () => -Math.round(section.offsetHeight * (window.innerWidth > 760 ? 0.055 : 0.025)),
+              x: () => (window.innerWidth > 760 ? 26 : 4),
+              scale: () => (window.innerWidth > 760 ? 1.08 : 1.05),
+              rotation: () => (window.innerWidth > 760 ? 1.2 : 0.5),
             },
             0
           )
@@ -174,36 +237,61 @@ export function HeroSection() {
           void document.fonts.ready.then(onFontsReady);
         }
 
-        // Subtle pointer-reactive parallax depth for the orb on fine-pointer desktops
+        // Subtle pointer-reactive parallax depth for orb & mockups on fine-pointer desktops
         let cleanupPointer: (() => void) | undefined;
         if (window.matchMedia("(pointer: fine)").matches) {
           const pointerTarget = section.querySelector<HTMLElement>(".hero-orb-pointer");
-          if (pointerTarget) {
-            const xTo = gsap.quickTo(pointerTarget, "x", { duration: 0.9, ease: "power3.out" });
-            const yTo = gsap.quickTo(pointerTarget, "y", { duration: 0.9, ease: "power3.out" });
+          const phonePointer = section.querySelector<HTMLElement>(".hero-mockup-pointer--phone");
+          const desktopPointer = section.querySelector<HTMLElement>(".hero-mockup-pointer--desktop");
 
-            const onPointerMove = (e: PointerEvent) => {
-              const rect = field.getBoundingClientRect();
-              if (!rect.width || !rect.height) return;
-              const nx = (e.clientX - rect.left) / rect.width - 0.5;
-              const ny = (e.clientY - rect.top) / rect.height - 0.5;
-              xTo(nx * 24);
-              yTo(ny * 16);
-            };
+          const orbX = pointerTarget
+            ? gsap.quickTo(pointerTarget, "x", { duration: 0.9, ease: "power3.out" })
+            : null;
+          const orbY = pointerTarget
+            ? gsap.quickTo(pointerTarget, "y", { duration: 0.9, ease: "power3.out" })
+            : null;
+          const phoneX = phonePointer
+            ? gsap.quickTo(phonePointer, "x", { duration: 1.1, ease: "power3.out" })
+            : null;
+          const phoneY = phonePointer
+            ? gsap.quickTo(phonePointer, "y", { duration: 1.1, ease: "power3.out" })
+            : null;
+          const desktopX = desktopPointer
+            ? gsap.quickTo(desktopPointer, "x", { duration: 1.25, ease: "power3.out" })
+            : null;
+          const desktopY = desktopPointer
+            ? gsap.quickTo(desktopPointer, "y", { duration: 1.25, ease: "power3.out" })
+            : null;
 
-            const onPointerLeave = () => {
-              xTo(0);
-              yTo(0);
-            };
+          const onPointerMove = (e: PointerEvent) => {
+            const rect = field.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            const nx = (e.clientX - rect.left) / rect.width - 0.5;
+            const ny = (e.clientY - rect.top) / rect.height - 0.5;
+            orbX?.(nx * 24);
+            orbY?.(ny * 16);
+            phoneX?.(nx * -18);
+            phoneY?.(ny * -11);
+            desktopX?.(nx * -11);
+            desktopY?.(ny * -7);
+          };
 
-            field.addEventListener("pointermove", onPointerMove, { passive: true });
-            field.addEventListener("pointerleave", onPointerLeave, { passive: true });
+          const onPointerLeave = () => {
+            orbX?.(0);
+            orbY?.(0);
+            phoneX?.(0);
+            phoneY?.(0);
+            desktopX?.(0);
+            desktopY?.(0);
+          };
 
-            cleanupPointer = () => {
-              field.removeEventListener("pointermove", onPointerMove);
-              field.removeEventListener("pointerleave", onPointerLeave);
-            };
-          }
+          field.addEventListener("pointermove", onPointerMove, { passive: true });
+          field.addEventListener("pointerleave", onPointerLeave, { passive: true });
+
+          cleanupPointer = () => {
+            field.removeEventListener("pointermove", onPointerMove);
+            field.removeEventListener("pointerleave", onPointerLeave);
+          };
         }
 
         return () => {
@@ -280,6 +368,50 @@ export function HeroSection() {
             </div>
           </div>
         </div>
+
+        <div className="hero-mockups">
+          <div className="hero-mockup hero-mockup--phone">
+            <div className="hero-mockup-parallax hero-mockup-parallax--phone">
+              <div className="hero-mockup-entrance hero-mockup-entrance--phone">
+                <div className="hero-mockup-pointer hero-mockup-pointer--phone">
+                  <div className="hero-mockup-float hero-mockup-float--phone">
+                    <img
+                      src="/phone-mockup.webp"
+                      alt="Echo mobile Home and Focus screens"
+                      width={1014}
+                      height={1369}
+                      className="hero-mockup-img hero-mockup-img--phone"
+                      decoding="async"
+                      fetchPriority="high"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="hero-mockup hero-mockup--desktop">
+            <div className="hero-mockup-parallax hero-mockup-parallax--desktop">
+              <div className="hero-mockup-entrance hero-mockup-entrance--desktop">
+                <div className="hero-mockup-pointer hero-mockup-pointer--desktop">
+                  <div className="hero-mockup-float hero-mockup-float--desktop">
+                    <img
+                      src="/desktop-mockup.webp"
+                      alt="Echo desktop Focus Analytics dashboard"
+                      width={1160}
+                      height={1577}
+                      className="hero-mockup-img hero-mockup-img--desktop"
+                      decoding="async"
+                      fetchPriority="high"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="hero-mist-blend" aria-hidden="true" />
       </div>
     </section>
   );
