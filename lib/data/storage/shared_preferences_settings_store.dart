@@ -20,6 +20,8 @@ final class SharedPreferencesSettingsStore implements SettingsStore {
     return _prefs ??= await SharedPreferences.getInstance();
   }
 
+  /// Serializes writes and clears so stale settings cannot overwrite newer
+  /// updates or resurrect cleared preferences.
   Future<void> _enqueue(Future<void> Function() action) {
     final next = _writeChain.then((_) => action(), onError: (_) => action());
     _writeChain = next.catchError((_) {});

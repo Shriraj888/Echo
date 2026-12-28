@@ -58,6 +58,7 @@ final class AppDependencies {
     required this.sessionController,
     required this.appController,
     required this.ownsMonitorLifecycle,
+    this._onDispose,
   }) : changes = Listenable.merge([appController, sessionController]);
 
   final SessionDefaults defaults;
@@ -74,6 +75,7 @@ final class AppDependencies {
   final EchoSessionController sessionController;
   final AppController appController;
   final bool ownsMonitorLifecycle;
+  final VoidCallback? _onDispose;
   final Listenable changes;
 
   factory AppDependencies.phase1Default({
@@ -123,7 +125,13 @@ final class AppDependencies {
     String? pendingOpeningAudioB64;
     String? pendingOpeningForTask;
     int pendingOpeningCallNumber = 0;
-    String? lastVerdictInteractionId;
+    String? lastOverlaySignature;
+    String? lastNotifiedInteractionId;
+    bool overlayCurrentlyVisible = false;
+    int overlaySeq = 0;
+    Timer? graceDismissTimer;
+    SessionState? prevListenerState;
+    bool verdictAudioPlayed = false;
     final liveJudge = EchoApiExcuseJudge(
       client: apiClient,
       onError: (err) => appController.recordBackendError(err),
@@ -141,17 +149,11 @@ final class AppDependencies {
               (sessionController.session?.callCount ?? 0) + 1;
         }
       },
-      onVerdictAudio: (b64) {
+      onVerdictAudio: (b64, interactionId) {
         final s = sessionController.state;
         final curId = sessionController.session?.activeInteraction?.interactionId;
-        final matchesActive =
-            curId != null && curId == lastVerdictInteractionId;
-        final matchesJustResolved =
-            curId == null &&
-            lastVerdictInteractionId != null &&
-            (s == SessionState.grace || s == SessionState.closing);
-        if ((s.isInCall || s == SessionState.closing || s == SessionState.grace) &&
-            (matchesActive || matchesJustResolved)) {
+        if (s == SessionState.judging && curId == interactionId) {
+          verdictAudioPlayed = true;
           unawaited(audioPlayer.playWavBase64(b64));
         }
       },
@@ -171,6 +173,8 @@ final class AppDependencies {
       final androidMonitor = AndroidActivityMonitor(
         onAppResumed: () => unawaited(appController.refreshPermissionStatus()),
         onNotificationStopRequested: () => sessionController.endSession(),
+        onScreenStateChanged: (screenOn) =>
+            sessionController.notifySystemLocked(!screenOn),
         onOverlayAnswer: () => sessionController.answerCall(),
         onOverlaySubmitExcuse: (text) => sessionController.submitExcuse(text),
         onOverlaySubmitAudio: (bytes) =>
@@ -178,6 +182,25 @@ final class AppDependencies {
         onVoiceSampleReady: (bytes) =>
             appController.setVoiceSampleBytes(bytes),
         onOverlayDecline: () => sessionController.declineCall(),
+        onOverlayDismiss: () {
+          overlaySeq++;
+          lastOverlaySignature = null;
+          overlayCurrentlyVisible = false;
+          graceDismissTimer?.cancel();
+          graceDismissTimer = null;
+          final s = sessionController.state;
+          if (s == SessionState.listening || s == SessionState.probing) {
+            sessionController.dismissCall();
+            unawaited(audioPlayer.stop());
+            unawaited(audioPlayer.setCallAudioFocus(false));
+          } else if (s == SessionState.closing) {
+            sessionController.dismissAfterReject();
+            unawaited(audioPlayer.stop());
+            unawaited(audioPlayer.setCallAudioFocus(false));
+          } else if (s == SessionState.grace) {
+            unawaited(audioPlayer.setCallAudioFocus(false));
+          }
+        },
         onOverlayDismissAfterReject: () =>
             sessionController.dismissAfterReject(),
       );
@@ -306,13 +329,11 @@ final class AppDependencies {
 
     // Coordinate native Android call-style overlay (falling back to a
     // high-priority notification when overlay permission is not granted).
-    String? lastOverlaySignature;
-    bool overlayCurrentlyVisible = false;
-    int overlaySeq = 0;
-    Timer? graceDismissTimer;
-    sessionController.addListener(() {
+    void overlayListener() {
       final session = sessionController.session;
       final state = sessionController.state;
+      final previousState = prevListenerState;
+      prevListenerState = state;
       if (state == SessionState.ringing && pendingOpeningAudioB64 != null) {
         final audio = pendingOpeningAudioB64!;
         final expectedSession = pendingOpeningForTask;
@@ -330,14 +351,6 @@ final class AppDependencies {
         pendingOpeningForTask = null;
         pendingOpeningCallNumber = 0;
       }
-      if (session?.activeInteraction != null) {
-        lastVerdictInteractionId = session!.activeInteraction!.interactionId;
-      } else if (session == null ||
-          (!state.isInCall &&
-              state != SessionState.grace &&
-              state != SessionState.closing)) {
-        lastVerdictInteractionId = null;
-      }
       final showable =
           session != null &&
           (state == SessionState.ringing ||
@@ -348,20 +361,32 @@ final class AppDependencies {
               (state == SessionState.grace && overlayCurrentlyVisible));
 
       if (!showable) {
+        final justFinishedJudgement =
+            previousState == SessionState.judging &&
+            (state == SessionState.grace || state == SessionState.watching);
+        final keepVerdictAudio = verdictAudioPlayed && justFinishedJudgement;
+        verdictAudioPlayed = false;
         graceDismissTimer?.cancel();
         graceDismissTimer = null;
-        if (lastOverlaySignature != null || overlayCurrentlyVisible) {
+        if (lastOverlaySignature != null ||
+            overlayCurrentlyVisible ||
+            justFinishedJudgement) {
           overlaySeq++;
           lastOverlaySignature = null;
           overlayCurrentlyVisible = false;
           unawaited(overlay.dismissOverlay());
-          // Keep acceptance TTS playing on grace even when overlay isn't shown.
-          if (state != SessionState.grace) {
+          if (!keepVerdictAudio && state != SessionState.grace) {
             unawaited(audioPlayer.stop());
           }
           unawaited(audioPlayer.setCallAudioFocus(false));
         }
+        if (state != SessionState.ringing) {
+          lastNotifiedInteractionId = null;
+        }
         return;
+      }
+      if (state != SessionState.judging) {
+        verdictAudioPlayed = false;
       }
 
       if (state == SessionState.grace) {
@@ -434,6 +459,7 @@ final class AppDependencies {
       );
 
       final mySeq = ++overlaySeq;
+      final signatureAtCall = signature;
       if (defaultTargetPlatform == TargetPlatform.windows &&
           (state == SessionState.ringing || state == SessionState.closing)) {
         appController.selectDestination(EchoDestination.focus);
@@ -445,14 +471,23 @@ final class AppDependencies {
         overlayCurrentlyVisible = shown;
         if (shown) {
           await notifications.cancelPromptNotification();
-        } else if (state == SessionState.ringing) {
-          await notifications.showPromptNotification(
-            title: 'Echo check-in · $activityLabel',
-            body: message,
-          );
+        } else {
+          if (lastOverlaySignature == signatureAtCall) {
+            lastOverlaySignature = null;
+          }
+          if (state == SessionState.ringing &&
+              lastNotifiedInteractionId != interaction?.interactionId) {
+            lastNotifiedInteractionId = interaction?.interactionId;
+            await notifications.showPromptNotification(
+              title: 'Echo check-in · $activityLabel',
+              body: message,
+            );
+          }
         }
       }());
-    });
+    }
+
+    sessionController.addListener(overlayListener);
 
     appController = AppController(
       settingsStore: settingsStore,
@@ -482,10 +517,16 @@ final class AppDependencies {
       sessionController: sessionController,
       appController: appController,
       ownsMonitorLifecycle: true,
+      onDispose: () {
+        graceDismissTimer?.cancel();
+        graceDismissTimer = null;
+        sessionController.removeListener(overlayListener);
+      },
     );
   }
 
   Future<void> dispose() async {
+    _onDispose?.call();
     sessionController.dispose();
     appController.dispose();
     apiClient.dispose();

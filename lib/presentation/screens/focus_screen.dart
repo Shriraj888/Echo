@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_dependencies.dart';
@@ -15,6 +16,8 @@ import '../widgets/echo_ui_parts.dart';
 import '../widgets/section_card.dart';
 import '../widgets/signal_orb.dart';
 import '../widgets/status_pill.dart';
+import '../windows/components/echo_activity_ribbon.dart';
+import '../windows/components/echo_celebration_view.dart';
 
 class FocusScreen extends StatefulWidget {
   const FocusScreen({super.key});
@@ -32,6 +35,7 @@ class _FocusScreenState extends State<FocusScreen> {
   int _selectedMinutes = 25;
   Timer? _displayTick;
   bool _durationSynced = false;
+  bool _startingSession = false;
 
   @override
   void didChangeDependencies() {
@@ -90,6 +94,20 @@ class _FocusScreenState extends State<FocusScreen> {
       );
     }
 
+    if (controller.lastRecap != null) {
+      return EchoCelebrationView(
+        recap: controller.lastRecap!,
+        celebrate: true,
+        primaryLabel: 'Start another',
+        onPrimary: controller.dismissRecap,
+        secondaryLabel: 'View history',
+        onSecondary: () {
+          controller.dismissRecap();
+          app.selectDestination(EchoDestination.history);
+        },
+      );
+    }
+
     final minM = deps.defaults.minDurationMinutes;
     final maxM = deps.defaults.maxDurationMinutes;
 
@@ -118,10 +136,6 @@ class _FocusScreenState extends State<FocusScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        if (controller.lastRecap != null) ...[
-          _RecapBanner(recap: controller.lastRecap!),
-          const SizedBox(height: 14),
-        ],
         // Primary setup panel — open & borderless (no nested box around Duration!)
         SectionCard(
           tone: SectionCardTone.deep,
@@ -173,7 +187,7 @@ class _FocusScreenState extends State<FocusScreen> {
                         tooltip: 'Decrease duration by 5 minutes',
                         onPressed: () => _stepMinutes(-5, minM, maxM),
                       ),
-                      const SizedBox(width: 24),
+                      SizedBox(width: isWide ? 24 : 14),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.baseline,
                         textBaseline: TextBaseline.alphabetic,
@@ -198,7 +212,7 @@ class _FocusScreenState extends State<FocusScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(width: 24),
+                      SizedBox(width: isWide ? 24 : 14),
                       _DialStepButton(
                         icon: Icons.add_rounded,
                         tooltip: 'Increase duration by 5 minutes',
@@ -231,6 +245,7 @@ class _FocusScreenState extends State<FocusScreen> {
                     child: TextField(
                       controller: _customDurationController,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       textAlign: TextAlign.center,
                       style: EchoText.tabular(
                         const TextStyle(
@@ -247,7 +262,17 @@ class _FocusScreenState extends State<FocusScreen> {
                       onChanged: (raw) {
                         final parsed = int.tryParse(raw.trim());
                         if (parsed != null) {
-                          setState(() => _selectedMinutes = parsed);
+                          final clamped = parsed.clamp(minM, maxM);
+                          setState(() => _selectedMinutes = clamped);
+                          if (clamped != parsed) {
+                            final text = '$clamped';
+                            _customDurationController.value = TextEditingValue(
+                              text: text,
+                              selection: TextSelection.collapsed(
+                                offset: text.length,
+                              ),
+                            );
+                          }
                         }
                       },
                     ),
@@ -342,16 +367,29 @@ class _FocusScreenState extends State<FocusScreen> {
               SizedBox(
                 width: isWide ? null : double.infinity,
                 child: FilledButton.icon(
-                  onPressed: () async {
-                    final config = SessionConfig(
-                      taskDescription: _taskController.text,
-                      plannedDuration: Duration(minutes: _selectedMinutes),
-                      languageMode: app.settings.languageMode,
-                      voiceProfile: app.settings.voiceProfile,
-                    );
-                    await controller.startSession(config);
-                    if (mounted) _syncTickTimer();
-                  },
+                  onPressed:
+                      _startingSession ||
+                          controller.state == SessionState.preparing
+                      ? null
+                      : () async {
+                          setState(() => _startingSession = true);
+                          try {
+                            final config = SessionConfig(
+                              taskDescription: _taskController.text,
+                              plannedDuration: Duration(
+                                minutes: _selectedMinutes,
+                              ),
+                              languageMode: app.settings.languageMode,
+                              voiceProfile: app.settings.voiceProfile,
+                            );
+                            await controller.startSession(config);
+                            if (mounted) _syncTickTimer();
+                          } finally {
+                            if (mounted) {
+                              setState(() => _startingSession = false);
+                            }
+                          }
+                        },
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(220, 48),
                   ),
@@ -416,11 +454,15 @@ class _ActiveSessionView extends StatelessWidget {
     final now = controller.now();
     final isWide = MediaQuery.sizeOf(context).width >= 760;
 
-    final elapsed = controller.elapsedDuration(now);
-    final rawRemaining = controller.remainingDuration(now);
+    final elapsed = controller.elapsedAt(now);
+    final rawRemaining = controller.remainingAt(now);
     final remaining = rawRemaining > Duration.zero
         ? Duration(seconds: (rawRemaining.inMilliseconds + 999) ~/ 1000)
         : Duration.zero;
+    final progress = session.plannedDuration.inMilliseconds > 0
+        ? (elapsed.inMilliseconds / session.plannedDuration.inMilliseconds)
+              .clamp(0.0, 1.0)
+        : 0.0;
 
     final fakeMonitor = deps.activityMonitor is FakeActivityMonitor
         ? deps.activityMonitor as FakeActivityMonitor
@@ -516,14 +558,7 @@ class _ActiveSessionView extends StatelessWidget {
                   letterSpacing: -2.6,
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                'elapsed ${_formatClock(elapsed)}',
-                style: EchoText.tabular(
-                  textTheme.bodySmall!.copyWith(color: EchoPalette.ink60),
-                ),
-              ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               Text(
                 session.taskDescription,
                 textAlign: TextAlign.center,
@@ -533,8 +568,7 @@ class _ActiveSessionView extends StatelessWidget {
                   letterSpacing: -0.3,
                 ),
               ),
-              const SizedBox(height: 18),
-              // Compact metadata chips row inspired by the reference call view
+              const SizedBox(height: 14),
               Wrap(
                 alignment: WrapAlignment.center,
                 spacing: 8,
@@ -548,15 +582,6 @@ class _ActiveSessionView extends StatelessWidget {
                     icon: Icons.graphic_eq_rounded,
                     label: session.voiceProfile.displayName,
                     tone: EchoTileTone.sky,
-                  ),
-                  EchoMetaChip(
-                    icon: Icons.sensors_rounded,
-                    label: session.currentActivity != null
-                        ? session.currentActivity!.readableLabel
-                        : 'Waiting for signal…',
-                    tone: session.state == SessionState.grace
-                        ? EchoTileTone.aqua
-                        : EchoTileTone.muted,
                   ),
                 ],
               ),
@@ -594,130 +619,83 @@ class _ActiveSessionView extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 22),
-              // Reference-style curved obsidian call dock (Pause • timer • wave • End)
-              EchoCurvedDock(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                borderRadius: 24,
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                session.voiceProfile.displayName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: EchoPalette.ink,
-                                ),
-                              ),
-                              Text(
-                                session.state.displayLabel,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                  color: switch (statusTone) {
-                                    StatusTone.aqua => EchoPalette.aquaText,
-                                    StatusTone.coral => EchoPalette.coralText,
-                                    _ => EchoPalette.accentText,
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: session.breakUsed
-                              ? 'Break used'
-                              : '5m break',
-                          onPressed:
-                              session.breakUsed ||
-                                  session.state == SessionState.paused ||
-                                  session.state == SessionState.interrupted
-                              ? null
-                              : controller.takeBreak,
-                          style: IconButton.styleFrom(
-                            backgroundColor: EchoPalette.glassBgSoft,
-                            foregroundColor: session.breakUsed
-                                ? EchoPalette.ink40
-                                : EchoPalette.ink90,
-                          ),
-                          icon: const Icon(Icons.coffee_outlined, size: 19),
-                        ),
-                        const SizedBox(width: 6),
-                        IconButton(
-                          tooltip: 'Emergency stop',
-                          onPressed: controller.emergencyStop,
-                          style: IconButton.styleFrom(
-                            backgroundColor: EchoPalette.coralSoft,
-                            foregroundColor: EchoPalette.coralText,
-                          ),
-                          icon: const Icon(Icons.emergency_outlined, size: 19),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        if (session.state == SessionState.paused ||
-                            session.state == SessionState.interrupted)
-                          EchoDockActionButton(
-                            icon: Icons.play_arrow_rounded,
-                            tooltip: 'Resume',
-                            tone: EchoTileTone.sky,
-                            onPressed: controller.resume,
-                          )
-                        else
-                          EchoDockActionButton(
-                            icon: Icons.pause_rounded,
-                            tooltip: 'Pause',
-                            tone: EchoTileTone.muted,
-                            onPressed: controller.pause,
-                          ),
-                        const SizedBox(width: 12),
-                        Text(
-                          _formatClock(remaining),
-                          style: EchoText.tabular(
-                            const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: EchoPalette.ink,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: EchoWaveformBars(
-                            barCount: 22,
-                            height: 22,
-                            active:
-                                session.state != SessionState.paused &&
-                                session.state != SessionState.interrupted,
-                            color: switch (statusTone) {
-                              StatusTone.aqua => EchoPalette.aqua,
-                              StatusTone.coral => EchoPalette.coral,
-                              _ => EchoPalette.accent,
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        EchoDockActionButton(
-                          icon: Icons.call_end_rounded,
-                          tooltip: 'End session',
-                          label: 'End session',
-                          tone: EchoTileTone.coral,
-                          onPressed: controller.endSession,
-                        ),
-                      ],
-                    ),
-                  ],
+              if (!session.state.isInCall &&
+                  session.state != SessionState.closing) ...[
+                const SizedBox(height: 18),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0x47020A12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: EchoActivityRibbon(session: session, height: 84),
                 ),
+              ],
+              const SizedBox(height: 18),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 6,
+                  backgroundColor: EchoPalette.ink20,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    switch (statusTone) {
+                      StatusTone.aqua => EchoPalette.aqua,
+                      StatusTone.coral => EchoPalette.coral,
+                      _ => EchoPalette.accent,
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  if (session.state == SessionState.paused ||
+                      session.state == SessionState.interrupted)
+                    FilledButton.icon(
+                      onPressed: controller.resume,
+                      icon: const Icon(Icons.play_arrow_rounded, size: 19),
+                      label: const Text('Resume'),
+                    )
+                  else
+                    OutlinedButton.icon(
+                      onPressed: controller.pause,
+                      icon: const Icon(Icons.pause_rounded, size: 19),
+                      label: const Text('Pause'),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed:
+                        session.breakUsed ||
+                            session.state == SessionState.paused ||
+                            session.state == SessionState.interrupted
+                        ? null
+                        : controller.takeBreak,
+                    icon: const Icon(Icons.coffee_outlined, size: 18),
+                    label: Text(session.breakUsed ? 'Break used' : '5m break'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: controller.endSession,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: EchoPalette.coralSoft,
+                      foregroundColor: EchoPalette.coralText,
+                    ),
+                    icon: const Icon(Icons.stop_rounded, size: 18),
+                    label: const Text('End session'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              TextButton.icon(
+                onPressed: controller.emergencyStop,
+                style: TextButton.styleFrom(
+                  foregroundColor: EchoPalette.coralText,
+                ),
+                icon: const Icon(Icons.emergency_outlined, size: 17),
+                label: const Text('Emergency stop'),
               ),
             ],
           ),
@@ -935,6 +913,7 @@ class _InteractionCard extends StatelessWidget {
     if (session.state == SessionState.closing &&
         session.pendingIntervention != null) {
       final pending = session.pendingIntervention!;
+      final isTabClose = pending.type == InterventionType.tabClose;
       final secs = _ActiveSessionView._remainingSeconds(pending.expiresAt, now);
       final taps = controller.rejectCloseTapCount;
       final requiredTaps = controller.requiredCloseTaps;
@@ -952,17 +931,21 @@ class _InteractionCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   EchoProgressRing(
-                    progress: (secs / 10).clamp(0.0, 1.0),
+                    progress: isTabClose
+                        ? (secs / 10).clamp(0.0, 1.0)
+                        : (requiredTaps > 0
+                              ? (taps / requiredTaps).clamp(0.0, 1.0)
+                              : 0.0),
                     color: EchoPalette.coralSolid,
                     size: 64,
                     strokeWidth: 4,
                     fillColor: const Color(0x66100808),
                     borderColor: EchoPalette.coralLine,
                     child: Text(
-                      '$secs',
+                      isTabClose ? '$secs' : '$taps/$requiredTaps',
                       style: EchoText.tabular(
-                        const TextStyle(
-                          fontSize: 22,
+                        TextStyle(
+                          fontSize: isTabClose ? 22 : 16,
                           fontWeight: FontWeight.w700,
                           color: EchoPalette.coralText,
                         ),
@@ -1060,72 +1043,120 @@ class _InteractionCard extends StatelessWidget {
       return SectionCard(
         tone: SectionCardTone.accent,
         borderRadius: EchoPalette.radiusPanel,
+        padding: const EdgeInsets.all(22),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                const EchoSignalOrb(
-                  size: 68,
-                  phase: SignalOrbPhase.listening,
-                  tone: SignalOrbTone.sky,
+                const StatusPill(
+                  label: 'Incoming check-in',
+                  icon: Icons.ring_volume_rounded,
+                  tone: StatusTone.sky,
+                  showDot: true,
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      StatusPill(
-                        label:
-                            'Incoming check-in · ${session.voiceProfile.displayName}',
-                        icon: Icons.ring_volume_rounded,
-                        tone: StatusTone.sky,
-                        showDot: true,
-                      ),
-                      if (session.ringEndsAt != null) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          'Ring timeout in ${_ActiveSessionView._remainingSeconds(session.ringEndsAt!, now)}s',
-                          style: EchoText.tabular(
-                            textTheme.labelMedium!.copyWith(
-                              color: EchoPalette.ink60,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
+                const Spacer(),
+                IconButton(
+                  tooltip: 'Decline check-in',
+                  onPressed: controller.declineCall,
+                  style: IconButton.styleFrom(
+                    backgroundColor: EchoPalette.glassBgSoft,
+                    foregroundColor: EchoPalette.ink90,
+                    minimumSize: const Size(36, 36),
                   ),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            const EchoSignalOrb(
+              size: 104,
+              phase: SignalOrbPhase.listening,
+              tone: SignalOrbTone.sky,
+            ),
+            const SizedBox(height: 10),
+            const SizedBox(
+              width: 140,
+              child: EchoWaveformBars(
+                barCount: 22,
+                height: 22,
+                active: true,
+                color: EchoPalette.accent,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              session.voiceProfile.displayName,
+              textAlign: TextAlign.center,
+              style: EchoText.display(
+                context,
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                EchoMetaChip(
+                  icon: Icons.flag_outlined,
+                  label: 'Task: ${session.taskDescription}',
+                ),
+                EchoMetaChip(
+                  icon: Icons.sensors_rounded,
+                  label: 'Opened: ${interaction.activity.readableLabel}',
+                  tone: EchoTileTone.sky,
                 ),
               ],
             ),
             const SizedBox(height: 14),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
                 color: const Color(0x59020A12),
-                borderRadius: BorderRadius.circular(EchoPalette.radiusBtn),
+                borderRadius: BorderRadius.circular(18),
               ),
               child: Text(
                 interaction.openingText,
-                style: EchoText.serif(context, fontSize: 18, height: 1.48),
+                textAlign: TextAlign.center,
+                style: EchoText.serif(context, fontSize: 17, height: 1.45),
               ),
             ),
+            if (session.ringEndsAt != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Ring timeout in ${_ActiveSessionView._remainingSeconds(session.ringEndsAt!, now)}s',
+                style: EchoText.tabular(
+                  textTheme.labelMedium!.copyWith(color: EchoPalette.ink60),
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
-            Wrap(
-              spacing: 10,
-              runSpacing: 8,
-              children: [
-                FilledButton.icon(
-                  onPressed: controller.answerCall,
-                  icon: const Icon(Icons.keyboard_alt_outlined, size: 18),
-                  label: const Text('Answer / Type instead'),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: controller.answerCall,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 48),
+                  backgroundColor: const Color(0xFFEEF6FB),
+                  foregroundColor: const Color(0xFF061826),
                 ),
-                OutlinedButton(
-                  onPressed: controller.declineCall,
-                  child: const Text('Dismiss'),
+                child: const Text('Answer & explain'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: controller.declineCall,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 44),
                 ),
-              ],
+                child: const Text('Decline'),
+              ),
             ),
           ],
         ),
@@ -1194,6 +1225,7 @@ class _ListeningCard extends StatefulWidget {
 }
 
 class _ListeningCardState extends State<_ListeningCard> {
+  bool _starting = false;
   bool _recording = false;
   int _elapsedSeconds = 0;
   Timer? _recordTimer;
@@ -1207,6 +1239,22 @@ class _ListeningCardState extends State<_ListeningCard> {
   }
 
   @override
+  void didUpdateWidget(covariant _ListeningCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.interaction.interactionId !=
+        widget.interaction.interactionId) {
+      _recordTimer?.cancel();
+      _recordTimer = null;
+      if (_recording && _recorderRef != null) {
+        unawaited(_recorderRef!.cancelRecording());
+      }
+      _recording = false;
+      _elapsedSeconds = 0;
+      _micStatus = null;
+    }
+  }
+
+  @override
   void dispose() {
     _recordTimer?.cancel();
     if (_recording && _recorderRef != null) {
@@ -1216,6 +1264,7 @@ class _ListeningCardState extends State<_ListeningCard> {
   }
 
   Future<void> _startRecording() async {
+    if (_starting || _recording) return;
     final deps = EchoScope.of(context);
     if (!deps.appController.settings.microphoneEnabled) {
       setState(() {
@@ -1226,42 +1275,63 @@ class _ListeningCardState extends State<_ListeningCard> {
     }
     final recorder = deps.microphoneRecorder;
     final maxDuration = deps.defaults.recordedSpeechLimit;
+    final maxSeconds = maxDuration.inSeconds;
 
-    var permission = await recorder.getMicPermissionStatus();
-    if (!permission.allowsMonitoring) {
-      permission = await recorder.requestMicPermission();
-      await deps.appController.refreshPermissionStatus();
-    }
-    if (!permission.allowsMonitoring) {
-      if (mounted) {
+    setState(() => _starting = true);
+    try {
+      var permission = await recorder.getMicPermissionStatus();
+      if (!mounted) return;
+      if (!permission.allowsMonitoring) {
+        permission = await recorder.requestMicPermission();
+        if (!mounted) return;
+        await deps.appController.refreshPermissionStatus();
+        if (!mounted) return;
+      }
+      if (!permission.allowsMonitoring) {
         setState(() {
           _micStatus = 'Microphone denied — type your explanation below.';
         });
+        return;
       }
-      return;
-    }
-    await deps.audioPlayer.stop();
-    final started = await recorder.startRecording(
-      maxDuration: maxDuration,
-      purpose: RecordingPurpose.excuse,
-    );
-    if (!mounted) return;
-    if (!started) {
+      await deps.audioPlayer.stop();
+      if (!mounted) return;
+      final started = await recorder.startRecording(
+        maxDuration: maxDuration,
+        purpose: RecordingPurpose.excuse,
+      );
+      if (!mounted) {
+        if (started) {
+          unawaited(recorder.cancelRecording());
+        }
+        return;
+      }
+      if (!started) {
+        setState(() {
+          _micStatus =
+              'Could not start microphone — type your explanation below.';
+        });
+        return;
+      }
       setState(() {
-        _micStatus = 'Could not start microphone — type your explanation below.';
+        _recording = true;
+        _elapsedSeconds = 0;
+        _micStatus = 'Recording in memory (never saved to disk)…';
       });
-      return;
+      _recordTimer?.cancel();
+      _recordTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (!mounted || !_recording || _elapsedSeconds >= maxSeconds) {
+          timer.cancel();
+          return;
+        }
+        setState(
+          () => _elapsedSeconds = (_elapsedSeconds + 1).clamp(0, maxSeconds),
+        );
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _starting = false);
+      }
     }
-    setState(() {
-      _recording = true;
-      _elapsedSeconds = 0;
-      _micStatus = 'Recording in memory (never saved to disk)…';
-    });
-    _recordTimer?.cancel();
-    _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || !_recording) return;
-      setState(() => _elapsedSeconds++);
-    });
   }
 
   Future<void> _stopAndSubmit() async {
@@ -1342,6 +1412,15 @@ class _ListeningCardState extends State<_ListeningCard> {
               runSpacing: 8,
               children: [
                 if (_recording) ...[
+                  const SizedBox(
+                    width: 110,
+                    child: EchoWaveformBars(
+                      barCount: 18,
+                      height: 22,
+                      active: true,
+                      color: EchoPalette.coral,
+                    ),
+                  ),
                   FilledButton.icon(
                     onPressed: _stopAndSubmit,
                     style: FilledButton.styleFrom(
@@ -1359,7 +1438,7 @@ class _ListeningCardState extends State<_ListeningCard> {
                   ),
                 ] else
                   OutlinedButton.icon(
-                    onPressed: _startRecording,
+                    onPressed: _starting ? null : _startRecording,
                     icon: const Icon(
                       Icons.mic_none_rounded,
                       size: 18,
@@ -1415,55 +1494,6 @@ class _ListeningCardState extends State<_ListeningCard> {
                   ),
                 ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RecapBanner extends StatelessWidget {
-  const _RecapBanner({required this.recap});
-
-  final SessionRecap recap;
-
-  @override
-  Widget build(BuildContext context) {
-    final deps = EchoScope.of(context);
-    final isComplete = recap.endState == SessionState.completed;
-    return SectionCard(
-      tone: isComplete ? SectionCardTone.aqua : SectionCardTone.accent,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              StatusPill(
-                label: 'Session ${recap.endState.displayLabel.toLowerCase()}',
-                icon: isComplete
-                    ? Icons.check_circle_outline
-                    : Icons.stop_circle_outlined,
-                tone: isComplete ? StatusTone.aqua : StatusTone.sky,
-                showDot: true,
-              ),
-              const Spacer(),
-              IconButton(
-                tooltip: 'Dismiss recap',
-                onPressed: deps.sessionController.dismissRecap,
-                icon: const Icon(Icons.close, size: 18),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            recap.summaryMessage,
-            style: const TextStyle(color: EchoPalette.ink90),
-          ),
-          const SizedBox(height: 6),
-          TextButton(
-            onPressed: () =>
-                deps.appController.selectDestination(EchoDestination.history),
-            child: const Text('Open history'),
           ),
         ],
       ),

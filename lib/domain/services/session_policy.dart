@@ -37,6 +37,7 @@ final class SessionPolicy {
     return !session.breakUsed &&
         defaults.maxBreaksPerSession > 0 &&
         session.state != SessionState.paused &&
+        session.state != SessionState.preparing &&
         session.state.isActive;
   }
 

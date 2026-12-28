@@ -153,10 +153,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    Text(
-                      'average across ${allRecaps.length} session${allRecaps.length == 1 ? '' : 's'}',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: EchoPalette.ink60,
+                    Expanded(
+                      child: Text(
+                        'average across ${allRecaps.length} session${allRecaps.length == 1 ? '' : 's'}',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: EchoPalette.ink60,
+                        ),
                       ),
                     ),
                   ],

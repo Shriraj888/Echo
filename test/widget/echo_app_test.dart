@@ -99,4 +99,63 @@ void main() {
 
     expect(find.text('Wrapped early.'), findsOneWidget);
   });
+
+  testWidgets('renders celebration report screen on Android after ending session', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final deps = AppDependencies.phase1Default(
+      platformOverride: ActivityPlatform.android,
+      usePersistentStorage: false,
+    );
+    addTearDown(deps.dispose);
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(360, 800),
+          disableAnimations: true,
+        ),
+        child: EchoApp(dependencies: deps),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Focus'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'Fix python bug');
+    await tester.drag(
+      find.byKey(const ValueKey('setup_session_list')),
+      const Offset(0, -500),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start focus session'));
+    await tester.pumpAndSettle();
+
+    await tester.drag(
+      find.byKey(const ValueKey('active_session_list')),
+      const Offset(0, -350),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('End session'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Wrapped early.'), findsOneWidget);
+    expect(find.text('FOCUSED'), findsOneWidget);
+    expect(find.text('PROMPTS'), findsOneWidget);
+    expect(find.text('DURATION'), findsOneWidget);
+    expect(find.text('GRACE & PAUSE'), findsOneWidget);
+    expect(find.text('Start another'), findsOneWidget);
+    expect(find.text('View history'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Start another'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start another'));
+    await tester.pumpAndSettle();
+    expect(find.text('What are you working on?'), findsOneWidget);
+  });
 }

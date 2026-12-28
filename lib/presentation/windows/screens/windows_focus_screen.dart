@@ -380,8 +380,8 @@ class _ActiveFocusStage extends StatelessWidget {
     final controller = deps.sessionController;
     final now = controller.now();
 
-    final elapsed = controller.elapsedDuration(now);
-    final rawRemaining = controller.remainingDuration(now);
+    final elapsed = controller.elapsedAt(now);
+    final rawRemaining = controller.remainingAt(now);
     final remaining = rawRemaining > Duration.zero
         ? Duration(seconds: (rawRemaining.inMilliseconds + 999) ~/ 1000)
         : Duration.zero;
