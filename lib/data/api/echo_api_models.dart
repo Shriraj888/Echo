@@ -6,17 +6,31 @@ final class BackendHealth {
   const BackendHealth({
     required this.ok,
     required this.sarvamConfigured,
+    this.capabilities = const [],
   });
 
   final bool ok;
   final bool sarvamConfigured;
+  final List<String> capabilities;
 
   bool get isReady => ok && sarvamConfigured;
 
+  bool hasCapability(String capability) => capabilities.contains(capability);
+
   factory BackendHealth.fromJson(Map<String, Object?> json) {
+    final rawCaps = json['capabilities'];
+    final caps = <String>[];
+    if (rawCaps is List) {
+      for (final item in rawCaps) {
+        if (item is String && item.isNotEmpty) {
+          caps.add(item);
+        }
+      }
+    }
     return BackendHealth(
       ok: json['ok'] == true,
       sarvamConfigured: json['sarvamConfigured'] == true,
+      capabilities: List<String>.unmodifiable(caps),
     );
   }
 }
@@ -93,17 +107,20 @@ final class OpeningReply {
     required this.text,
     required this.audioB64,
     required this.fallback,
+    this.fallbackVoice = false,
   });
 
   final String text;
   final String audioB64;
   final bool fallback;
+  final bool fallbackVoice;
 
   factory OpeningReply.fromJson(Map<String, Object?> json) {
     return OpeningReply(
       text: (json['text'] as String?) ?? '',
       audioB64: (json['audioB64'] as String?) ?? '',
       fallback: json['fallback'] == true,
+      fallbackVoice: json['fallbackVoice'] == true,
     );
   }
 }

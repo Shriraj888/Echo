@@ -2,21 +2,13 @@
 
 #include <flutter/runtime_effect.glsl>
 
-// Ported from React Bits <SignalOrb /> fragment shader.
-// Uniform float slots (packed sequentially by Flutter RuntimeEffect):
-//   0      : uTime
-//   1..2   : uResolution
-//   3..5   : uTint
-//   6..8   : uLight
-//   9..10  : uCursor
-//   11..14 : uMotion (energy, listen, wave, speak)
-//   15     : uIntensity
+// 1:1 port of extension-echo/extension/src/components/SignalOrb.tsx
 uniform float uTime;
 uniform vec2 uResolution;
 uniform vec3 uTint;
 uniform vec3 uLight;
 uniform vec2 uCursor;
-uniform vec4 uMotion;
+uniform vec4 uMotion; // x: energy, y: listen, z: wave (thinking), w: speak
 uniform float uIntensity;
 
 out vec4 fragColor;
@@ -33,17 +25,17 @@ float noise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(
     mix(grain(i), grain(i + vec2(1.0, 0.0)), f.x),
-    mix(grain(i + vec2(0.0, 1.0)), grain(i + 1.0), f.x),
+    mix(grain(i + vec2(0.0, 1.0)), grain(i + vec2(1.0, 1.0)), f.x),
     f.y
   ) - 0.5;
 }
 
 float haze(vec2 p) {
   mat2 m = mat2(1.69, 1.27, -1.27, 1.69);
-  return noise(p) +
-         0.48 * noise(m * p) +
-         0.24 * noise(m * m * p) +
-         0.12 * noise(m * m * m * p);
+  return noise(p)
+    + 0.48 * noise(m * p)
+    + 0.24 * noise(m * m * p)
+    + 0.12 * noise(m * m * m * p);
 }
 
 float speechRipple(float a, float t, float energy) {
@@ -54,19 +46,19 @@ float speechRipple(float a, float t, float energy) {
 }
 
 void main() {
-  vec2 raw = FlutterFragCoord().xy;
-  // Flip Y so orientation matches WebGL gl_FragCoord (Y-up).
-  vec2 frag = vec2(raw.x, uResolution.y - raw.y);
-  float side = max(1.0, min(uResolution.x, uResolution.y));
-  vec2 uv = (frag - 0.5 * uResolution) / (0.5 * side);
+  vec2 res = max(uResolution, vec2(1.0));
+  vec2 coord = FlutterFragCoord().xy;
+  // Flip Y so shading matches WebGL's bottom-up coordinate space.
+  vec2 uv = (coord / res.x) * 2.0 - 1.0;
+  uv.y = -uv.y;
 
   float t = uTime;
   float energy = uMotion.x;
   float listen = uMotion.y;
   float wave = uMotion.z;
   float speak = uMotion.w;
-  float small = 1.0 - smoothstep(36.0, 124.0, side);
 
+  float small = 1.0 - smoothstep(36.0, 124.0, res.y);
   float radius = 0.84 + 0.024 * listen + 0.006 * sin(t * 2.0) + energy * 0.076 - 0.018 * speak;
   float ripple = speechRipple(atan(uv.y, uv.x + 0.00001), t, energy);
   ripple *= speak * smoothstep(0.0, 0.68, length(uv));
@@ -81,22 +73,23 @@ void main() {
   p.y -= wave * (0.03 + 0.019 * swell) * crest;
 
   float d = length(p) - 1.0;
-  // Analytic AA compatible with Impeller / SkSL without requiring fwidth().
-  float aa = max(1.5 / side, 0.010);
+  float aa = max(1.0 / res.x, 0.016);
   float coverage = 1.0 - smoothstep(-aa, aa, d);
   if (coverage <= 0.0) {
     fragColor = vec4(0.0);
     return;
   }
 
-  vec3 mist = mix(uLight, vec3(1.0), 0.65);
-  vec3 deep = uTint * vec3(0.17, 0.14, 0.28);
+  vec3 mist = mix(uLight, vec3(0.92, 0.97, 1.0), 0.62);
+  vec3 deep = uTint * vec3(0.14, 0.19, 0.30);
   float z = sqrt(max(0.0, 1.0 - dot(p, p)));
   float arc = 1.0 - z;
   vec2 q = p - uCursor * vec2(0.12, 0.16) * z;
   q *= 1.0 + 0.80 * arc;
   float angle = (0.18 + 0.24 * sin(0.82 * t) + (0.56 + speak * 0.32) * z) * (1.0 - 0.63 * wave);
-  q = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * q;
+  float ca = cos(angle);
+  float sa = sin(angle);
+  q = mat2(ca, sa, -sa, ca) * q;
   float band = (0.23 + 0.094 * swell) * sin(phase + 2.1 * arc);
   q.y -= 0.54 * arc;
   q.y += mix(0.24 * sin(q.x * 3.6 - t * 1.3), -0.46 * band, wave) - energy * 0.22 + ripple * 0.85;
@@ -108,9 +101,8 @@ void main() {
   vec2 flow = q + 0.62 * drift;
   float vapor = haze(flow * 1.7 - vec2(0.31 * t, 0.0));
   float wisps = haze(flow * vec2(2.6, 6.4) + vapor * 0.78 - t * 0.16);
-  float h = q.y - 0.54 * wave * band +
-            (0.44 * drift.y + 0.36 * vapor + (1.0 - small) * 0.092 * wisps) *
-            (1.0 - 0.30 * wave);
+  float h = q.y - 0.54 * wave * band
+    + (0.44 * drift.y + 0.36 * vapor + (1.0 - small) * 0.092 * wisps) * (1.0 - 0.30 * wave);
 
   float shade = 0.26 * vapor + 0.35 * drift.x - 0.18 * drift.y;
   float offset = p.x + 0.27 + shade;
@@ -141,8 +133,10 @@ void main() {
   col *= 0.23 + 0.85 * diffuse;
   col = mix(col, mist, 0.18 * smoothstep(0.62, 1.0, key + 0.11 * shade));
   col += uTint * fill * (0.17 + 0.65 * arc);
-  col = mix(col, uLight, rim * (0.2 + 0.46 * fill + 0.52 * smoothstep(-0.31, 0.65, key)));
+  col = mix(col, uLight, rim * (0.20 + 0.46 * fill + 0.52 * smoothstep(-0.31, 0.65, key)));
   col = pow(max(col, vec3(0.001)), vec3(1.0 / max(0.01, uIntensity)));
-  col += (grain(frag) - 0.5) * 0.068 * (1.0 - small);
-  fragColor = vec4(clamp(col, 0.0, 1.0) * coverage, coverage);
+  col += (grain(coord) - 0.5) * 0.068 * (1.0 - small);
+
+  vec3 clamped = clamp(col, 0.0, 1.0);
+  fragColor = vec4(clamped * coverage, coverage);
 }

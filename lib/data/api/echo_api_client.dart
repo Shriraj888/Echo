@@ -23,7 +23,7 @@ final class EchoApiClient {
     required this._baseUrlProvider,
     this._apiTokenProvider,
     http.Client? httpClient,
-    this.healthTimeout = const Duration(seconds: 5),
+    this.healthTimeout = const Duration(seconds: 15),
     this.defaultTimeout = const Duration(seconds: 10),
     this.synthesisTimeout = const Duration(seconds: 20),
     this.judgeTimeout = const Duration(seconds: 25),
@@ -532,6 +532,10 @@ final class EchoApiClient {
             ? EchoErrorCode.consentRequired
             : EchoErrorCode.validationError,
         message: serverMessage ?? 'Invalid request sent to Echo backend.',
+      ),
+      401 => EchoError(
+        code: EchoErrorCode.forbidden,
+        message: serverMessage ?? 'Unauthorized — check ECHO_API_TOKEN.',
       ),
       403 => EchoError(
         code: EchoErrorCode.forbidden,

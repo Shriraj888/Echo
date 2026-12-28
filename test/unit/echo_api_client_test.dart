@@ -69,7 +69,18 @@ void main() {
               return http.Response('{"error":"busy"}', 503);
             }
             return http.Response(
-              jsonEncode({'ok': true, 'sarvamConfigured': true}),
+              jsonEncode({
+                'ok': true,
+                'sarvamConfigured': true,
+                'capabilities': [
+                  'granularity',
+                  'windowTitle',
+                  'judgeFallbackFlag',
+                  'cloneFallback',
+                  'sttLanguageAdapt',
+                  'audioValidation',
+                ],
+              }),
               200,
             );
           }
@@ -99,6 +110,8 @@ void main() {
       expect(healthCalls, 2);
       expect(health.ok, isTrue);
       expect(health.isReady, isTrue);
+      expect(health.hasCapability('cloneFallback'), isTrue);
+      expect(health.hasCapability('sttLanguageAdapt'), isTrue);
 
       final defaults = await client.getDefaultVoices();
       expect(defaults.model, 'bulbul:v3');
@@ -264,6 +277,7 @@ void main() {
               'text': 'Hey, back to work?',
               'audioB64': 'BBBB',
               'fallback': false,
+              'fallbackVoice': true,
             }),
             200,
           );
@@ -279,6 +293,7 @@ void main() {
         callNumber: 2,
       );
       expect(opening.text, 'Hey, back to work?');
+      expect(opening.fallbackVoice, isTrue);
       expect(bodies[0]['voiceSource'], 'bulbul');
       expect(bodies[0]['speaker'], 'shubh');
       expect(bodies[0]['callNumber'], 2);
@@ -311,10 +326,12 @@ void main() {
                   'transcript': 'Checking OAuth RFC',
                   'verdict': 'accept',
                   'repeated': false,
+                  'detectedLanguage': 'hi-IN',
                   'reply': {
                     'text': 'Good enough — 5 minutes.',
                     'audioB64': 'CCCC',
                     'fallback': false,
+                    'fallbackVoice': true,
                   },
                   'debug': {
                     'pSolid': 0.85,
@@ -352,6 +369,8 @@ void main() {
 
       expect(verdict.verdict, Verdict.accept);
       expect(verdict.repeated, isFalse);
+      expect(verdict.detectedLanguage, 'hi-IN');
+      expect(verdict.replyFallbackVoice, isTrue);
       expect(verdict.replyText, 'Good enough — 5 minutes.');
       expect(verdict.debug!.pSolid, 0.85);
       expect(capturedPayload, contains('name="tab"'));
@@ -410,6 +429,25 @@ void main() {
       );
       expect(verdict.verdict, Verdict.accept);
       expect(verdict.isFailOpen, isTrue);
+    });
+
+    test('maps HTTP 401 unauthorized with clear token error', () async {
+      final client = EchoApiClient(
+        baseUrlProvider: () => 'https://backend-echo-2z00.onrender.com',
+        httpClient: MockClient((_) async {
+          return http.Response('{"error":"Unauthorized"}', 401);
+        }),
+      );
+      addTearDown(client.dispose);
+
+      await expectLater(
+        () => client.classify(task: 'Study', activity: androidApp),
+        throwsA(
+          isA<EchoError>()
+              .having((e) => e.code, 'code', EchoErrorCode.forbidden)
+              .having((e) => e.message, 'message', 'Unauthorized'),
+        ),
+      );
     });
   });
 }

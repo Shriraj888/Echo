@@ -9,7 +9,7 @@ import '../theme/echo_windows_theme.dart';
 enum EchoOrbPhase { idle, listening, thinking, speaking }
 
 /// Flutter port of the React Bits `<SignalOrb />` component, backed by the
-/// exact GLSL fragment shader (`shaders/signal_orb.frag`) via
+/// exact GLSL fragment shader (`shaders/windows/signal_orb.frag`) via
 /// `ui.FragmentProgram` with a radial fallback while loading or in headless
 /// widget tests.
 class EchoSignalOrb extends StatefulWidget {
@@ -101,7 +101,7 @@ class _EchoSignalOrbState extends State<EchoSignalOrb>
   Future<void> _initShader() async {
     try {
       if (_cachedProgram == null) {
-        _programLoad ??= ui.FragmentProgram.fromAsset('shaders/signal_orb.frag')
+        _programLoad ??= ui.FragmentProgram.fromAsset('shaders/windows/signal_orb.frag')
             .then<ui.FragmentProgram?>((p) {
               _cachedProgram = p;
               return p;

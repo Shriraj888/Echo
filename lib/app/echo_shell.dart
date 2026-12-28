@@ -1,16 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_dependencies.dart';
+import '../domain/models/session.dart';
 import '../presentation/screens/focus_screen.dart';
 import '../presentation/screens/history_screen.dart';
 import '../presentation/screens/home_screen.dart';
 import '../presentation/screens/settings_screen.dart';
 import '../presentation/screens/voice_screen.dart';
 import '../presentation/state/app_controller.dart';
+import '../presentation/widgets/echo_background.dart';
+import '../presentation/widgets/echo_logo.dart';
 import '../presentation/widgets/status_pill.dart';
+import 'theme.dart';
 
 /// Responsive shell adapting between compact (`NavigationBar`), medium
-/// (`NavigationRail`), and expanded (extended `NavigationRail`) layouts.
+/// (`NavigationRail`), and expanded (extended `NavigationRail`) layouts over
+/// Echo's atmospheric horizon mesh background.
 class EchoShell extends StatelessWidget {
   const EchoShell({super.key});
 
@@ -47,6 +52,24 @@ class EchoShell extends StatelessWidget {
     ),
   ];
 
+  static EchoMood _moodFor(SessionState state) => switch (state) {
+    SessionState.grace => EchoMood.sea,
+    SessionState.closing || SessionState.interrupted => EchoMood.coral,
+    _ => EchoMood.sky,
+  };
+
+  static StatusTone _statusToneFor(SessionState state) => switch (state) {
+    SessionState.grace => StatusTone.aqua,
+    SessionState.closing || SessionState.interrupted => StatusTone.coral,
+    SessionState.watching ||
+    SessionState.ringing ||
+    SessionState.listening ||
+    SessionState.judging ||
+    SessionState.probing ||
+    SessionState.suspect => StatusTone.sky,
+    _ => StatusTone.muted,
+  };
+
   @override
   Widget build(BuildContext context) {
     final deps = EchoScope.of(context);
@@ -61,6 +84,7 @@ class EchoShell extends StatelessWidget {
         );
         final currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
         final sessionState = sessionController.state;
+        final mood = _moodFor(sessionState);
 
         final page = switch (appController.destination) {
           EchoDestination.home => const HomeScreen(),
@@ -70,134 +94,167 @@ class EchoShell extends StatelessWidget {
           EchoDestination.settings => const SettingsScreen(),
         };
 
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final isCompact = width < 600;
-            final isExpanded = width >= 1024;
-            final scheme = Theme.of(context).colorScheme;
+        return EchoHorizonBackground(
+          mood: mood,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final isCompact = width < 600;
+              final isExpanded = width >= 1024;
 
-            if (isCompact) {
-              return Scaffold(
-                appBar: AppBar(
-                  title: Text(_items[currentIndex].label),
-                  actions: [
-                    if (sessionState.isActive)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 12),
-                        child: StatusPill(
-                          label: sessionState.displayLabel,
-                          icon: Icons.radio_button_checked,
-                          backgroundColor: scheme.primaryContainer,
-                          foregroundColor: scheme.onPrimaryContainer,
+              if (isCompact) {
+                return Scaffold(
+                  backgroundColor: Colors.transparent,
+                  appBar: AppBar(
+                    titleSpacing: 16,
+                    title: Row(
+                      children: [
+                        const EchoLogoMark(size: 28),
+                        const SizedBox(width: 10),
+                        Text(
+                          _items[currentIndex].label,
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.4,
+                            color: EchoPalette.ink,
+                          ),
                         ),
+                      ],
+                    ),
+                    actions: [
+                      if (sessionState.isActive)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 14),
+                          child: StatusPill(
+                            label: sessionState.displayLabel,
+                            icon: Icons.radio_button_checked,
+                            tone: _statusToneFor(sessionState),
+                            showDot: true,
+                          ),
+                        ),
+                    ],
+                  ),
+                  body: SafeArea(bottom: false, child: page),
+                  // Sweeping curved dark obsidian dock inspired by reference UI
+                  bottomNavigationBar: Container(
+                    decoration: const BoxDecoration(
+                      color: Color(0xF5030910),
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(28),
                       ),
-                  ],
-                ),
-                body: SafeArea(child: page),
-                bottomNavigationBar: NavigationBar(
-                  selectedIndex: currentIndex,
-                  onDestinationSelected: (index) =>
-                      appController.selectDestination(_items[index].destination),
-                  destinations: [
-                    for (final item in _items)
-                      NavigationDestination(
-                        icon: Icon(item.icon),
-                        selectedIcon: Icon(item.selectedIcon),
-                        label: item.label,
-                      ),
-                  ],
-                ),
-              );
-            }
-
-            return Scaffold(
-              body: SafeArea(
-                child: Row(
-                  children: [
-                    NavigationRail(
-                      extended: isExpanded,
-                      minExtendedWidth: 220,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Color(0x66000408),
+                          blurRadius: 26,
+                          offset: Offset(0, -8),
+                        ),
+                      ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: NavigationBar(
                       selectedIndex: currentIndex,
                       onDestinationSelected: (index) => appController
                           .selectDestination(_items[index].destination),
-                      leading: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          isExpanded ? 16 : 0,
-                          16,
-                          isExpanded ? 16 : 0,
-                          20,
-                        ),
-                        child: isExpanded
-                            ? Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.waves_rounded,
-                                        color: scheme.primary,
-                                        size: 26,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Text(
-                                        'Echo',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleLarge
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 10),
-                                  StatusPill(
-                                    label: sessionState.isActive
-                                        ? sessionState.displayLabel
-                                        : 'Ready',
-                                    icon: sessionState.isActive
-                                        ? Icons.radio_button_checked
-                                        : Icons.check_circle_outline,
-                                    backgroundColor: sessionState.isActive
-                                        ? scheme.primaryContainer
-                                        : scheme.surfaceContainerHighest,
-                                    foregroundColor: sessionState.isActive
-                                        ? scheme.onPrimaryContainer
-                                        : scheme.onSurfaceVariant,
-                                  ),
-                                ],
-                              )
-                            : Icon(
-                                Icons.waves_rounded,
-                                color: scheme.primary,
-                                size: 28,
-                              ),
-                      ),
                       destinations: [
                         for (final item in _items)
-                          NavigationRailDestination(
+                          NavigationDestination(
                             icon: Icon(item.icon),
                             selectedIcon: Icon(item.selectedIcon),
-                            label: Text(item.label),
+                            label: item.label,
                           ),
                       ],
                     ),
-                    const VerticalDivider(width: 1),
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 960),
-                          child: page,
+                  ),
+                );
+              }
+
+              return Scaffold(
+                backgroundColor: Colors.transparent,
+                body: SafeArea(
+                  child: Row(
+                    children: [
+                      NavigationRail(
+                        extended: isExpanded,
+                        minWidth: 78,
+                        minExtendedWidth: 236,
+                        groupAlignment: -0.92,
+                        selectedIndex: currentIndex,
+                        onDestinationSelected: (index) => appController
+                            .selectDestination(_items[index].destination),
+                        leading: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            isExpanded ? 18 : 0,
+                            22,
+                            isExpanded ? 18 : 0,
+                            24,
+                          ),
+                          child: isExpanded
+                              ? Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    const Row(
+                                      children: [
+                                        EchoLogoMark(size: 32),
+                                        SizedBox(width: 11),
+                                        Text(
+                                          'Echo',
+                                          style: TextStyle(
+                                            fontFamily:
+                                                EchoPalette.displayFamily,
+                                            fontSize: 21,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: -0.8,
+                                            color: EchoPalette.ink,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 14),
+                                    StatusPill(
+                                      label: sessionState.isActive
+                                          ? sessionState.displayLabel
+                                          : 'Ready',
+                                      icon: sessionState.isActive
+                                          ? Icons.radio_button_checked
+                                          : Icons.check_circle_outline,
+                                      tone: sessionState.isActive
+                                          ? _statusToneFor(sessionState)
+                                          : StatusTone.aqua,
+                                      showDot: true,
+                                    ),
+                                  ],
+                                )
+                              : const EchoLogoMark(size: 30),
+                        ),
+                        destinations: [
+                          for (final item in _items)
+                            NavigationRailDestination(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 3,
+                              ),
+                              icon: Icon(item.icon),
+                              selectedIcon: Icon(item.selectedIcon),
+                              label: Text(item.label),
+                            ),
+                        ],
+                      ),
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1000),
+                            child: page,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         );
       },
     );
