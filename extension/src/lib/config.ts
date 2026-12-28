@@ -24,6 +24,7 @@ export const CONFIG = {
   setupMaxSec: 35, // Discard recording if user takes too long to finish reading
   setupWarnSec: 25,
   setupFinishTailMs: 650, // Short tail after final word so the last syllable isn't clipped
+  setupAutoCloseMs: 900, // Brief confirmation pause before closing setup tab on save
   setupWavSampleRate: 24_000,
 
   // Default allowlist (hosts that are never classified, counted as drift, or closed).

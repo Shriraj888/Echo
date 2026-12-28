@@ -204,6 +204,8 @@ export function SetupApp() {
   const micRequestingRef = useRef(false);
   const previewReqIdRef = useRef(0);
   const closeTimerRef = useRef<number | null>(null);
+  const autoCloseTimerRef = useRef<number | null>(null);
+  const autoCloseReqIdRef = useRef(0);
   const voiceRadioRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const bulbulAudioRef = useRef<HTMLAudioElement | null>(null);
   const bulbulPreviewCacheRef = useRef<Map<string, { text: string; audioB64: string }>>(new Map());
@@ -276,6 +278,7 @@ export function SetupApp() {
       mountedRef.current = false;
       takeIdRef.current += 1;
       previewReqIdRef.current += 1;
+      cancelAutoClose();
       if (closeTimerRef.current !== null) {
         window.clearTimeout(closeTimerRef.current);
         closeTimerRef.current = null;
@@ -407,23 +410,72 @@ export function SetupApp() {
     }
   }
 
+  function cancelAutoClose() {
+    autoCloseReqIdRef.current += 1;
+    if (autoCloseTimerRef.current !== null) {
+      window.clearTimeout(autoCloseTimerRef.current);
+      autoCloseTimerRef.current = null;
+    }
+  }
+
   function tryCloseTab() {
+    cancelAutoClose();
     setCloseHint(null);
     if (closeTimerRef.current !== null) {
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
-    try {
-      window.close();
-    } catch {
-      // Ignore if browser blocks programmatic close.
+    const fallbackClose = () => {
+      try {
+        window.close();
+      } catch {
+        // Ignore if browser blocks programmatic close.
+      }
+    };
+    if (typeof chrome !== "undefined" && chrome.tabs?.getCurrent && chrome.tabs?.remove) {
+      chrome.tabs.getCurrent((tab) => {
+        if (chrome.runtime?.lastError || tab?.id === undefined) {
+          fallbackClose();
+          return;
+        }
+        void chrome.tabs.remove(tab.id).catch(fallbackClose);
+      });
+    } else {
+      fallbackClose();
     }
     closeTimerRef.current = window.setTimeout(() => {
       closeTimerRef.current = null;
       if (mountedRef.current && !window.closed) {
         setCloseHint("You can close this tab now and open the Echo popup from the toolbar.");
       }
-    }, 200);
+    }, 350);
+  }
+
+  function scheduleAutoClose(waitFor?: Promise<unknown>) {
+    cancelAutoClose();
+    const reqId = autoCloseReqIdRef.current;
+    const minPause = new Promise<void>((resolve) => {
+      autoCloseTimerRef.current = window.setTimeout(() => {
+        autoCloseTimerRef.current = null;
+        resolve();
+      }, CONFIG.setupAutoCloseMs);
+    });
+    if (!waitFor) {
+      void minPause.then(() => {
+        if (mountedRef.current && reqId === autoCloseReqIdRef.current) {
+          tryCloseTab();
+        }
+      });
+      return;
+    }
+    const maxWait = new Promise<void>((resolve) => {
+      window.setTimeout(resolve, Math.max(CONFIG.setupAutoCloseMs, 2000));
+    });
+    void Promise.all([minPause, Promise.race([waitFor, maxWait])]).then(() => {
+      if (mountedRef.current && reqId === autoCloseReqIdRef.current) {
+        tryCloseTab();
+      }
+    });
   }
 
   function stopBulbulPreview() {
@@ -446,6 +498,7 @@ export function SetupApp() {
     if (next === voiceMode || recording || saving) return;
     takeIdRef.current += 1;
     previewReqIdRef.current += 1;
+    cancelAutoClose();
     setError(null);
     setCloseHint(null);
     stopBulbulPreview();
@@ -560,6 +613,7 @@ export function SetupApp() {
       setExistingProfile(nextProfile);
       setSaved(true);
       stopBulbulPreview();
+      scheduleAutoClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save default voice.");
     } finally {
@@ -826,6 +880,7 @@ export function SetupApp() {
     setPreviewPlaying(false);
     setFinishing(false);
     setSaved(false);
+    cancelAutoClose();
     setCloseHint(null);
     setCompleted(false);
     setWordIndex(0);
@@ -953,6 +1008,7 @@ export function SetupApp() {
   function switchLanguage(next: LanguageCode) {
     if (recording || saving) return;
     previewReqIdRef.current += 1;
+    cancelAutoClose();
     setCloseHint(null);
     stopBulbulPreview();
     setLanguage(next);
@@ -1012,14 +1068,17 @@ export function SetupApp() {
       await saveProfile(nextProfile);
       setExistingProfile(nextProfile);
       setSaved(true);
+      setRecordedBlob(null);
       setPreviewPlaying(false);
       stopAllTracking();
       stopStream();
 
       // Best-effort cleanup of the previous clone so repeated re-records don't hit tier limits.
-      if (oldVoiceId && oldVoiceId !== result.voiceId) {
-        void deleteVoiceApi(oldVoiceId).catch(() => { });
-      }
+      const cleanup =
+        oldVoiceId && oldVoiceId !== result.voiceId
+          ? deleteVoiceApi(oldVoiceId).catch(() => { })
+          : undefined;
+      scheduleAutoClose(cleanup);
     } catch (err) {
       if (err instanceof ApiError && Array.isArray(err.failureReasons) && err.failureReasons.length > 0) {
         setError(`Voice check failed: ${err.failureReasons.join(", ")}`);
