@@ -22,8 +22,10 @@ flutter:
   uses-material-design: true
   shaders:
     - shaders/signal_orb.frag
+    - shaders/windows/signal_orb.frag
   assets:
     - assets/echo_logo.png
+    - assets/windows/logo.png
   fonts:
     - family: PlusJakartaSans
       fonts:
