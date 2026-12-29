@@ -143,7 +143,7 @@ export function ProofStatementSection() {
             <LaurelGlyph />
             <div className="laurel-text">
               <span className="laurel-score">{EVAL_HIGHLIGHTS.tabs.score}</span>
-              <span className="laurel-label">Tab classification · 83 ms</span>
+              <span className="laurel-label">Chrome tab eval · 83 ms</span>
             </div>
             <LaurelGlyph flip />
           </div>
@@ -154,7 +154,7 @@ export function ProofStatementSection() {
             <LaurelGlyph />
             <div className="laurel-text">
               <span className="laurel-score">2/2 · 4/4</span>
-              <span className="laurel-label">Repeats &amp; round-2 checks</span>
+              <span className="laurel-label">Tab-eval repeats &amp; round-2</span>
             </div>
             <LaurelGlyph flip />
           </div>
@@ -174,7 +174,7 @@ export function ProofStatementSection() {
 
       <div className="statement-lead-parallax">
         <p className="lead-copy statement-lead" style={{ maxWidth: 620 }}>
-          A React tutorial and a gaming montage share the same domain. Echo reads intent, hears your reason, and only closes weak detours.
+          A React tutorial and a gaming montage share the same domain. Echo reads intent, hears your reason, and only steps in on weak detours.
         </p>
       </div>
     </section>

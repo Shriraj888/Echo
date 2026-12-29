@@ -194,10 +194,10 @@ export function MomentsCarousel() {
           <div className="drift-center-parallax">
             <h2 id="drift-heading" className="display-lg drift-headline">
               <span className="drift-line-mask">
-                <span className="drift-line">The tabs that pull</span>
+                <span className="drift-line">The apps and tabs</span>
               </span>
               <span className="drift-line-mask">
-                <span className="drift-line">you off task.</span>
+                <span className="drift-line">that pull you off task.</span>
               </span>
             </h2>
           </div>
@@ -208,10 +208,10 @@ export function MomentsCarousel() {
                 20 s dwell timer before Echo dials — never mid-click.
               </p>
               <p className="drift-stat-item">
-                41/42 tab accuracy across docs, tutorials &amp; noise.
+                41/42 Chrome tab eval accuracy across docs, tutorials &amp; noise.
               </p>
               <p className="drift-stat-item">
-                10 s countdown closes weak excuses cleanly.
+                10 s close countdown on Chrome tabs; reminders on native apps.
               </p>
             </div>
           </div>

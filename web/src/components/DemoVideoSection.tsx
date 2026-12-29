@@ -135,7 +135,7 @@ export function DemoVideoSection() {
             </span>
           </h2>
           <p className="lead-copy demo-lead">
-            Watch a walkthrough of tab drift detection, the live voice call, and the session recap.
+            Watch a walkthrough of drift detection, the live voice call, and the session recap.
           </p>
         </div>
       </div>

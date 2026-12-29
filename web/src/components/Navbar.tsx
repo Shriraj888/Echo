@@ -183,11 +183,11 @@ export function Navbar() {
                   <GitHubIcon size={22} />
                 </a>
                 <a
-                  href="#setup"
+                  href="#platforms"
                   className="pill-btn pill-btn--primary pill-btn--sm header-mobile-cta"
                   onClick={closeMenuIfPopover}
                 >
-                  Run locally
+                  Get Echo
                 </a>
               </li>
             </ul>
@@ -204,8 +204,8 @@ export function Navbar() {
             >
               <GitHubIcon size={22} />
             </a>
-            <a href="#setup" className="pill-btn pill-btn--primary pill-btn--sm">
-              Run locally
+            <a href="#platforms" className="pill-btn pill-btn--primary pill-btn--sm">
+              Get Echo
             </a>
           </div>
         </div>

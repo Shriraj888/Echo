@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { HERO_LINKS } from "../data/echoData";
+import { HERO_LINKS, PLATFORMS, type PlatformId } from "../data/echoData";
 import { ArrowRightIcon, CheckIcon } from "./Icons";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -14,10 +14,20 @@ const WORDMARK_LETTERS = [
   { char: "O", y: 138 },
 ] as const;
 
-export function FooterSection() {
+type FooterSectionProps = {
+  onSelectPlatform?: (id: PlatformId) => void;
+};
+
+export function FooterSection({ onSelectPlatform }: FooterSectionProps) {
   const [status, setStatus] = useState<"" | "copied" | "failed">("");
   const footerRef = useRef<HTMLElement | null>(null);
   const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const footer = footerRef.current;
@@ -145,6 +155,23 @@ export function FooterSection() {
         </div>
 
         <div className="poster-footer-grid">
+          <nav className="poster-col poster-col-parallax" aria-label="Platform links">
+            <h3 className="poster-heading">Platforms</h3>
+            {PLATFORMS.map((platform) => {
+              const hasDownload = platform.downloadUrl.trim().length > 0;
+              return (
+                <a
+                  key={platform.id}
+                  href={hasDownload ? platform.downloadUrl : "#platforms"}
+                  onClick={() => onSelectPlatform?.(platform.id)}
+                >
+                  {platform.name}
+                  {!hasDownload && <span className="poster-link-meta">Soon</span>}
+                </a>
+              );
+            })}
+          </nav>
+
           <nav className="poster-col poster-col-parallax" aria-label="Product links">
             <h3 className="poster-heading">Product</h3>
             <a href="#features">Features</a>
@@ -201,7 +228,7 @@ export function FooterSection() {
             <span>Track 05 · Stop Procrastinating</span>
             <span>Sarvam AI Hackathon</span>
             <span>MIT License · © 2026 Echo</span>
-            <span>Runs locally on 127.0.0.1:8787 · Zero audio stored.</span>
+            <span>Self-host on 127.0.0.1:8787 · Zero audio stored.</span>
           </div>
         </div>
       </div>

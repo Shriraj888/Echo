@@ -6,6 +6,7 @@ import {
   DECISION_THRESHOLDS,
   ENV_VARS,
   EVAL_HIGHLIGHTS,
+  FSM_META,
   FSM_STATES,
   GUARDRAILS,
   PIPELINE_NODES,
@@ -139,7 +140,7 @@ export function TechnicalSection() {
             </span>
           </h2>
           <p className="lead-copy tech-lead">
-            Local-first Manifest V3 extension talking to an Express 5 proxy. Expand only the specs you want to inspect.
+            Android, Windows, and Chrome clients talking to an Express 5 + Sarvam AI backend. Expand only the specs you want to inspect.
           </p>
         </div>
       </div>
@@ -172,7 +173,7 @@ export function TechnicalSection() {
           <details className="tech-details">
             <summary>
               <span>Live eval results &amp; decision thresholds</span>
-              <span className="summary-meta">{EVAL_HIGHLIGHTS.tabs.score} tabs · {EVAL_HIGHLIGHTS.date}</span>
+              <span className="summary-meta">{EVAL_HIGHLIGHTS.tabs.score} Chrome tabs · {EVAL_HIGHLIGHTS.date}</span>
             </summary>
             <div className="tech-details-body">
               <div className="eval-metrics-row">
@@ -203,9 +204,12 @@ export function TechnicalSection() {
           <details className="tech-details">
             <summary>
               <span>Session state machine</span>
-              <span className="summary-meta">10 FSM states</span>
+              <span className="summary-meta">{FSM_META.chromeSummary}</span>
             </summary>
             <div className="tech-details-body">
+              <p className="caption-meta" style={{ margin: "0 0 12px" }}>
+                {FSM_META.nativeNote}
+              </p>
               <div className="fsm-nodes" role="group" aria-label="Session state machine nodes">
                 {FSM_STATES.map((st) => (
                   <button

@@ -323,17 +323,17 @@ export function HeroSection() {
           </h1>
 
           <p className="hero-lead">
-            Blockers judge websites. Echo judges excuses — calling you in your cloned voice when tabs drift off task.
+            Blockers judge websites. Echo judges excuses, calling you in your cloned voice when your phone or computer drifts off task.
           </p>
 
           <div className="hero-actions">
-            <a href="#demo" className="pill-btn pill-btn--primary pill-btn--lg">
+            <a href="#platforms" className="pill-btn pill-btn--primary pill-btn--lg">
+              Get Echo
+              <ArrowRightIcon size={15} />
+            </a>
+            <a href="#demo" className="pill-btn pill-btn--ghost pill-btn--lg">
               <PlayIcon size={15} />
               Watch demo
-            </a>
-            <a href="#setup" className="pill-btn pill-btn--ghost pill-btn--lg">
-              Run locally
-              <ArrowRightIcon size={15} />
             </a>
           </div>
         </div>
@@ -363,7 +363,7 @@ export function HeroSection() {
             <div className="hero-orb-copy-inner">
               <p className="hero-orb-title">You, three hours from now</p>
               <p className="hero-orb-quote">
-                “We promised to finish the login bug first — tell me honestly why this tab is open.”
+                “We promised to finish the login bug first — tell me honestly why this is open.”
               </p>
             </div>
           </div>

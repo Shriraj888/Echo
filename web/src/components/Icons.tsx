@@ -175,3 +175,38 @@ export function GitHubIcon({ size = 18, className }: IconProps) {
     </svg>
   );
 }
+
+export function AndroidIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M5 17a7 7 0 0 1 14 0Z" />
+      <path d="m8.2 10.6-2-3" />
+      <path d="m15.8 10.6 2-3" />
+      <circle cx="9.25" cy="14" r="0.85" fill="currentColor" stroke="none" />
+      <circle cx="14.75" cy="14" r="0.85" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function WindowsIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <rect x="3" y="3" width="8.2" height="8.2" rx="1.4" />
+      <rect x="12.8" y="3" width="8.2" height="8.2" rx="1.4" />
+      <rect x="3" y="12.8" width="8.2" height="8.2" rx="1.4" />
+      <rect x="12.8" y="12.8" width="8.2" height="8.2" rx="1.4" />
+    </svg>
+  );
+}
+
+export function ChromeIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <circle cx="12" cy="12" r="9.5" />
+      <circle cx="12" cy="12" r="3.6" />
+      <path d="M12 8.4h8.7" />
+      <path d="M8.88 13.8 4.53 6.26" />
+      <path d="M15.12 13.8 10.77 21.34" />
+    </svg>
+  );
+}
