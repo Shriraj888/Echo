@@ -366,7 +366,7 @@ export function HeroSection() {
             <div className="hero-orb-copy-inner">
               <p className="hero-orb-title">You, three hours from now</p>
               <p className="hero-orb-quote">
-                “We promised to finish the login bug first — tell me honestly why this is open.”
+                “We promised to finish the login bug first. Tell me honestly why this is open.”
               </p>
             </div>
           </div>

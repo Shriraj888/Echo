@@ -10,7 +10,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useDlParallax } from "../hooks/useDlParallax";
 import { YouTubeIcon } from "./AppIcons";
-import { GlobeIcon, MicIcon, PlayIcon, ShieldIcon, SparkIcon } from "./Icons";
+import { MicIcon, ShieldIcon, SparkIcon } from "./Icons";
 import { ListeningWave } from "./ListeningWave";
 import { ECHO_ORB_COLORS, SignalOrb } from "./SignalOrb";
 
@@ -22,15 +22,11 @@ type PillarInfo = {
   id: PillarId;
   tabLabel: string;
   headline: string;
-  modelBadge: string;
-  ctaLabel: string;
-  ctaHref: string;
   metaLine: string;
   metaLinkLabel?: string;
   metaLinkHref?: string;
-  secondaryLabel: string;
   cardHeading: string;
-  cardBadge: string;
+  cardBadge?: string;
   cardDesc: string;
   specs: ReadonlyArray<{ label: string; value: string }>;
 };
@@ -40,33 +36,25 @@ const PILLARS: readonly PillarInfo[] = [
     id: "intent",
     tabLabel: "Intent",
     headline: "Same app. Two verdicts.",
-    modelBadge: "sarvam-prism",
-    ctaLabel: "Watch Echo call",
-    ctaHref: "#demo",
-    metaLine: "41/42 Stage-1 eval (2026-12-27) · 83 ms avg · 0 false drifts",
-    metaLinkLabel: "Read eval notes",
+    metaLine: "41/42 accuracy · 83 ms avg · 0 false drifts",
+    metaLinkLabel: "Eval notes",
     metaLinkHref: "#tech",
-    secondaryLabel: "Jump to scoring breakdown ↓",
     cardHeading: "Sarvam Prism",
     cardBadge: "Intent scoring",
     cardDesc:
-      "Scores app or tab context against your active task — tutorials stay open while detours trigger a call.",
+      "Scores app or tab context against your active task, keeping tutorials open while detours trigger a call.",
     specs: [
       { label: "Watches", value: "Task, host, title, YouTube channel & compact DOM snippet" },
       { label: "Trigger", value: "pDrift ≥ 0.65 (Stage-2 Token Factory verifies borderline tabs)" },
       { label: "Eval", value: "41/42 Stage-1 eval (2026-12-27) · 83 ms avg · 0 false drifts" },
-      { label: "Privacy", value: "Bounded ≤360-char excerpt — never full DOM, URLs, or forms" },
+      { label: "Privacy", value: "Bounded ≤360-char excerpt; never full DOM, URLs, or forms" },
     ],
   },
   {
     id: "voice",
     tabLabel: "Voice",
     headline: "Your own voice calls.",
-    modelBadge: "Clone + Saaras v4",
-    ctaLabel: "Explore 12 languages",
-    ctaHref: "#voices",
-    metaLine: "24 kHz mono WAV · 8 Bulbul v3 voices · saaras:v4 code-mix",
-    secondaryLabel: "Jump to voice preview ↓",
+    metaLine: "Instant voice clone · 8 Bulbul v3 voices · 12 languages",
     cardHeading: "Voice & Language",
     cardBadge: "Consent-first",
     cardDesc:
@@ -82,13 +70,8 @@ const PILLARS: readonly PillarInfo[] = [
     id: "verdict",
     tabLabel: "Verdict",
     headline: "Excuses have consequences.",
-    modelBadge: "Sarvam 105B + Memory",
-    ctaLabel: "Inspect eval thresholds",
-    ctaHref: "#tech",
-    metaLine: "solidAccept ≥ 0.60 · repeatedReject ≥ 0.70 · 4/4 round-2",
-    secondaryLabel: "Jump to verdict rules ↓",
+    metaLine: "Accept ≥ 0.60 · Repeat ≥ 0.70 · 4/4 round-2",
     cardHeading: "Verdict & Memory",
-    cardBadge: "Session-aware",
     cardDesc:
       "Solid reasons earn breathing room. Reuse an excuse in the same session and Echo remembers.",
     specs: [
@@ -139,7 +122,7 @@ const VOICE_MODES = [
     tone: "aqua" as const,
     orbState: "listening" as const,
     quote: "“Give me a concrete reason, or let's close this.”",
-    sub: "Skip the mic with 8 natural voices — plus automatic fallback.",
+    sub: "Skip the mic with 8 natural voices, plus automatic fallback.",
     meta: "bulbul:v3 · Shubh, Priya, Rahul & 5 more",
   },
   {
@@ -191,12 +174,6 @@ function PillarIcon({ id, size = 17 }: { id: PillarId; size?: number }) {
   if (id === "intent") return <SparkIcon size={size} />;
   if (id === "voice") return <MicIcon size={size} />;
   return <ShieldIcon size={size} />;
-}
-
-function PillarCtaIcon({ id }: { id: PillarId }) {
-  if (id === "intent") return <PlayIcon size={14} />;
-  if (id === "voice") return <GlobeIcon size={16} />;
-  return <ShieldIcon size={16} />;
 }
 
 export function BentoFeaturesSection() {
@@ -420,7 +397,7 @@ export function BentoFeaturesSection() {
               Built to think before it blocks.
             </h2>
             <p className="dl-subtitle">
-              Intent, voice, and verdict — working together before Echo ever interrupts.
+              Intent, voice, and verdict working together before Echo ever interrupts.
             </p>
           </div>
         </div>
@@ -477,15 +454,7 @@ export function BentoFeaturesSection() {
             <div className="dl-showcase">
               <div className="dl-product-row">
                 <span className="dl-product-name">{selectedPillar.headline}</span>
-                <span className="dl-pill-badge">{selectedPillar.modelBadge}</span>
               </div>
-
-              <a href={selectedPillar.ctaHref} className="dl-primary-btn">
-                <span className="dl-primary-btn-icon" aria-hidden="true">
-                  <PillarCtaIcon id={selectedPillar.id} />
-                </span>
-                <span>{selectedPillar.ctaLabel}</span>
-              </a>
 
               <p className="dl-req-line">
                 <span>{selectedPillar.metaLine}</span>
@@ -500,10 +469,6 @@ export function BentoFeaturesSection() {
                   </>
                 )}
               </p>
-
-              <a href="#think-details" className="dl-secondary-link">
-                {selectedPillar.secondaryLabel}
-              </a>
             </div>
           </div>
         )}
@@ -526,9 +491,11 @@ export function BentoFeaturesSection() {
                   <div className="dl-card-info">
                     <div className="dl-card-title-row">
                       <h3 className="dl-card-title">{pillar.cardHeading}</h3>
-                      <span className="dl-pill-badge dl-pill-badge--card">
-                        {pillar.cardBadge}
-                      </span>
+                      {pillar.cardBadge && (
+                        <span className="dl-pill-badge dl-pill-badge--card">
+                          {pillar.cardBadge}
+                        </span>
+                      )}
                     </div>
                     <p className="dl-card-desc">{pillar.cardDesc}</p>
                     <dl className="dl-specs">

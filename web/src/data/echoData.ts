@@ -72,7 +72,7 @@ export const PLATFORMS: readonly PlatformInfo[] = [
     watches:
       "App-level activity only: package name and app display name. Never reads URLs, page titles, screen content, messages, or passwords.",
     onReject:
-      "Shows a reminder overlay or notification — never force-closes Android apps.",
+      "Shows a reminder overlay or notification. Never force-closes Android apps.",
     downloadUrl: "",
     ctaLabel: "Coming soon",
     requirements:
@@ -152,7 +152,7 @@ export const PLATFORMS: readonly PlatformInfo[] = [
     shortDescription:
       "Scores active browser tabs against your task and calls you in the Chrome side panel when a tab drifts.",
     watches:
-      "Task, hostname, page title, YouTube channel, and a capped visible DOM snippet (heading, meta description, excerpt ≤360 chars) — never full DOM, full URLs, forms, passwords, or keystrokes. Incognito and allowlisted domains are excluded.",
+      "Task, hostname, page title, YouTube channel, and a capped visible DOM snippet (heading, meta description, excerpt ≤360 chars). Never full DOM, full URLs, forms, passwords, or keystrokes. Incognito and allowlisted domains are excluded.",
     onReject:
       "Runs a visible 10 s countdown before closing the tab. API errors fail open and never close a tab.",
     downloadUrl: "#setup",
@@ -194,7 +194,7 @@ export const PLATFORMS: readonly PlatformInfo[] = [
 export const DEMO_VIDEO = {
   id: "3kGeJJyBF8A",
   url: "https://youtu.be/3kGeJJyBF8A",
-  title: "Echo — Demo Video",
+  title: "Echo Demo Video",
 } as const;
 
 export const HERO_LINKS = {
@@ -236,7 +236,7 @@ export const MOMENT_CARDS: MomentCard[] = [
     tone: "sea",
     host: "youtube.com",
     title: "useEffect Loop Explained",
-    quote: "Same site as entertainment — still passes when it fits your task.",
+    quote: "Same site as entertainment, yet still passes when it fits your task.",
     metric: "14%",
     metricLabel: "drift score",
   },
@@ -349,8 +349,8 @@ export const DECISION_THRESHOLDS = [
 ] as const;
 
 export const GUARDRAILS = [
-  { title: "Local key isolation", desc: "SARVAM_API_KEY stays in server/.env (or your configured backend) — never in clients." },
-  { title: "Chrome bounded snippet", desc: "Extension sends task, hostname, page title, YouTube channel, and a capped visible DOM snippet (≤360-char excerpt, redacted) — never full DOM, URLs, forms, or keystrokes." },
+  { title: "Local key isolation", desc: "SARVAM_API_KEY stays in server/.env (or your configured backend), never in clients." },
+  { title: "Chrome bounded snippet", desc: "Extension sends task, hostname, page title, YouTube channel, and a capped visible DOM snippet (≤360-char excerpt, redacted). Never full DOM, URLs, forms, or keystrokes." },
   { title: "Native app privacy", desc: "Android sends package & app name only. Windows sends exe name, sanitized title (sensitive apps & private windows stripped), and Chrome-bridge tabs." },
   { title: "Zero audio & fail-open", desc: "In-memory audio only (10 MB server cap; 29 s mic cap). Max 4 calls/session; errors fail open without closing tabs, and native apps never force-close apps." },
 ] as const;
