@@ -65,43 +65,47 @@ export function MomentsCarousel() {
         if (!motion) return;
 
         const ctx = gsap.context(() => {
-          // Staggered editorial entrance for center headline, stats & orbiting icons
+          // Fast, crisp entrance for center headline, stats & orbiting icons
           const intro = gsap.timeline({
             defaults: { ease: "power3.out" },
             scrollTrigger: {
               trigger: section,
-              start: "top 80%",
+              start: "top 95%",
               once: true,
             },
           });
 
           intro
-            .from(".drift-line", {
-              yPercent: 112,
-              opacity: 0,
-              duration: 0.9,
-              stagger: 0.12,
-            })
+            .from(
+              ".drift-line",
+              {
+                yPercent: 112,
+                opacity: 0,
+                duration: 0.35,
+                stagger: 0.04,
+              },
+              0
+            )
             .from(
               ".drift-stat-item",
               {
-                y: 20,
+                y: 16,
                 opacity: 0,
-                duration: 0.68,
-                stagger: 0.09,
+                duration: 0.28,
+                stagger: 0.03,
               },
-              "-=0.48"
+              0.08
             )
             .from(
               ".drift-app-entrance",
               {
-                scale: 0.72,
+                scale: 0.78,
                 opacity: 0,
-                duration: 0.85,
-                stagger: { each: 0.06, from: "random" },
+                duration: 0.35,
+                stagger: { each: 0.02, from: "random" },
                 ease: "back.out(1.4)",
               },
-              "-=0.65"
+              0.04
             );
 
           // Continuous staggered idle float (on its own wrapper so hover & parallax stay conflict-free)
