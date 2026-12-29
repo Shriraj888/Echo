@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:echo/app/app.dart';
 import 'package:echo/app/app_dependencies.dart';
+import 'package:echo/data/api/echo_api_client.dart';
 import 'package:echo/domain/models/activity_observation.dart';
 import 'package:echo/domain/models/session.dart';
 import 'package:echo/presentation/windows/components/echo_celebration_view.dart';
@@ -12,7 +15,72 @@ import 'package:echo/presentation/windows/components/echo_trend_chart_card.dart'
 import 'package:echo/presentation/windows/windows_echo_shell.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+
+EchoApiClient _mockWindowsApiClient() {
+  return EchoApiClient(
+    baseUrlProvider: () => 'https://backend-echo-2z00.onrender.com',
+    httpClient: MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/api/health')) {
+        return http.Response(
+          jsonEncode({'ok': true, 'status': 'ok', 'sarvamConfigured': true}),
+          200,
+        );
+      }
+      if (path.endsWith('/api/voice/defaults')) {
+        return http.Response(
+          jsonEncode({'voices': const [], 'languages': const []}),
+          200,
+        );
+      }
+      if (path.endsWith('/api/auth/login')) {
+        return http.Response(
+          jsonEncode({
+            'token': 'test-token',
+            'refreshToken': 'test-refresh',
+            'user': {
+              'id': 'user-1',
+              'email': 'mayur@example.com',
+              'displayName': 'Mayur',
+            },
+          }),
+          200,
+        );
+      }
+      if (path.endsWith('/api/sync/state') ||
+          path.endsWith('/api/sync/settings')) {
+        return http.Response(
+          jsonEncode({
+            'revision': 1,
+            'settingsRevision': 1,
+            'settings': null,
+            'activeSession': null,
+            'recaps': const [],
+          }),
+          200,
+        );
+      }
+      return http.Response(jsonEncode({'ok': true}), 200);
+    }),
+  );
+}
+
+Future<AppDependencies> _signedInWindowsDeps() async {
+  final deps = AppDependencies.phase1Default(
+    platformOverride: ActivityPlatform.windows,
+    usePersistentStorage: false,
+    apiClientOverride: _mockWindowsApiClient(),
+  );
+  await deps.appController.initialize();
+  await deps.appController.signInAccount(
+    email: 'mayur@example.com',
+    password: 'password123',
+  );
+  return deps;
+}
 
 Widget _wrapReducedMotion(Widget child, {Size size = const Size(1280, 720)}) {
   return MediaQuery(
@@ -34,10 +102,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    final deps = AppDependencies.phase1Default(
-      platformOverride: ActivityPlatform.windows,
-      usePersistentStorage: false,
-    );
+    final deps = await _signedInWindowsDeps();
     addTearDown(deps.dispose);
 
     await tester.pumpWidget(_wrapReducedMotion(EchoApp(dependencies: deps)));
@@ -110,10 +175,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    final deps = AppDependencies.phase1Default(
-      platformOverride: ActivityPlatform.windows,
-      usePersistentStorage: false,
-    );
+    final deps = await _signedInWindowsDeps();
     addTearDown(deps.dispose);
 
     final now = DateTime(2026, 12, 28, 10, 0);
@@ -187,10 +249,7 @@ void main() {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
 
-      final deps = AppDependencies.phase1Default(
-        platformOverride: ActivityPlatform.windows,
-        usePersistentStorage: false,
-      );
+      final deps = await _signedInWindowsDeps();
 
       await tester.pumpWidget(
         _wrapReducedMotion(EchoApp(dependencies: deps), size: size),

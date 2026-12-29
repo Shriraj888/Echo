@@ -10,7 +10,7 @@ final class UserSettings {
     this.languageMode = LanguageMode.enIn,
     this.voiceProfile = VoiceProfile.defaultFallback,
     this.backendBaseUrl = 'https://backend-echo-2z00.onrender.com',
-    this.useLiveBackend = false,
+    this.useLiveBackend = true,
     this.retainHistory = true,
     this.microphoneEnabled = true,
     this.onboardingCompleted = false,
@@ -107,7 +107,7 @@ final class UserSettings {
       backendBaseUrl: (url != null && url.isNotEmpty)
           ? url
           : defaults.defaultBackendBaseUrl,
-      useLiveBackend: json['useLiveBackend'] == true,
+      useLiveBackend: json['useLiveBackend'] as bool? ?? true,
       retainHistory: json['retainHistory'] as bool? ?? true,
       microphoneEnabled: json['microphoneEnabled'] as bool? ?? true,
       onboardingCompleted: json['onboardingCompleted'] as bool? ?? false,

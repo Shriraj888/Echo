@@ -1,11 +1,95 @@
+import 'dart:convert';
+
 import 'package:echo/app/app.dart';
 import 'package:echo/app/app_dependencies.dart';
+import 'package:echo/data/api/echo_api_client.dart';
 import 'package:echo/domain/models/activity_observation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
+EchoApiClient _mockAuthApiClient() {
+  return EchoApiClient(
+    baseUrlProvider: () => 'https://backend-echo-2z00.onrender.com',
+    httpClient: MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/api/health')) {
+        return http.Response(
+          jsonEncode({'ok': true, 'status': 'ok', 'sarvamConfigured': true}),
+          200,
+        );
+      }
+      if (path.endsWith('/api/voice/defaults')) {
+        return http.Response(
+          jsonEncode({'voices': const [], 'languages': const []}),
+          200,
+        );
+      }
+      if (path.endsWith('/api/auth/login') ||
+          path.endsWith('/api/auth/signup')) {
+        return http.Response(
+          jsonEncode({
+            'token': 'test-token',
+            'refreshToken': 'test-refresh',
+            'user': {
+              'id': 'user-1',
+              'email': 'mayur@example.com',
+              'displayName': 'Mayur',
+            },
+          }),
+          200,
+        );
+      }
+      if (path.endsWith('/api/sync/state')) {
+        return http.Response(
+          jsonEncode({
+            'revision': 1,
+            'settingsRevision': 0,
+            'settings': null,
+            'activeSession': null,
+            'recaps': const [],
+          }),
+          200,
+        );
+      }
+      if (path.endsWith('/api/sync/settings')) {
+        return http.Response(
+          jsonEncode({
+            'revision': 1,
+            'settingsRevision': 1,
+            'settings': const {},
+          }),
+          200,
+        );
+      }
+      if (path.endsWith('/api/sync/session')) {
+        return http.Response(jsonEncode({'ok': true, 'revision': 1}), 200);
+      }
+      if (path.endsWith('/api/auth/logout')) {
+        return http.Response('', 204);
+      }
+      return http.Response(jsonEncode({'ok': true}), 200);
+    }),
+  );
+}
+
+Future<AppDependencies> _signedInDeps(ActivityPlatform platform) async {
+  final deps = AppDependencies.phase1Default(
+    platformOverride: platform,
+    usePersistentStorage: false,
+    apiClientOverride: _mockAuthApiClient(),
+  );
+  await deps.appController.initialize();
+  await deps.appController.signInAccount(
+    email: 'mayur@example.com',
+    password: 'password123',
+  );
+  return deps;
+}
+
 void main() {
-  testWidgets('renders compact bottom navigation layout for Android', (
+  testWidgets('requires login before showing shell and defaults to live backend', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(412, 915);
@@ -15,7 +99,71 @@ void main() {
     final deps = AppDependencies.phase1Default(
       platformOverride: ActivityPlatform.android,
       usePersistentStorage: false,
+      apiClientOverride: _mockAuthApiClient(),
     );
+    addTearDown(deps.dispose);
+
+    await tester.pumpWidget(EchoApp(dependencies: deps));
+    await tester.pumpAndSettle();
+
+    // Defaults to live backend and blocks the main shell until signed in.
+    expect(deps.appController.settings.useLiveBackend, isTrue);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Welcome back.'), findsOneWidget);
+
+    // Invalid email check.
+    await tester.enterText(find.byType(TextField).first, 'bad-email');
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a valid email address.'), findsOneWidget);
+
+    // Switch to Create account mode -> checks display name & 6-char rule.
+    await tester.ensureVisible(find.text('Create account'));
+    await tester.tap(find.text('Create account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create account.'), findsOneWidget);
+    expect(find.text('Display name (optional)'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).at(1), 'mayur@example.com');
+    await tester.enterText(find.byType(TextField).at(2), '123');
+    await tester.ensureVisible(
+      find.widgetWithText(FilledButton, 'Create account'),
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Password must be at least 6 characters.'),
+      findsOneWidget,
+    );
+
+    // Valid password logs in and unlocks EchoShell.
+    await tester.enterText(find.byType(TextField).at(2), 'password123');
+    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('Your own voice, calling you back.'), findsOneWidget);
+
+    // Top-bar account icon opens signed-in AuthScreen; Sign out returns to gate.
+    await tester.tap(find.byTooltip('Account & sync'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mayur'), findsOneWidget);
+    expect(find.text('Synced'), findsWidgets);
+    await tester.ensureVisible(find.text('Sign out'));
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Welcome back.'), findsOneWidget);
+  });
+
+  testWidgets('renders compact bottom navigation layout for Android', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final deps = await _signedInDeps(ActivityPlatform.android);
     addTearDown(deps.dispose);
 
     await tester.pumpWidget(EchoApp(dependencies: deps));
@@ -57,6 +205,7 @@ void main() {
 
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
+    expect(find.text('Mayur'), findsOneWidget);
     expect(find.text('Android Usage Access (simulated)'), findsOneWidget);
     expect(find.text('Backend base URL'), findsNothing);
     expect(find.text('Windows Settings'), findsNothing);
@@ -90,10 +239,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    final deps = AppDependencies.phase1Default(
-      platformOverride: ActivityPlatform.windows,
-      usePersistentStorage: false,
-    );
+    final deps = await _signedInDeps(ActivityPlatform.windows);
     addTearDown(deps.dispose);
 
     await tester.pumpWidget(
@@ -142,10 +288,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    final deps = AppDependencies.phase1Default(
-      platformOverride: ActivityPlatform.android,
-      usePersistentStorage: false,
-    );
+    final deps = await _signedInDeps(ActivityPlatform.android);
     addTearDown(deps.dispose);
 
     await tester.pumpWidget(

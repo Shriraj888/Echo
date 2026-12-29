@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/app_dependencies.dart';
 import '../domain/models/session.dart';
+import '../presentation/screens/auth_screen.dart';
 import '../presentation/screens/focus_screen.dart';
 import '../presentation/screens/history_screen.dart';
 import '../presentation/screens/home_screen.dart';
@@ -125,7 +126,7 @@ class EchoShell extends StatelessWidget {
                     actions: [
                       if (sessionState.isActive)
                         Padding(
-                          padding: const EdgeInsets.only(right: 14),
+                          padding: const EdgeInsets.only(right: 6),
                           child: StatusPill(
                             label: sessionState.displayLabel,
                             icon: Icons.radio_button_checked,
@@ -133,6 +134,10 @@ class EchoShell extends StatelessWidget {
                             showDot: true,
                           ),
                         ),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: _CompactAccountButton(app: appController),
+                      ),
                     ],
                   ),
                   body: SafeArea(bottom: false, child: page),
@@ -273,4 +278,51 @@ final class _DestinationItem {
   final String label;
   final IconData icon;
   final IconData selectedIcon;
+}
+
+class _CompactAccountButton extends StatelessWidget {
+  const _CompactAccountButton({required this.app});
+
+  final AppController app;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = app.syncStatus;
+    final dotColor = switch (status) {
+      EchoSyncStatus.synced => EchoPalette.aqua,
+      EchoSyncStatus.authPaused || EchoSyncStatus.offline => EchoPalette.coral,
+      EchoSyncStatus.syncing => EchoPalette.accent,
+      EchoSyncStatus.local => null,
+    };
+
+    return IconButton(
+      tooltip: 'Account & sync',
+      onPressed: () => openEchoAuthScreen(context),
+      icon: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Icon(
+            app.isSignedIn
+                ? Icons.account_circle_rounded
+                : Icons.account_circle_outlined,
+            color: app.isSignedIn ? EchoPalette.ink : EchoPalette.ink60,
+            size: 24,
+          ),
+          if (dotColor != null)
+            Positioned(
+              right: -1,
+              top: -1,
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: dotColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

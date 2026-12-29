@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/models/activity_observation.dart';
+import '../presentation/screens/auth_screen.dart';
+import '../presentation/widgets/echo_background.dart';
+import '../presentation/widgets/signal_orb.dart';
 import '../presentation/windows/theme/echo_windows_theme.dart';
 import '../presentation/windows/windows_echo_shell.dart';
 import 'app_dependencies.dart';
@@ -10,9 +13,6 @@ import 'echo_shell.dart';
 import 'theme.dart';
 
 /// Root Flutter widget shared across Android and Windows.
-///
-/// Windows uses the dedicated atmospheric dark desktop UI under
-/// `lib/presentation/windows/`; Android remains completely unchanged.
 class EchoApp extends StatefulWidget {
   const EchoApp({super.key, required this.dependencies});
 
@@ -34,30 +34,39 @@ class _EchoAppState extends State<EchoApp> {
     final isWindows =
         widget.dependencies.activityMonitor.platform ==
         ActivityPlatform.windows;
-
-    if (isWindows) {
-      return EchoScope(
-        dependencies: widget.dependencies,
-        child: MaterialApp(
-          title: 'Echo',
-          debugShowCheckedModeBanner: false,
-          theme: EchoWindowsTheme.dark(),
-          darkTheme: EchoWindowsTheme.dark(),
-          themeMode: ThemeMode.dark,
-          home: const WindowsEchoShell(),
-        ),
-      );
-    }
+    final appController = widget.dependencies.appController;
 
     return EchoScope(
       dependencies: widget.dependencies,
       child: MaterialApp(
         title: 'Echo',
         debugShowCheckedModeBanner: false,
-        theme: EchoTheme.dark(),
-        darkTheme: EchoTheme.dark(),
+        theme: isWindows ? EchoWindowsTheme.dark() : EchoTheme.dark(),
+        darkTheme: isWindows ? EchoWindowsTheme.dark() : EchoTheme.dark(),
         themeMode: ThemeMode.dark,
-        home: const EchoShell(),
+        home: ListenableBuilder(
+          listenable: appController,
+          builder: (context, _) {
+            if (!appController.initialized) {
+              return const EchoHorizonBackground(
+                child: Scaffold(
+                  backgroundColor: Colors.transparent,
+                  body: Center(
+                    child: EchoSignalOrb(
+                      size: 86,
+                      phase: SignalOrbPhase.listening,
+                      tone: SignalOrbTone.sky,
+                    ),
+                  ),
+                ),
+              );
+            }
+            if (!appController.isSignedIn) {
+              return const AuthScreen();
+            }
+            return isWindows ? const WindowsEchoShell() : const EchoShell();
+          },
+        ),
       ),
     );
   }
