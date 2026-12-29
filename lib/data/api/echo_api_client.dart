@@ -24,10 +24,10 @@ final class EchoApiClient {
     required this._baseUrlProvider,
     this._apiTokenProvider,
     http.Client? httpClient,
-    this.healthTimeout = const Duration(seconds: 15),
-    this.defaultTimeout = const Duration(seconds: 10),
-    this.synthesisTimeout = const Duration(seconds: 20),
-    this.judgeTimeout = const Duration(seconds: 25),
+    this.healthTimeout = const Duration(seconds: 55),
+    this.defaultTimeout = const Duration(seconds: 20),
+    this.synthesisTimeout = const Duration(seconds: 45),
+    this.judgeTimeout = const Duration(seconds: 45),
     this.maxUploadBytes = 10 * 1024 * 1024,
     this.maxResponseBytes = 16 * 1024 * 1024,
   }) : _httpClient = httpClient ?? http.Client(),
@@ -181,14 +181,7 @@ final class EchoApiClient {
       request.fields['name'] = _truncate(trimmedName, 100);
     }
 
-    request.files.add(
-      http.MultipartFile.fromBytes(
-        'file',
-        audioBytes,
-        filename: filename,
-        contentType: _audioMediaType(filename),
-      ),
-    );
+    request.files.add(_audioUploadFile(filename, audioBytes));
 
     final response = await _sendMultipart(request, timeout: synthesisTimeout);
     if (response.statusCode == 201 || response.statusCode == 200) {
@@ -365,14 +358,7 @@ final class EchoApiClient {
       }
     }
     if (audioBytes != null) {
-      request.files.add(
-        http.MultipartFile.fromBytes(
-          'file',
-          audioBytes,
-          filename: filename,
-          contentType: _audioMediaType(filename),
-        ),
-      );
+      request.files.add(_audioUploadFile(filename, audioBytes));
     }
 
     final response = await _sendMultipart(request, timeout: judgeTimeout);
@@ -429,7 +415,10 @@ final class EchoApiClient {
         }
         throw mapped;
       } on EchoError catch (err) {
-        if (attempt == 0 && err.retryable && err.code != EchoErrorCode.rateLimited) {
+        if (attempt == 0 &&
+            err.retryable &&
+            err.code != EchoErrorCode.rateLimited &&
+            err.code != EchoErrorCode.providerTimeout) {
           await Future<void>.delayed(const Duration(milliseconds: 250));
           continue;
         }
@@ -480,12 +469,27 @@ final class EchoApiClient {
       }
       return await http.Response.fromStream(streamed).timeout(remaining);
     } on TimeoutException {
+      if (kDebugMode) {
+        debugPrint('[echo-api] multipart timeout ${request.url}');
+      }
       throw const EchoError(
         code: EchoErrorCode.providerTimeout,
         message: 'Backend request timed out.',
         retryable: true,
       );
-    } on http.ClientException {
+    } on http.ClientException catch (err) {
+      if (kDebugMode) {
+        debugPrint('[echo-api] multipart ClientException ${request.url}: $err');
+      }
+      throw const EchoError(
+        code: EchoErrorCode.providerUnavailable,
+        message: 'Could not reach the Echo backend.',
+        retryable: true,
+      );
+    } on Exception catch (err) {
+      if (kDebugMode) {
+        debugPrint('[echo-api] multipart error ${request.url}: $err');
+      }
       throw const EchoError(
         code: EchoErrorCode.providerUnavailable,
         message: 'Could not reach the Echo backend.',
@@ -501,12 +505,27 @@ final class EchoApiClient {
     try {
       return await send().timeout(timeout);
     } on TimeoutException {
+      if (kDebugMode) {
+        debugPrint('[echo-api] request timeout');
+      }
       throw const EchoError(
         code: EchoErrorCode.providerTimeout,
         message: 'Backend request timed out.',
         retryable: true,
       );
-    } on http.ClientException {
+    } on http.ClientException catch (err) {
+      if (kDebugMode) {
+        debugPrint('[echo-api] ClientException: $err');
+      }
+      throw const EchoError(
+        code: EchoErrorCode.providerUnavailable,
+        message: 'Could not reach the Echo backend.',
+        retryable: true,
+      );
+    } on Exception catch (err) {
+      if (kDebugMode) {
+        debugPrint('[echo-api] request error: $err');
+      }
       throw const EchoError(
         code: EchoErrorCode.providerUnavailable,
         message: 'Could not reach the Echo backend.',
@@ -554,6 +573,11 @@ final class EchoApiClient {
     }
 
     final status = response.statusCode;
+    if (kDebugMode) {
+      debugPrint(
+        '[echo-api] HTTP $status ${response.request?.url.path ?? ""}: ${serverMessage ?? ""}',
+      );
+    }
     return switch (status) {
       400 => EchoError(
         code: (serverMessage?.toLowerCase().contains('consent') ?? false)
@@ -809,18 +833,25 @@ final class EchoApiClient {
     }
   }
 
-  static http.MediaType _audioMediaType(String filename) {
+  static http.MultipartFile _audioUploadFile(
+    String filename,
+    Uint8List audioBytes,
+  ) {
     final lower = filename.trim().toLowerCase();
-    if (lower.endsWith('.webm')) return http.MediaType('audio', 'webm');
-    if (lower.endsWith('.ogg') || lower.endsWith('.opus')) {
-      return http.MediaType('audio', 'ogg');
-    }
-    if (lower.endsWith('.mp3')) return http.MediaType('audio', 'mpeg');
-    if (lower.endsWith('.m4a') || lower.endsWith('.mp4')) {
-      return http.MediaType('audio', 'mp4');
-    }
-    if (lower.endsWith('.flac')) return http.MediaType('audio', 'flac');
-    return http.MediaType('audio', 'wav');
+    final subtype = switch (lower) {
+      _ when lower.endsWith('.mp3') => 'mpeg',
+      _ when lower.endsWith('.m4a') || lower.endsWith('.mp4') => 'mp4',
+      _ when lower.endsWith('.ogg') || lower.endsWith('.opus') => 'ogg',
+      _ when lower.endsWith('.flac') => 'flac',
+      _ when lower.endsWith('.webm') => 'webm',
+      _ => 'wav',
+    };
+    return http.MultipartFile.fromBytes(
+      'file',
+      audioBytes,
+      filename: filename,
+      contentType: http.MediaType('audio', subtype),
+    );
   }
 
   static String _truncate(String value, int maxLength) =>

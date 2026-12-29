@@ -7,7 +7,6 @@ import '../../app/app_dependencies.dart';
 import '../../app/theme.dart';
 import '../../domain/interfaces/microphone_recorder.dart';
 import '../../domain/models/activity_observation.dart';
-import '../../domain/models/language_mode.dart';
 import '../../domain/models/session.dart';
 import '../../platform/fake/fake_activity_monitor.dart';
 import '../state/app_controller.dart';
@@ -18,6 +17,7 @@ import '../widgets/signal_orb.dart';
 import '../widgets/status_pill.dart';
 import '../windows/components/echo_activity_ribbon.dart';
 import '../windows/components/echo_celebration_view.dart';
+import '../windows/components/echo_language_menu.dart';
 
 class FocusScreen extends StatefulWidget {
   const FocusScreen({super.key});
@@ -287,18 +287,10 @@ class _FocusScreenState extends State<FocusScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              SizedBox(
-                width: isWide ? 460 : double.infinity,
-                child: SegmentedButton<LanguageMode>(
-                  segments: [
-                    for (final mode in LanguageMode.parityModes)
-                      ButtonSegment(value: mode, label: Text(mode.displayName)),
-                  ],
-                  selected: {app.settings.languageMode},
-                  onSelectionChanged: (selection) {
-                    app.updateLanguage(selection.first);
-                  },
-                ),
+              EchoLanguageMenu(
+                value: app.settings.languageMode,
+                onChanged: app.updateLanguage,
+                mistStyle: false,
               ),
               const SizedBox(height: 14),
               Row(

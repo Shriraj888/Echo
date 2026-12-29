@@ -1320,10 +1320,19 @@ final class EchoSessionController extends ChangeNotifier {
     if (live == null || live.state != SessionState.watching) return;
     final latest = _latestForegroundObservation ?? live.currentActivity;
     if (latest == null || latest.isExcluded) return;
-    if (live.activeGraceFor(latest, _clock.now()) != null) return;
+    final now = _clock.now();
+    if (live.activeGraceFor(latest, now) != null) return;
+    var delay = defaults.activityDebounce;
+    final cooldownUntil = live.cooldownUntil;
+    if (cooldownUntil != null && cooldownUntil.isAfter(now)) {
+      final untilCooldown = cooldownUntil.difference(now);
+      if (untilCooldown >= delay) {
+        delay = untilCooldown + const Duration(milliseconds: 50);
+      }
+    }
     _debounceTimer?.cancel();
     _debounceTimer = _scheduler.schedule(
-      defaults.activityDebounce,
+      delay,
       () => unawaited(_classifyObservation(latest)),
     );
   }
@@ -1491,6 +1500,11 @@ final class EchoSessionController extends ChangeNotifier {
             );
           } else {
             _notify();
+          }
+          if (live.activeGraceFor(observation, now) == null &&
+              _policy.isInCooldown(live, now) &&
+              !_policy.hasReachedCallLimit(live)) {
+            _scheduleCurrentActivityRecheck();
           }
           return;
         }

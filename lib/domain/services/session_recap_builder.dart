@@ -5,14 +5,14 @@ final class SessionRecapBuilder {
   const SessionRecapBuilder();
 
   SessionRecap build(Session session, {required DateTime endedAt}) {
-    final wallDuration = endedAt.isAfter(session.startedAt)
+    final rawElapsed = endedAt.isAfter(session.startedAt)
         ? endedAt.difference(session.startedAt)
         : Duration.zero;
-    final nonFocusDuration =
+    final excluded =
         session.counters.totalPausedDuration +
         session.counters.totalInterruption;
-    final actualDuration = wallDuration > nonFocusDuration
-        ? wallDuration - nonFocusDuration
+    final actualDuration = rawElapsed > excluded
+        ? rawElapsed - excluded
         : Duration.zero;
     final graceTotal = session.graceRecords.fold<Duration>(
       Duration.zero,

@@ -29,6 +29,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('What are you working on?'), findsOneWidget);
 
+    await tester.scrollUntilVisible(
+      find.text('Language mode'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('English (India)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tamil'), findsOneWidget);
+    await tester.tap(find.text('Tamil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tamil'), findsOneWidget);
+
     await tester.tap(find.text('Voice'));
     await tester.pumpAndSettle();
     expect(find.text('Voice & language'), findsOneWidget);
@@ -46,6 +58,29 @@ void main() {
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('Android Usage Access (simulated)'), findsOneWidget);
+    expect(find.text('Backend base URL'), findsNothing);
+    expect(find.text('Windows Settings'), findsNothing);
+
+    await tester.scrollUntilVisible(
+      find.text('Excluded apps'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Phone'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Developer mode'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Developer mode'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Backend base URL'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Backend base URL'), findsOneWidget);
   });
 
   testWidgets('renders Windows atmospheric UI shell for Windows desktop', (

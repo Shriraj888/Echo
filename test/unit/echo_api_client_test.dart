@@ -501,5 +501,48 @@ void main() {
         ),
       );
     });
+
+    test('checkHealth does not double-wait after timeout and maps socket/TLS exceptions', () async {
+      var calls = 0;
+      final timeoutClient = EchoApiClient(
+        baseUrlProvider: () => 'https://backend-echo-2z00.onrender.com',
+        healthTimeout: const Duration(milliseconds: 20),
+        httpClient: MockClient((_) async {
+          calls++;
+          await Future<void>.delayed(const Duration(milliseconds: 80));
+          return http.Response('{"ok":true}', 200);
+        }),
+      );
+      addTearDown(timeoutClient.dispose);
+
+      await expectLater(
+        timeoutClient.checkHealth,
+        throwsA(
+          isA<EchoError>().having(
+            (e) => e.code,
+            'code',
+            EchoErrorCode.providerTimeout,
+          ),
+        ),
+      );
+      expect(calls, 1);
+
+      final socketClient = EchoApiClient(
+        baseUrlProvider: () => 'https://backend-echo-2z00.onrender.com',
+        httpClient: MockClient((_) => Future.error(Exception('TLS handshake'))),
+      );
+      addTearDown(socketClient.dispose);
+
+      await expectLater(
+        socketClient.checkHealth,
+        throwsA(
+          isA<EchoError>().having(
+            (e) => e.code,
+            'code',
+            EchoErrorCode.providerUnavailable,
+          ),
+        ),
+      );
+    });
   });
 }

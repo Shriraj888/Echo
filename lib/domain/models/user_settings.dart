@@ -14,6 +14,7 @@ final class UserSettings {
     this.retainHistory = true,
     this.microphoneEnabled = true,
     this.onboardingCompleted = false,
+    this.developerMode = false,
     this.protectedAppRequests = const [],
   });
 
@@ -25,6 +26,7 @@ final class UserSettings {
   final bool retainHistory;
   final bool microphoneEnabled;
   final bool onboardingCompleted;
+  final bool developerMode;
   final List<ProtectedAppRequest> protectedAppRequests;
 
   UserSettings copyWith({
@@ -36,6 +38,7 @@ final class UserSettings {
     bool? retainHistory,
     bool? microphoneEnabled,
     bool? onboardingCompleted,
+    bool? developerMode,
     List<ProtectedAppRequest>? protectedAppRequests,
   }) {
     return UserSettings(
@@ -48,6 +51,7 @@ final class UserSettings {
       retainHistory: retainHistory ?? this.retainHistory,
       microphoneEnabled: microphoneEnabled ?? this.microphoneEnabled,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
+      developerMode: developerMode ?? this.developerMode,
       protectedAppRequests: protectedAppRequests ?? this.protectedAppRequests,
     );
   }
@@ -61,6 +65,7 @@ final class UserSettings {
     'retainHistory': retainHistory,
     'microphoneEnabled': microphoneEnabled,
     'onboardingCompleted': onboardingCompleted,
+    'developerMode': developerMode,
     'protectedAppRequests': [
       for (final request in protectedAppRequests) request.toJson(),
     ],
@@ -106,6 +111,7 @@ final class UserSettings {
       retainHistory: json['retainHistory'] as bool? ?? true,
       microphoneEnabled: json['microphoneEnabled'] as bool? ?? true,
       onboardingCompleted: json['onboardingCompleted'] as bool? ?? false,
+      developerMode: json['developerMode'] == true,
       protectedAppRequests: List<ProtectedAppRequest>.unmodifiable(requests),
     );
   }

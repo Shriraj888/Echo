@@ -61,6 +61,7 @@ void main() {
         retainHistory: false,
         microphoneEnabled: false,
         onboardingCompleted: true,
+        developerMode: true,
       );
       await writer.save(saved);
 
@@ -73,6 +74,7 @@ void main() {
       expect(loaded.retainHistory, isFalse);
       expect(loaded.microphoneEnabled, isFalse);
       expect(loaded.onboardingCompleted, isTrue);
+      expect(loaded.developerMode, isTrue);
 
       await reader.clear();
       final reset = await SharedPreferencesSettingsStore().load();
@@ -80,6 +82,7 @@ void main() {
       expect(reset.languageMode, LanguageMode.enIn);
       expect(reset.backendBaseUrl, 'https://backend-echo-2z00.onrender.com');
       expect(reset.onboardingCompleted, isFalse);
+      expect(reset.developerMode, isFalse);
     });
 
     test('falls back to defaults on corrupt or wrong-typed JSON', () async {

@@ -26,7 +26,7 @@ import 'echo_status_badge.dart';
       recap.driftingObservations;
   final focusPct = totalObs > 0
       ? (recap.onTaskObservations / totalObs * 100).round().clamp(0, 100)
-      : null;
+      : (completed ? null : 0);
 
   EchoCelebrationTier tier;
   if (completed &&

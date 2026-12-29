@@ -11,25 +11,8 @@ import '../widgets/echo_ui_parts.dart';
 import '../widgets/section_card.dart';
 import '../widgets/signal_orb.dart';
 import '../widgets/status_pill.dart';
-
-/// Expressive ~12–15s conversational passages aligned with Echo's setup studio.
-const Map<LanguageMode, List<String>> _kPassages = {
-  LanguageMode.enIn: [
-    'Hey, it’s me calling from three hours ahead. Quick question… did you actually finish what we planned, or did one more video win again? Tell me honestly how this helps our work. Otherwise, take a breath, close it, and let’s keep moving!',
-    'Whoa, hold on a second. You promised yourself you’d wrap this up before checking anything else, remember? So tell me right now, what are we actually doing here? If it matters, prove it. If not, shut the tab and get back on track.',
-    'Alright, be honest with me for ten seconds. Is this page helping you ship today, or are you just stalling because the hard part feels annoying? I already know the answer… close the detour, take one deep breath, and finish strong.',
-  ],
-  LanguageMode.hiIn: [
-    'अरे, मैं तीन घंटे बाद से बोल रहा हूँ। एक सीधा सवाल… क्या वो काम सच में पूरा हुआ, या फिर बस एक वीडियो जीत गया? सच बताओ, यह कैसे मदद कर रहा है? वरना एक गहरी साँस लो, इसे बंद करो, और आगे बढ़ो!',
-    'रुको ज़रा, एक सेकंड के लिए सोचो। तुमने खुद से वादा किया था कि पहले काम खत्म करोगे, याद है? तो अब साफ बताओ, यहाँ क्या चल रहा है? अगर ज़रूरी है, तो समझाओ। वरना बंद करो और काम पर वापस आओ।',
-    'ठीक है, दस सेकंड के लिए बिल्कुल सच बोलो। क्या यह पेज तुम्हारे काम में मदद कर रहा है, या फिर मुश्किल हिस्से से बचने का बस एक बहाना है? जवाब मुझे पता है… इसे बंद करो और ध्यान से पूरा करो।',
-  ],
-  LanguageMode.hinglish: [
-    'अरे यार, मैं तुम्हारा future self हूँ, three hours आगे से। Quick check… क्या वो task सच में finish हुआ, या फिर एक और video जीत गया? Honestly बताओ, ये कैसे help कर रहा है, वरना close करो और focus पे वापस आओ!',
-    'रुको एक second, खुद से किया promise याद है? पहले main work खत्म करना था, फिर scrolling करनी थी। तो बताओ, अभी यहाँ actually क्या चल रहा है? Solid reason है तो explain करो, वरना बंद करो!',
-    'ठीक है, दस second के लिए बिल्कुल honest हो जाओ। क्या ये page तुम्हारा goal पूरा करने में help कर रहा है, या बस hard part से बचने का एक smooth excuse है? Answer मुझे पता है… deep breath लो और finish strong!',
-  ],
-};
+import '../windows/components/echo_language_menu.dart';
+import '../windows/components/echo_word_follower.dart';
 
 enum _VoiceStudioTab { clone, defaults }
 
@@ -84,7 +67,9 @@ class _VoiceScreenState extends State<VoiceScreen> {
   }
 
   void _shuffleScript(LanguageMode mode) {
-    final list = _kPassages[mode] ?? _kPassages[LanguageMode.enIn]!;
+    final list =
+        kEchoTeleprompterPassages[mode] ??
+        kEchoTeleprompterPassages[LanguageMode.enIn]!;
     setState(() {
       _passageIndex = (_passageIndex + 1) % list.length;
     });
@@ -103,7 +88,8 @@ class _VoiceScreenState extends State<VoiceScreen> {
     _syncRecordTimer(app.recordingVoiceSample);
 
     final passages =
-        _kPassages[settings.languageMode] ?? _kPassages[LanguageMode.enIn]!;
+        kEchoTeleprompterPassages[settings.languageMode] ??
+        kEchoTeleprompterPassages[LanguageMode.enIn]!;
     final activePassage = passages[_passageIndex % passages.length];
 
     final hasClone = profile.voiceId != null && profile.voiceId!.isNotEmpty;
@@ -365,22 +351,15 @@ class _VoiceScreenState extends State<VoiceScreen> {
                   const SizedBox(height: 24),
 
                   // Spoken language selector
-                  SizedBox(
-                    width: isWide ? 460 : double.infinity,
-                    child: SegmentedButton<LanguageMode>(
-                      segments: [
-                        for (final mode in LanguageMode.parityModes)
-                          ButtonSegment(
-                            value: mode,
-                            label: Text(mode.displayName),
-                          ),
-                      ],
-                      selected: {settings.languageMode},
-                      onSelectionChanged: (selection) {
-                        app.updateLanguage(selection.first);
-                        setState(() => _passageIndex = 0);
-                      },
-                    ),
+                  EchoLanguageMenu(
+                    value: settings.languageMode,
+                    enabled:
+                        !app.recordingVoiceSample && !app.uploadingVoiceClone,
+                    mistStyle: false,
+                    onChanged: (mode) {
+                      app.updateLanguage(mode);
+                      setState(() => _passageIndex = 0);
+                    },
                   ),
                   const SizedBox(height: 18),
 
@@ -556,21 +535,12 @@ class _VoiceScreenState extends State<VoiceScreen> {
                   const SizedBox(height: 28),
                 ] else ...[
                   const SizedBox(height: 12),
-                  SizedBox(
-                    width: isWide ? 460 : double.infinity,
-                    child: SegmentedButton<LanguageMode>(
-                      segments: [
-                        for (final mode in LanguageMode.parityModes)
-                          ButtonSegment(
-                            value: mode,
-                            label: Text(mode.displayName),
-                          ),
-                      ],
-                      selected: {settings.languageMode},
-                      onSelectionChanged: (selection) {
-                        app.updateLanguage(selection.first);
-                      },
-                    ),
+                  EchoLanguageMenu(
+                    value: settings.languageMode,
+                    enabled:
+                        !app.recordingVoiceSample && !app.uploadingVoiceClone,
+                    mistStyle: false,
+                    onChanged: app.updateLanguage,
                   ),
                   const SizedBox(height: 20),
                 ],
