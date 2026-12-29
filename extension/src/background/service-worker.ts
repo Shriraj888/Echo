@@ -5,6 +5,7 @@ import {
   logoutApi,
   pullSyncStateApi,
   signupApi,
+  updateSyncSettingsApi,
 } from "../lib/api";
 import { CONFIG } from "../lib/config";
 import {
@@ -18,7 +19,8 @@ import {
 } from "../lib/storage";
 import {
   hasConfiguredVoice,
-  isLanguageCode,
+  mergeSyncedSettingsIntoProfile,
+  toSyncVoiceProfile,
   type Profile,
   type RuntimeMessage,
   type SuspectState,
@@ -127,11 +129,11 @@ async function pullSyncState(options: { forceFull?: boolean } = {}): Promise<{
       syncStatus: "synced",
     };
 
-    // Only apply allowlisted languageMode when server provides settings.
+    // Apply allowlisted languageMode and voiceProfile when server provides settings.
     if (snapshot.unchanged !== true && snapshot.settings) {
-      const lang = snapshot.settings.languageMode;
-      if (isLanguageCode(lang) && fresh.profile.language !== lang) {
-        patch.profile = { ...fresh.profile, language: lang };
+      const nextProfile = mergeSyncedSettingsIntoProfile(fresh.profile, snapshot.settings);
+      if (nextProfile) {
+        patch.profile = nextProfile;
       }
     }
 
@@ -161,6 +163,42 @@ async function pullSyncState(options: { forceFull?: boolean } = {}): Promise<{
       },
     });
     return { ok: false, reason: message };
+  }
+}
+
+async function pushVoiceProfileToSync(profile: Profile): Promise<void> {
+  const epoch = authEpoch;
+  const initial = await getAllStorage();
+  const auth = initial.auth;
+  if (!auth || auth.authPaused) return;
+
+  try {
+    const res = await updateSyncSettingsApi({
+      voiceProfile: toSyncVoiceProfile(profile),
+    });
+    if (epoch !== authEpoch || res.settingsRevision === undefined) return;
+    const latest = await getAllStorage();
+    if (!latest.auth || latest.auth.user.id !== auth.user.id) return;
+    const nextRev = Math.max(latest.syncMeta.settingsRevision, res.settingsRevision);
+    if (nextRev !== latest.syncMeta.settingsRevision) {
+      await setStorage({
+        syncMeta: { ...latest.syncMeta, settingsRevision: nextRev },
+      });
+    }
+  } catch (err) {
+    if (epoch !== authEpoch) return;
+    const isAuthError = err instanceof ApiError && err.status === 401;
+    if (isAuthError) {
+      const latest = await getAllStorage();
+      if (latest.auth && latest.auth.user.id === auth.user.id) {
+        await setStorage({
+          auth: { ...latest.auth, authPaused: true },
+          syncStatus: "authPaused",
+        });
+      }
+      return;
+    }
+    console.warn("[echo] Could not push voiceProfile to sync settings", err);
   }
 }
 
@@ -884,13 +922,21 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
         sendResponse({ ok: true });
         return;
       }
+      case "VOICE_UPDATED": {
+        const current = (await getAllStorage()).profile;
+        await pushVoiceProfileToSync(current);
+        sendResponse({ ok: true });
+        return;
+      }
       case "VOICE_DELETED": {
+        let nextProfile: Profile = {};
         if (message.onlyClone) {
           const current = (await getAllStorage()).profile;
           const next = { ...current };
           delete next.voiceId;
           delete next.consentAt;
           delete next.pendingDeleteVoiceId;
+          nextProfile = next;
           await saveProfile(next);
           if (!hasConfiguredVoice(next)) {
             clearPendingTimers();
@@ -901,6 +947,7 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
           await saveProfile({});
           await endSession();
         }
+        await pushVoiceProfileToSync(nextProfile);
         sendResponse({ ok: true });
         return;
       }

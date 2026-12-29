@@ -138,6 +138,10 @@ export type HealthStatus = {
   capabilities: string[];
 };
 
+export type SyncVoiceProfile =
+  | { source: "clone"; voiceId: string }
+  | { source: "bulbul"; speakerId: string; displayName?: string };
+
 export type SyncSettings = {
   defaultDurationMinutes?: number;
   languageMode?: LanguageCode;
@@ -215,6 +219,80 @@ export function resolveVoice(profile?: Profile | null): ActiveVoice | null {
 
 export function hasConfiguredVoice(profile?: Profile | null): boolean {
   return resolveVoice(profile) !== null;
+}
+
+export function toSyncVoiceProfile(profile?: Profile | null): SyncVoiceProfile | null {
+  const active = resolveVoice(profile);
+  if (!active) return null;
+  if (active.source === "clone") {
+    return { source: "clone", voiceId: active.voiceId };
+  }
+  const speakerName = active.speakerName?.trim();
+  return {
+    source: "bulbul",
+    speakerId: active.speaker,
+    ...(speakerName ? { displayName: speakerName } : {}),
+  };
+}
+
+/**
+ * Applies synced server settings (languageMode and voiceProfile) onto the local
+ * profile, returning null when nothing changed so callers avoid redundant writes.
+ */
+export function mergeSyncedSettingsIntoProfile(
+  current: Profile,
+  settings: SyncSettings
+): Profile | null {
+  let next: Profile = { ...current };
+  let changed = false;
+
+  const lang = settings.languageMode;
+  if (isLanguageCode(lang) && next.language !== lang) {
+    next.language = lang;
+    changed = true;
+  }
+
+  const vp = settings.voiceProfile;
+  if (vp && typeof vp === "object" && !Array.isArray(vp)) {
+    const source = vp.source === "clone" || vp.source === "bulbul" ? vp.source : undefined;
+    const voiceId =
+      typeof vp.voiceId === "string" && vp.voiceId.trim() ? vp.voiceId.trim() : undefined;
+    const speaker =
+      typeof vp.speakerId === "string" && vp.speakerId.trim() ? vp.speakerId.trim() : undefined;
+    const speakerName =
+      typeof vp.displayName === "string" && vp.displayName.trim()
+        ? vp.displayName.trim()
+        : undefined;
+
+    if (source === "clone" && voiceId) {
+      if (next.voiceSource !== "clone" || next.voiceId !== voiceId) {
+        next = { ...next, voiceSource: "clone", voiceId };
+        changed = true;
+      }
+    } else if (source === "bulbul" && speaker) {
+      const nextSpeakerName =
+        speakerName !== undefined
+          ? speakerName
+          : next.speaker === speaker
+            ? next.speakerName
+            : undefined;
+      if (
+        next.voiceSource !== "bulbul" ||
+        next.speaker !== speaker ||
+        next.speakerName !== nextSpeakerName
+      ) {
+        next = { ...next, voiceSource: "bulbul", speaker };
+        if (nextSpeakerName !== undefined) {
+          next.speakerName = nextSpeakerName;
+        } else {
+          delete next.speakerName;
+        }
+        changed = true;
+      }
+    }
+  }
+
+  return changed ? next : null;
 }
 
 export type AppState =
@@ -362,5 +440,6 @@ export type RuntimeMessage =
   | { type: "CALL_FINISH_ACCEPT"; callId: string }
   | { type: "CALL_EXECUTE_REJECT"; callId: string }
   | { type: "DISMISS_CELEBRATION" }
+  | { type: "VOICE_UPDATED" }
   | { type: "VOICE_DELETED"; onlyClone?: boolean }
   | { type: "VOICE_DELETE_FAILED"; voiceId: string; onlyClone?: boolean };

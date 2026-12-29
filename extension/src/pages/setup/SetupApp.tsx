@@ -35,6 +35,7 @@ import {
   type BulbulVoiceOption,
   type LanguageCode,
   type Profile,
+  type RuntimeMessage,
   type VoiceSource,
 } from "../../lib/types";
 import { base64ToBlobUrl, prepareStudioVoiceWav, type VoiceAudioStats } from "../../lib/wav";
@@ -662,6 +663,9 @@ function SetupAppInner() {
       await saveProfile(nextProfile);
       setExistingProfile(nextProfile);
       setSaved(true);
+      void chrome.runtime
+        .sendMessage({ type: "VOICE_UPDATED" } satisfies RuntimeMessage)
+        .catch(() => {});
       stopBulbulPreview();
       scheduleAutoClose();
     } catch (err) {
@@ -1118,6 +1122,9 @@ function SetupAppInner() {
       await saveProfile(nextProfile);
       setExistingProfile(nextProfile);
       setSaved(true);
+      void chrome.runtime
+        .sendMessage({ type: "VOICE_UPDATED" } satisfies RuntimeMessage)
+        .catch(() => {});
       setRecordedBlob(null);
       setPreviewPlaying(false);
       stopAllTracking();

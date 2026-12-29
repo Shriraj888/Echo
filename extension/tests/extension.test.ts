@@ -45,6 +45,9 @@ import {
 import { computeSummaryMetrics, formatDurationShort } from "../src/lib/summary";
 import {
   LANGUAGE_OPTIONS,
+  mergeSyncedSettingsIntoProfile,
+  resolveVoice,
+  toSyncVoiceProfile,
   type ActiveCall,
   type ClassifyCacheEntry,
   type LanguageCode,
@@ -1245,5 +1248,103 @@ describe("auth & sync helpers", () => {
     assert.equal(out.length, 2);
     assert.equal(out[0]?.sessionId, "s2");
     assert.equal(out[1]?.task, "Updated s1");
+  });
+
+  test("mergeSyncedSettingsIntoProfile maps clone and bulbul voiceProfile and skips no-op polls", () => {
+    const fromEmptyClone = mergeSyncedSettingsIntoProfile(
+      {},
+      {
+        languageMode: "hi-IN",
+        voiceProfile: { source: "clone", voiceId: "  vc_123  " },
+      }
+    );
+    assert.deepEqual(fromEmptyClone, {
+      language: "hi-IN",
+      voiceSource: "clone",
+      voiceId: "vc_123",
+    });
+
+    // Polling the exact same values returns null so storage is not rewritten.
+    assert.equal(
+      mergeSyncedSettingsIntoProfile(fromEmptyClone!, {
+        languageMode: "hi-IN",
+        voiceProfile: { source: "clone", voiceId: "vc_123" },
+      }),
+      null
+    );
+
+    // Switching clone -> bulbul overrides active voice while keeping saved voiceId.
+    const toBulbul = mergeSyncedSettingsIntoProfile(fromEmptyClone!, {
+      voiceProfile: { source: "bulbul", speakerId: " priya ", displayName: " Priya " },
+    });
+    assert.deepEqual(toBulbul, {
+      language: "hi-IN",
+      voiceSource: "bulbul",
+      voiceId: "vc_123",
+      speaker: "priya",
+      speakerName: "Priya",
+    });
+    assert.deepEqual(resolveVoice(toBulbul), {
+      source: "bulbul",
+      speaker: "priya",
+      speakerName: "Priya",
+    });
+
+    // Identical bulbul poll is a no-op.
+    assert.equal(
+      mergeSyncedSettingsIntoProfile(toBulbul!, {
+        voiceProfile: { source: "bulbul", speakerId: "priya", displayName: "Priya" },
+      }),
+      null
+    );
+
+    // Switching to another bulbul speaker without displayName clears stale speakerName.
+    const toOtherBulbul = mergeSyncedSettingsIntoProfile(toBulbul!, {
+      voiceProfile: { source: "bulbul", speakerId: "shubh" },
+    });
+    assert.deepEqual(toOtherBulbul, {
+      language: "hi-IN",
+      voiceSource: "bulbul",
+      voiceId: "vc_123",
+      speaker: "shubh",
+    });
+
+    // Switching back to clone restores voiceSource: "clone".
+    const backToClone = mergeSyncedSettingsIntoProfile(toOtherBulbul!, {
+      voiceProfile: { source: "clone", voiceId: "vc_456" },
+    });
+    assert.equal(backToClone?.voiceSource, "clone");
+    assert.equal(backToClone?.voiceId, "vc_456");
+    assert.deepEqual(resolveVoice(backToClone), { source: "clone", voiceId: "vc_456" });
+
+    // Null or malformed voiceProfile does not wipe local voice.
+    assert.equal(mergeSyncedSettingsIntoProfile(backToClone!, { voiceProfile: null }), null);
+    assert.equal(
+      mergeSyncedSettingsIntoProfile(backToClone!, {
+        voiceProfile: { source: "clone", voiceId: "   " },
+      }),
+      null
+    );
+  });
+
+  test("toSyncVoiceProfile serializes clone, bulbul, and empty profiles", () => {
+    assert.deepEqual(toSyncVoiceProfile({ voiceSource: "clone", voiceId: "vc_1" }), {
+      source: "clone",
+      voiceId: "vc_1",
+    });
+    assert.deepEqual(
+      toSyncVoiceProfile({
+        voiceSource: "bulbul",
+        voiceId: "vc_old",
+        speaker: "priya",
+        speakerName: "Priya",
+      }),
+      { source: "bulbul", speakerId: "priya", displayName: "Priya" }
+    );
+    assert.deepEqual(toSyncVoiceProfile({ voiceSource: "bulbul", speaker: "shubh" }), {
+      source: "bulbul",
+      speakerId: "shubh",
+    });
+    assert.equal(toSyncVoiceProfile({}), null);
   });
 });

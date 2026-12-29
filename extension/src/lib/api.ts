@@ -10,6 +10,7 @@ import type {
   LanguageCode,
   SpokenLine,
   SyncAuthState,
+  SyncSettings,
   SyncStateSnapshot,
   TabContext,
   TabLabel,
@@ -469,6 +470,34 @@ export async function pullSyncStateApi(params: {
     throw await parseError(res, "Could not sync account state");
   }
   return parseSyncSnapshot(await res.json());
+}
+
+export async function updateSyncSettingsApi(
+  patch: Partial<Pick<SyncSettings, "languageMode" | "voiceProfile">>
+): Promise<{ settingsRevision?: number }> {
+  const res = await apiFetch(
+    "/api/sync/settings",
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    },
+    { timeoutMs: CONFIG.timeouts.sync, includeAuth: true }
+  );
+  if (!res.ok) {
+    throw await parseError(res, "Could not update account settings");
+  }
+  if (res.status === 204) {
+    return {};
+  }
+  try {
+    const json = (await res.json()) as { settingsRevision?: unknown };
+    return typeof json?.settingsRevision === "number" && Number.isFinite(json.settingsRevision)
+      ? { settingsRevision: json.settingsRevision }
+      : {};
+  } catch {
+    return {};
+  }
 }
 
 export async function createVoiceApi(params: {
