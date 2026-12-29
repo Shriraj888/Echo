@@ -59,15 +59,19 @@ class StatusPill extends StatelessWidget {
             else
               Icon(icon, size: 13.5, color: fg),
             const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontFamily: EchoPalette.displayFamily,
-                color: fg,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.05,
-                height: 1.1,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: EchoPalette.displayFamily,
+                  color: fg,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.05,
+                  height: 1.1,
+                ),
               ),
             ),
           ],

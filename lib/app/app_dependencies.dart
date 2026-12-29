@@ -12,6 +12,7 @@ import '../data/storage/in_memory_session_store.dart';
 import '../data/storage/in_memory_settings_store.dart';
 import '../data/storage/shared_preferences_session_store.dart';
 import '../data/storage/shared_preferences_settings_store.dart';
+import '../data/storage/synced_session_store.dart';
 import '../domain/interfaces/activity_classifier.dart';
 import '../domain/interfaces/activity_monitor.dart';
 import '../domain/interfaces/audio_player_gateway.dart';
@@ -117,6 +118,8 @@ final class AppDependencies {
         apiClientOverride ??
         EchoApiClient(
           baseUrlProvider: () => appController.settings.backendBaseUrl,
+          apiTokenProvider: () =>
+              appController.isSyncAuthPaused ? null : appController.authToken,
         );
     final liveClassifier = EchoApiActivityClassifier(
       client: apiClient,
@@ -257,11 +260,12 @@ final class AppDependencies {
     final SettingsStore settingsStore = usePersistentStorage
         ? SharedPreferencesSettingsStore()
         : InMemorySettingsStore();
-    final SessionStore sessionStore = usePersistentStorage
+    final SessionStore localSessionStore = usePersistentStorage
         ? SharedPreferencesSessionStore(
             shouldPersistRecaps: () => appController.settings.retainHistory,
           )
         : InMemorySessionStore();
+    final sessionStore = SyncedSessionStore(local: localSessionStore);
 
     sessionController = EchoSessionController(
       activityMonitor: monitor,
@@ -290,6 +294,9 @@ final class AppDependencies {
       onStopAudio: () {
         unawaited(audioPlayer.stop());
       },
+      shouldSyncNewSession: () => appController.isSyncActive,
+      localDeviceIdProvider: () => appController.deviceId,
+      onClaimCallLock: (snapshot) => appController.claimCallLock(snapshot),
       onInterventionTriggered: (PendingIntervention intervention) {
         if (intervention.type == InterventionType.tabClose &&
             monitor is WindowsBridgeController) {
@@ -310,6 +317,13 @@ final class AppDependencies {
         required int durationMinutes,
         required String language,
       }) async {
+        if (appController.authBusy) {
+          return (
+            ok: false,
+            sessionId: null,
+            error: 'Wait for account sign-in to finish before starting a session.',
+          );
+        }
         final mode = LanguageMode.fromApiCode(language);
         final ok = await sessionController.startSession(
           SessionConfig(
@@ -500,6 +514,7 @@ final class AppDependencies {
       audioPlayer: audioPlayer,
       microphoneRecorder: micRecorder,
       protectedAppPolicy: protectedAppPolicy,
+      usePersistentAuth: usePersistentStorage,
     );
 
     return AppDependencies(
@@ -527,9 +542,9 @@ final class AppDependencies {
 
   Future<void> dispose() async {
     _onDispose?.call();
+    apiClient.dispose();
     sessionController.dispose();
     appController.dispose();
-    apiClient.dispose();
     if (ownsMonitorLifecycle) {
       if (activityMonitor is FakeActivityMonitor) {
         await (activityMonitor as FakeActivityMonitor).dispose();

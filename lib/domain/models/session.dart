@@ -467,6 +467,9 @@ final class Session {
     this.breakUsed = false,
     this.isOnBreak = false,
     this.breakEndsAt,
+    this.pausedAt,
+    this.syncEnabled = false,
+    this.activeCallDeviceId,
     this.previousExcuses = const [],
     this.graceRecords = const [],
     this.cooldownUntil,
@@ -502,6 +505,9 @@ final class Session {
   final bool breakUsed;
   final bool isOnBreak;
   final DateTime? breakEndsAt;
+  final DateTime? pausedAt;
+  final bool syncEnabled;
+  final String? activeCallDeviceId;
 
   final List<ExcuseHistoryItem> previousExcuses;
   final List<GraceRecord> graceRecords;
@@ -553,6 +559,11 @@ final class Session {
     bool? isOnBreak,
     DateTime? breakEndsAt,
     bool clearBreakEndsAt = false,
+    DateTime? pausedAt,
+    bool clearPausedAt = false,
+    bool? syncEnabled,
+    String? activeCallDeviceId,
+    bool clearActiveCallDeviceId = false,
     List<ExcuseHistoryItem>? previousExcuses,
     List<GraceRecord>? graceRecords,
     DateTime? cooldownUntil,
@@ -597,6 +608,11 @@ final class Session {
       breakUsed: breakUsed ?? this.breakUsed,
       isOnBreak: isOnBreak ?? this.isOnBreak,
       breakEndsAt: clearBreakEndsAt ? null : (breakEndsAt ?? this.breakEndsAt),
+      pausedAt: clearPausedAt ? null : (pausedAt ?? this.pausedAt),
+      syncEnabled: syncEnabled ?? this.syncEnabled,
+      activeCallDeviceId: clearActiveCallDeviceId
+          ? null
+          : (activeCallDeviceId ?? this.activeCallDeviceId),
       previousExcuses: previousExcuses ?? this.previousExcuses,
       graceRecords: graceRecords ?? this.graceRecords,
       cooldownUntil: clearCooldownUntil
@@ -650,6 +666,9 @@ final class Session {
     'breakUsed': breakUsed,
     'isOnBreak': isOnBreak,
     'breakEndsAt': breakEndsAt?.toUtc().toIso8601String(),
+    'pausedAt': pausedAt?.toUtc().toIso8601String(),
+    'syncEnabled': syncEnabled,
+    'activeCallDeviceId': activeCallDeviceId,
     'hadActivePenalty': state.isInCall || state == SessionState.closing,
     'cooldownUntil': cooldownUntil?.toUtc().toIso8601String(),
     'lastProcessedEventId': lastProcessedEventId,
@@ -751,6 +770,12 @@ final class Session {
       breakUsed: json['breakUsed'] == true,
       isOnBreak: json['isOnBreak'] == true,
       breakEndsAt: DateTime.tryParse((json['breakEndsAt'] as String?) ?? ''),
+      pausedAt: DateTime.tryParse((json['pausedAt'] as String?) ?? ''),
+      syncEnabled: json['syncEnabled'] == true,
+      activeCallDeviceId: () {
+        final raw = (json['activeCallDeviceId'] as String?)?.trim();
+        return (raw == null || raw.isEmpty) ? null : raw;
+      }(),
       cooldownUntil:
           DateTime.tryParse((json['cooldownUntil'] as String?) ?? '') ??
           (hadPenalty

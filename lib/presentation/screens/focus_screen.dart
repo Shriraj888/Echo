@@ -583,6 +583,55 @@ class _ActiveSessionView extends StatelessWidget {
                     label: session.voiceProfile.displayName,
                     tone: EchoTileTone.sky,
                   ),
+                  if (session.syncEnabled)
+                    () {
+                      final remoteCall =
+                          session.state != SessionState.paused &&
+                          deps.appController.isCallActiveOnOtherDevice;
+                      final localCall =
+                          deps.appController.isCallActiveOnThisDevice;
+                      final syncStatus = deps.appController.syncStatus;
+                      final (icon, label, tone) = remoteCall
+                          ? (
+                              Icons.phone_in_talk_rounded,
+                              'Call on ${deps.appController.remoteCallOwnerLabel}',
+                              EchoTileTone.coral,
+                            )
+                          : localCall
+                          ? (
+                              Icons.phone_in_talk_rounded,
+                              'Call on this device',
+                              EchoTileTone.sky,
+                            )
+                          : switch (syncStatus) {
+                              EchoSyncStatus.synced => (
+                                Icons.cloud_done_outlined,
+                                'Synced',
+                                EchoTileTone.aqua,
+                              ),
+                              EchoSyncStatus.syncing => (
+                                Icons.sync_rounded,
+                                'Syncing…',
+                                EchoTileTone.sky,
+                              ),
+                              EchoSyncStatus.offline => (
+                                Icons.cloud_off_outlined,
+                                'Offline — local',
+                                EchoTileTone.coral,
+                              ),
+                              EchoSyncStatus.authPaused => (
+                                Icons.lock_clock_outlined,
+                                'Auth paused',
+                                EchoTileTone.coral,
+                              ),
+                              EchoSyncStatus.local => (
+                                Icons.cloud_off_outlined,
+                                'Local only',
+                                EchoTileTone.muted,
+                              ),
+                            };
+                      return EchoMetaChip(icon: icon, label: label, tone: tone);
+                    }(),
                 ],
               ),
               if (session.suspectUntil != null &&
@@ -648,6 +697,17 @@ class _ActiveSessionView extends StatelessWidget {
                   ),
                 ),
               ),
+              if (session.state != SessionState.paused &&
+                  deps.appController.isCallActiveOnOtherDevice) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'A check-in call is active on ${deps.appController.remoteCallOwnerLabel}. Pause and break are disabled until it finishes.',
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: EchoPalette.coralText,
+                  ),
+                ),
+              ],
               const SizedBox(height: 18),
               Wrap(
                 alignment: WrapAlignment.center,
@@ -663,7 +723,9 @@ class _ActiveSessionView extends StatelessWidget {
                     )
                   else
                     OutlinedButton.icon(
-                      onPressed: controller.pause,
+                      onPressed: deps.appController.isCallActiveOnOtherDevice
+                          ? null
+                          : controller.pause,
                       icon: const Icon(Icons.pause_rounded, size: 19),
                       label: const Text('Pause'),
                     ),
@@ -671,7 +733,8 @@ class _ActiveSessionView extends StatelessWidget {
                     onPressed:
                         session.breakUsed ||
                             session.state == SessionState.paused ||
-                            session.state == SessionState.interrupted
+                            session.state == SessionState.interrupted ||
+                            deps.appController.isCallActiveOnOtherDevice
                         ? null
                         : controller.takeBreak,
                     icon: const Icon(Icons.coffee_outlined, size: 18),

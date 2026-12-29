@@ -21,6 +21,7 @@ final class InMemorySessionStore implements SessionStore {
 
   @override
   Future<void> saveRecap(SessionRecap recap) async {
+    _recaps.removeWhere((item) => item.sessionId == recap.sessionId);
     _recaps.insert(0, recap);
   }
 

@@ -478,6 +478,62 @@ class _ActiveFocusStage extends StatelessWidget {
                         session.state == SessionState.suspect ||
                         session.state == SessionState.closing,
                   ),
+                  if (session.syncEnabled) ...[
+                    const SizedBox(height: 6),
+                    () {
+                      final remoteCall =
+                          session.state != SessionState.paused &&
+                          deps.appController.isCallActiveOnOtherDevice;
+                      final localCall =
+                          deps.appController.isCallActiveOnThisDevice;
+                      final syncStatus = deps.appController.syncStatus;
+                      final (label, icon, tone) = remoteCall
+                          ? (
+                              'Call on ${deps.appController.remoteCallOwnerLabel}',
+                              Icons.phone_in_talk_rounded,
+                              EchoBadgeTone.coral,
+                            )
+                          : localCall
+                          ? (
+                              'Call on this device',
+                              Icons.phone_in_talk_rounded,
+                              EchoBadgeTone.cerulean,
+                            )
+                          : switch (syncStatus) {
+                              EchoSyncStatus.synced => (
+                                'Synced session',
+                                Icons.cloud_done_outlined,
+                                EchoBadgeTone.aqua,
+                              ),
+                              EchoSyncStatus.syncing => (
+                                'Syncing…',
+                                Icons.sync_rounded,
+                                EchoBadgeTone.cerulean,
+                              ),
+                              EchoSyncStatus.offline => (
+                                'Offline — local',
+                                Icons.cloud_off_outlined,
+                                EchoBadgeTone.coral,
+                              ),
+                              EchoSyncStatus.authPaused => (
+                                'Auth paused',
+                                Icons.lock_clock_outlined,
+                                EchoBadgeTone.coral,
+                              ),
+                              EchoSyncStatus.local => (
+                                'Local only',
+                                Icons.cloud_off_outlined,
+                                EchoBadgeTone.muted,
+                              ),
+                            };
+                      return EchoStatusBadge(
+                        label: label,
+                        icon: icon,
+                        tone: tone,
+                        compact: true,
+                      );
+                    }(),
+                  ],
                   const SizedBox(height: 12),
                   if (inCallOrOutcome) ...[
                     Text(
@@ -637,6 +693,18 @@ class _ActiveFocusStage extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 18),
+              if (session.state != SessionState.paused &&
+                  deps.appController.isCallActiveOnOtherDevice) ...[
+                Text(
+                  'A check-in call is active on ${deps.appController.remoteCallOwnerLabel}. Pause and break are disabled until it finishes.',
+                  textAlign: TextAlign.center,
+                  style: EchoWindowsTypography.uiLabel(
+                    size: 11.5,
+                    color: EchoWindowsColors.coralText,
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
               // Adaptive frosted mist dock for active session controls
               Wrap(
                 spacing: 10,
@@ -656,13 +724,19 @@ class _ActiveFocusStage extends StatelessWidget {
                       label: 'Pause',
                       icon: Icons.pause_rounded,
                       variant: EchoButtonVariant.mistSecondary,
-                      onPressed: controller.pause,
+                      onPressed: deps.appController.isCallActiveOnOtherDevice
+                          ? null
+                          : controller.pause,
                     ),
                     EchoPillButton(
                       label: session.breakUsed ? 'Break used' : '5m break',
                       icon: Icons.coffee_outlined,
                       variant: EchoButtonVariant.mistSecondary,
-                      onPressed: session.breakUsed ? null : controller.takeBreak,
+                      onPressed:
+                          session.breakUsed ||
+                              deps.appController.isCallActiveOnOtherDevice
+                          ? null
+                          : controller.takeBreak,
                     ),
                   ],
                   EchoPillButton(

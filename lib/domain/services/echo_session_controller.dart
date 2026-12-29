@@ -36,6 +36,9 @@ final class EchoSessionController extends ChangeNotifier {
     this._onPromptActive,
     this._onPromptCleared,
     this._onStopAudio,
+    this._shouldSyncNewSession,
+    this._localDeviceIdProvider,
+    this._onClaimCallLock,
   }) : _policy = SessionPolicy(defaults: defaults),
        _mapper = ActivityEventMapper(defaults: defaults),
        _recapBuilder = const SessionRecapBuilder();
@@ -56,6 +59,9 @@ final class EchoSessionController extends ChangeNotifier {
   final void Function(ActiveInteraction interaction)? _onPromptActive;
   final VoidCallback? _onPromptCleared;
   final VoidCallback? _onStopAudio;
+  final bool Function()? _shouldSyncNewSession;
+  final String Function()? _localDeviceIdProvider;
+  final Future<bool> Function(Session ringingSnapshot)? _onClaimCallLock;
 
   Session? _session;
   SessionRecap? _lastRecap;
@@ -115,8 +121,9 @@ final class EchoSessionController extends ChangeNotifier {
       return s.endedAt!;
     }
     final pauseStart = switch (s.state) {
-      SessionState.paused => _pausedAt ?? s.lastTransitionAt,
-      SessionState.interrupted => _pausedAt ?? s.interruptedAt ?? s.lastTransitionAt,
+      SessionState.paused => _pausedAt ?? s.pausedAt ?? s.lastTransitionAt,
+      SessionState.interrupted =>
+        _pausedAt ?? s.pausedAt ?? s.interruptedAt ?? s.lastTransitionAt,
       _ => null,
     };
     return pauseStart != null && pauseStart.isBefore(instant)
@@ -163,6 +170,7 @@ final class EchoSessionController extends ChangeNotifier {
         endsAt: current.endsAt.add(pausedDelta),
         isOnBreak: false,
         clearBreakEndsAt: true,
+        clearPausedAt: true,
         counters: current.counters.copyWith(
           totalPausedDuration:
               current.counters.totalPausedDuration + pausedDelta,
@@ -238,6 +246,7 @@ final class EchoSessionController extends ChangeNotifier {
       voiceProfile: config.voiceProfile,
       state: SessionState.preparing,
       lastTransitionAt: startedAt,
+      syncEnabled: _shouldSyncNewSession?.call() ?? false,
     );
     _notify();
 
@@ -320,17 +329,20 @@ final class EchoSessionController extends ChangeNotifier {
       return;
     }
 
+    final live = _session!;
     _updateSession(
-      current.copyWith(
+      live.copyWith(
         isOnBreak: false,
+        pausedAt: _pausedAt,
         clearBreakEndsAt: true,
         clearSuspectUntil: true,
         clearRingEndsAt: true,
         clearAnswerEndsAt: true,
         clearActiveInteraction: true,
         clearPendingIntervention: true,
-        counters: current.counters.copyWith(
-          pauseCount: current.counters.pauseCount + 1,
+        clearActiveCallDeviceId: true,
+        counters: live.counters.copyWith(
+          pauseCount: live.counters.pauseCount + 1,
         ),
       ),
     );
@@ -377,19 +389,22 @@ final class EchoSessionController extends ChangeNotifier {
       return false;
     }
 
+    final live = _session!;
     final breakEndsAt = now.add(defaults.breakDuration);
     _updateSession(
-      current.copyWith(
+      live.copyWith(
         breakUsed: true,
         isOnBreak: true,
         breakEndsAt: breakEndsAt,
+        pausedAt: _pausedAt,
         clearSuspectUntil: true,
         clearRingEndsAt: true,
         clearAnswerEndsAt: true,
         clearActiveInteraction: true,
         clearPendingIntervention: true,
-        counters: current.counters.copyWith(
-          breakCount: current.counters.breakCount + 1,
+        clearActiveCallDeviceId: true,
+        counters: live.counters.copyWith(
+          breakCount: live.counters.breakCount + 1,
         ),
       ),
     );
@@ -463,7 +478,8 @@ final class EchoSessionController extends ChangeNotifier {
     if (_disposed || epoch != _asyncEpoch || _session == null) return false;
 
     final now = _clock.now();
-    final pauseStart = _pausedAt ?? current.interruptedAt ?? now;
+    final pauseStart =
+        _pausedAt ?? current.pausedAt ?? current.interruptedAt ?? now;
     final pausedDelta = now.isAfter(pauseStart)
         ? now.difference(pauseStart)
         : Duration.zero;
@@ -473,7 +489,8 @@ final class EchoSessionController extends ChangeNotifier {
         : Duration.zero;
 
     var updatedCounters = current.counters;
-    if (current.state == SessionState.paused && _pausedAt != null) {
+    if (current.state == SessionState.paused &&
+        (_pausedAt != null || current.pausedAt != null)) {
       updatedCounters = updatedCounters.copyWith(
         totalPausedDuration: updatedCounters.totalPausedDuration + pausedDelta,
       );
@@ -492,6 +509,7 @@ final class EchoSessionController extends ChangeNotifier {
         endsAt: newEndsAt,
         isOnBreak: false,
         clearBreakEndsAt: true,
+        clearPausedAt: true,
         clearWarningMessage: true,
         clearInterruptionReason: true,
         clearInterruptedAt: true,
@@ -524,7 +542,6 @@ final class EchoSessionController extends ChangeNotifier {
     _sessionTimer = null;
     _onPromptCleared?.call();
     _onStopAudio?.call();
-    final banked = _bankPausedOrInterruptedForInterruption(current, now);
     await _stopMonitoringQuietly();
     if (_disposed ||
         epoch != _asyncEpoch ||
@@ -533,6 +550,7 @@ final class EchoSessionController extends ChangeNotifier {
       return;
     }
 
+    final banked = _bankPausedOrInterruptedForInterruption(_session!, now);
     _updateSession(
       banked.copyWith(
         interruptionReason: reason,
@@ -542,6 +560,7 @@ final class EchoSessionController extends ChangeNotifier {
         clearAnswerEndsAt: true,
         clearActiveInteraction: true,
         clearPendingIntervention: true,
+        clearActiveCallDeviceId: true,
         counters: banked.counters.copyWith(
           interruptionCount: banked.counters.interruptionCount + 1,
         ),
@@ -585,6 +604,17 @@ final class EchoSessionController extends ChangeNotifier {
     if (current == null || current.state != SessionState.ringing) return;
     final activity = current.activeInteraction?.activity ?? current.currentActivity;
     if (activity == null) {
+      _ringTimer?.cancel();
+      _ringTimer = null;
+      _onPromptCleared?.call();
+      _onStopAudio?.call();
+      _updateSession(
+        current.copyWith(
+          clearRingEndsAt: true,
+          clearActiveInteraction: true,
+          clearActiveCallDeviceId: true,
+        ),
+      );
       _transitionTo(SessionState.watching, reason: 'decline_no_activity');
       return;
     }
@@ -611,6 +641,7 @@ final class EchoSessionController extends ChangeNotifier {
             current.cooldownUntil ?? _clock.now().add(defaults.callCooldown),
         clearAnswerEndsAt: true,
         clearActiveInteraction: true,
+        clearActiveCallDeviceId: true,
       ),
     );
     _transitionTo(SessionState.watching, reason: 'overlay_dismissed');
@@ -664,7 +695,12 @@ final class EchoSessionController extends ChangeNotifier {
     if (pending != null) {
       _onInterventionTriggered?.call(pending);
     }
-    _updateSession(current.copyWith(clearPendingIntervention: true));
+    _updateSession(
+      current.copyWith(
+        clearPendingIntervention: true,
+        clearActiveCallDeviceId: true,
+      ),
+    );
     _transitionTo(
       SessionState.watching,
       reason: 'rejected_modal_dismissed_after_taps',
@@ -772,6 +808,333 @@ final class EchoSessionController extends ChangeNotifier {
       typedText.isNotEmpty ? typedText : result.transcript,
       result,
     );
+  }
+
+  /// Applies an active session pulled from Supabase sync without echoing it
+  /// back to the server. Never overrides an active local offline session.
+  Future<void> applyRemoteSession(
+    Session remote, {
+    required String localDeviceId,
+  }) async {
+    if (_disposed) return;
+    final current = _session;
+    if (current != null && current.state.isActive && !current.syncEnabled) {
+      return;
+    }
+
+    final remotePaused = remote.state == SessionState.paused;
+    final remoteOwner = remote.activeCallDeviceId;
+    final otherHasCall =
+        remoteOwner != null &&
+        remoteOwner.isNotEmpty &&
+        remoteOwner != localDeviceId;
+
+    // Fresh remote session started on another device.
+    if (current == null || !current.state.isActive || current.sessionId != remote.sessionId) {
+      final epoch = ++_asyncEpoch;
+      _cancelAllTimers();
+      _judgeInFlight = false;
+      _openingInFlight = false;
+      _openingForKey = null;
+      _openingToken++;
+      _stickyDriftKey = null;
+      _stickyDriftStartedAt = null;
+      _lastLeftDriftAt = null;
+      _latestForegroundObservation = null;
+      _mapper.reset();
+      _classificationCache.clear();
+      _pausedAt = remotePaused ? (remote.pausedAt ?? remote.lastTransitionAt) : null;
+      _onPromptCleared?.call();
+      _onStopAudio?.call();
+
+      final targetState = remotePaused
+          ? SessionState.paused
+          : SessionState.watching;
+      _session = remote.copyWith(
+        state: targetState,
+        syncEnabled: true,
+        pausedAt: _pausedAt,
+        clearPausedAt: _pausedAt == null,
+      );
+      _notify();
+
+      if (targetState == SessionState.paused) {
+        await _stopMonitoringQuietly();
+        return;
+      }
+      if (targetState == SessionState.watching) {
+        PermissionStatus status;
+        try {
+          status = await _activityMonitor.getPermissionStatus();
+        } catch (_) {
+          status = PermissionStatus.unknown;
+        }
+        if (_disposed ||
+            epoch != _asyncEpoch ||
+            _session?.sessionId != remote.sessionId ||
+            !_session!.state.isActive) {
+          return;
+        }
+        if (!status.allowsMonitoring) {
+          _updateSession(
+            _session!.copyWith(
+              state: SessionState.interrupted,
+              interruptedAt: _clock.now(),
+              interruptionReason:
+                  'Synced session active — grant monitoring permission to watch this device.',
+            ),
+          );
+          _notify();
+          return;
+        }
+        try {
+          await _subscribeAndStartMonitoring(remote.sessionId);
+        } catch (_) {
+          if (_disposed ||
+              epoch != _asyncEpoch ||
+              _session?.sessionId != remote.sessionId ||
+              !_session!.state.isActive) {
+            return;
+          }
+          _updateSession(
+            _session!.copyWith(
+              state: SessionState.interrupted,
+              interruptedAt: _clock.now(),
+              interruptionReason: 'Activity collector could not start on this device.',
+            ),
+          );
+          _notify();
+          return;
+        }
+        if (_disposed ||
+            epoch != _asyncEpoch ||
+            _session?.sessionId != remote.sessionId ||
+            _session!.state != SessionState.watching) {
+          return;
+        }
+        _scheduleSessionCompletion(remainingAt());
+      }
+      return;
+    }
+
+    // Same synced session updated remotely (pause, resume, grace, call lock).
+    if (remotePaused && current.state != SessionState.paused) {
+      final epoch = ++_asyncEpoch;
+      _cancelAllTimers();
+      _judgeInFlight = false;
+      _openingInFlight = false;
+      _openingForKey = null;
+      _openingToken++;
+      _stickyDriftKey = null;
+      _stickyDriftStartedAt = null;
+      _lastLeftDriftAt = null;
+      _latestForegroundObservation = null;
+      final pauseAt = remote.pausedAt ?? remote.lastTransitionAt;
+      _pausedAt = pauseAt;
+      _onPromptCleared?.call();
+      _onStopAudio?.call();
+      await _stopMonitoringQuietly();
+      if (_disposed ||
+          epoch != _asyncEpoch ||
+          _session?.sessionId != remote.sessionId ||
+          !_session!.state.isActive) {
+        return;
+      }
+      final banked = current.state == SessionState.interrupted
+          ? _bankPausedOrInterruptedForInterruption(current, pauseAt)
+          : current;
+      _updateSession(
+        remote.copyWith(
+          state: SessionState.paused,
+          syncEnabled: true,
+          pausedAt: _pausedAt,
+          clearActiveInteraction: true,
+          clearPendingIntervention: true,
+          clearActiveCallDeviceId: true,
+          counters: banked.counters,
+        ),
+      );
+      _notify();
+      return;
+    }
+
+    if (!remotePaused && current.state == SessionState.paused) {
+      final epoch = ++_asyncEpoch;
+      _pausedAt = null;
+      _breakTimer?.cancel();
+      _breakTimer = null;
+      _updateSession(
+        remote.copyWith(
+          state: SessionState.watching,
+          syncEnabled: true,
+          clearPausedAt: true,
+          clearBreakEndsAt: true,
+          isOnBreak: false,
+        ),
+      );
+      PermissionStatus status;
+      try {
+        status = await _activityMonitor.getPermissionStatus();
+      } catch (_) {
+        status = PermissionStatus.unknown;
+      }
+      if (_disposed ||
+          epoch != _asyncEpoch ||
+          _session?.sessionId != remote.sessionId ||
+          !_session!.state.isActive) {
+        return;
+      }
+      if (!status.allowsMonitoring) {
+        _updateSession(
+          _session!.copyWith(
+            state: SessionState.interrupted,
+            interruptedAt: _clock.now(),
+            interruptionReason:
+                'Synced session resumed — grant monitoring permission to watch this device.',
+          ),
+        );
+        _notify();
+        return;
+      }
+      try {
+        await _subscribeAndStartMonitoring(remote.sessionId);
+      } catch (_) {
+        if (_disposed ||
+            epoch != _asyncEpoch ||
+            _session?.sessionId != remote.sessionId ||
+            !_session!.state.isActive) {
+          return;
+        }
+        _updateSession(
+          _session!.copyWith(
+            state: SessionState.interrupted,
+            interruptedAt: _clock.now(),
+            interruptionReason: 'Activity collector could not restart on this device.',
+          ),
+        );
+        _notify();
+        return;
+      }
+      if (_disposed ||
+          epoch != _asyncEpoch ||
+          _session?.sessionId != remote.sessionId ||
+          _session!.state != SessionState.watching) {
+        return;
+      }
+      _scheduleSessionCompletion(remainingAt());
+      _notify();
+      return;
+    }
+
+    if (remotePaused &&
+        current.state == SessionState.paused &&
+        remote.pausedAt != null) {
+      _pausedAt = remote.pausedAt;
+    }
+
+    final cancelingLocalCall = otherHasCall && current.state.isInCall;
+    final cancelingLocalSuspect =
+        otherHasCall && current.state == SessionState.suspect;
+    if (cancelingLocalCall || cancelingLocalSuspect) {
+      _asyncEpoch++;
+      _cancelActivityAndCallTimers();
+      _judgeInFlight = false;
+      _openingInFlight = false;
+      _openingForKey = null;
+      _openingToken++;
+      _stickyDriftKey = null;
+      _stickyDriftStartedAt = null;
+      _lastLeftDriftAt = null;
+      if (cancelingLocalCall) {
+        _onPromptCleared?.call();
+        _onStopAudio?.call();
+      }
+    }
+
+    final keepLocalCall = !otherHasCall && current.state.isInCall;
+    final nextState = keepLocalCall
+        ? current.state
+        : ((cancelingLocalCall || cancelingLocalSuspect)
+              ? SessionState.watching
+              : current.state);
+    final mergedGraceMap = <String, GraceRecord>{
+      for (final g in current.graceRecords)
+        '${g.graceKey}|${g.grantedAt.millisecondsSinceEpoch}': g,
+      for (final g in remote.graceRecords)
+        '${g.graceKey}|${g.grantedAt.millisecondsSinceEpoch}': g,
+    };
+    final mergedGrace = mergedGraceMap.values.toList()
+      ..sort((a, b) => a.grantedAt.compareTo(b.grantedAt));
+    final mergedExcuseMap = <String, ExcuseHistoryItem>{
+      for (final e in current.previousExcuses)
+        '${e.at.millisecondsSinceEpoch}|${e.hostOrIdentifier}|${e.verdict.wireValue}|${e.text}':
+            e,
+      for (final e in remote.previousExcuses)
+        '${e.at.millisecondsSinceEpoch}|${e.hostOrIdentifier}|${e.verdict.wireValue}|${e.text}':
+            e,
+    };
+    final sortedExcuses = mergedExcuseMap.values.toList()
+      ..sort((a, b) => a.at.compareTo(b.at));
+    final mergedExcuses = sortedExcuses.length > defaults.maxExcuseHistory
+        ? sortedExcuses.sublist(sortedExcuses.length - defaults.maxExcuseHistory)
+        : sortedExcuses;
+    final maxPaused =
+        remote.counters.totalPausedDuration > current.counters.totalPausedDuration
+        ? remote.counters.totalPausedDuration
+        : current.counters.totalPausedDuration;
+    final maxInterruption =
+        remote.counters.totalInterruption > current.counters.totalInterruption
+        ? remote.counters.totalInterruption
+        : current.counters.totalInterruption;
+    final resolvedOwner = keepLocalCall
+        ? (remoteOwner ?? current.activeCallDeviceId)
+        : remoteOwner;
+    _updateSession(
+      current.copyWith(
+        endsAt: remote.endsAt,
+        callCount: remote.callCount > current.callCount
+            ? remote.callCount
+            : current.callCount,
+        breakUsed: remote.breakUsed || current.breakUsed,
+        graceRecords: mergedGrace,
+        previousExcuses: mergedExcuses,
+        activeCallDeviceId: resolvedOwner,
+        clearActiveCallDeviceId: resolvedOwner == null,
+        state: nextState,
+        clearSuspectUntil: cancelingLocalSuspect,
+        clearActiveInteraction: otherHasCall,
+        clearRingEndsAt: otherHasCall,
+        clearAnswerEndsAt: otherHasCall,
+        clearLastVerdict: cancelingLocalCall,
+        clearWarningMessage: cancelingLocalCall,
+        counters: current.counters.copyWith(
+          totalPausedDuration: maxPaused,
+          totalInterruption: maxInterruption,
+          pauseCount: remote.counters.pauseCount > current.counters.pauseCount
+              ? remote.counters.pauseCount
+              : current.counters.pauseCount,
+        ),
+      ),
+    );
+    final liveState = _session!.state;
+    if (!liveState.isInCall &&
+        liveState != SessionState.paused &&
+        liveState != SessionState.interrupted) {
+      _scheduleSessionCompletion(remainingAt());
+      if (cancelingLocalCall || cancelingLocalSuspect) {
+        _scheduleCurrentActivityRecheck();
+      }
+    }
+    _notify();
+  }
+
+  /// Ends the active synced session because another device ended it remotely.
+  Future<void> endLocalFromRemote() async {
+    final current = _session;
+    if (current == null || !current.state.isActive || !current.syncEnabled) {
+      return;
+    }
+    await _finishSession(SessionState.stopped, reason: 'ended_on_other_device');
   }
 
   /// Ends the session immediately with no penalty.
@@ -1247,25 +1610,92 @@ final class EchoSessionController extends ChangeNotifier {
     _lastLeftDriftAt = null;
 
     final live = _session!;
-    final ringEndsAt = _clock.now().add(defaults.ringTimeout);
-    final interaction = ActiveInteraction(
+    final localId = _localDeviceIdProvider?.call();
+    var ringNow = _clock.now();
+    var interaction = ActiveInteraction(
       interactionId: interactionId,
       callNumber: callNumber,
       activity: observation,
       openingText: opening,
       round: 1,
-      startedAt: _clock.now(),
+      startedAt: ringNow,
+    );
+    var ringingSnapshot = live.copyWith(
+      state: SessionState.ringing,
+      callCount: callNumber,
+      clearSuspectUntil: true,
+      ringEndsAt: ringNow.add(defaults.ringTimeout),
+      activeInteraction: interaction,
+      activeCallDeviceId: localId,
+      clearLastVerdict: true,
     );
 
-    _updateSession(
-      live.copyWith(
-        callCount: callNumber,
+    if (live.syncEnabled && _onClaimCallLock != null) {
+      bool acquired;
+      try {
+        acquired = await _onClaimCallLock(ringingSnapshot);
+      } catch (_) {
+        acquired = true;
+      }
+      final post = _session;
+      final postNow = _clock.now();
+      final stillValid =
+          !_disposed &&
+          epoch == _asyncEpoch &&
+          openingToken == _openingToken &&
+          post != null &&
+          post.state == SessionState.suspect &&
+          post.currentActivity?.classificationKey ==
+              observation.classificationKey &&
+          _policy.canInitiateDriftCheck(post, observation, postNow);
+      if (!stillValid) {
+        if (acquired &&
+            !_disposed &&
+            post != null &&
+            post.state.isActive &&
+            !post.state.isInCall &&
+            post.syncEnabled) {
+          unawaited(
+            _sessionStore.saveActiveSession(
+              post.copyWith(clearActiveCallDeviceId: true),
+            ),
+          );
+        }
+        return;
+      }
+      if (!acquired) {
+        _dwellTimer = null;
+        _dwellKey = null;
+        _updateSession(post.copyWith(clearSuspectUntil: true));
+        _transitionTo(
+          SessionState.watching,
+          reason: 'call_claimed_by_other_device',
+        );
+        return;
+      }
+      // Rebuild from live `_session` so any 409-merged fields stay intact.
+      ringNow = postNow;
+      final refreshedCallNumber = post.callCount + 1;
+      interaction = ActiveInteraction(
+        interactionId: interactionId,
+        callNumber: refreshedCallNumber,
+        activity: observation,
+        openingText: opening,
+        round: 1,
+        startedAt: ringNow,
+      );
+      ringingSnapshot = post.copyWith(
+        state: SessionState.ringing,
+        callCount: refreshedCallNumber,
         clearSuspectUntil: true,
-        ringEndsAt: ringEndsAt,
+        ringEndsAt: ringNow.add(defaults.ringTimeout),
         activeInteraction: interaction,
+        activeCallDeviceId: localId,
         clearLastVerdict: true,
-      ),
-    );
+      );
+    }
+
+    _updateSession(ringingSnapshot);
     _transitionTo(SessionState.ringing, reason: 'dwell_elapsed');
     _onPromptActive?.call(interaction);
 
@@ -1295,6 +1725,7 @@ final class EchoSessionController extends ChangeNotifier {
           current.copyWith(
             cooldownUntil: now.add(defaults.callCooldown),
             clearActiveInteraction: true,
+            clearActiveCallDeviceId: true,
             lastVerdict: result,
             counters: current.counters.copyWith(
               rejectedCount: current.counters.rejectedCount + 1,
@@ -1346,6 +1777,7 @@ final class EchoSessionController extends ChangeNotifier {
               callCount: refundedCalls,
               cooldownUntil: now.add(failOpenCooldown),
               clearActiveInteraction: true,
+              clearActiveCallDeviceId: true,
               lastVerdict: result,
               warningMessage: result.replyText,
             ),
@@ -1405,6 +1837,7 @@ final class EchoSessionController extends ChangeNotifier {
             graceRecords: [...current.graceRecords, grace],
             cooldownUntil: now.add(defaults.callCooldown),
             clearActiveInteraction: true,
+            clearActiveCallDeviceId: true,
             lastVerdict: result,
             clearWarningMessage: true,
             counters: current.counters.copyWith(
@@ -1461,6 +1894,7 @@ final class EchoSessionController extends ChangeNotifier {
               previousExcuses: history,
               cooldownUntil: now.add(defaults.callCooldown),
               clearActiveInteraction: true,
+              clearActiveCallDeviceId: true,
               lastVerdict: failOpen,
               warningMessage: failOpen.replyText,
             ),
@@ -1523,6 +1957,7 @@ final class EchoSessionController extends ChangeNotifier {
             previousExcuses: history,
             cooldownUntil: now.add(defaults.callCooldown),
             clearActiveInteraction: true,
+            clearActiveCallDeviceId: true,
             lastVerdict: result,
             counters: current.counters.copyWith(
               rejectedCount: current.counters.rejectedCount + 1,
@@ -1570,6 +2005,7 @@ final class EchoSessionController extends ChangeNotifier {
         clearRingEndsAt: true,
         clearAnswerEndsAt: true,
         clearActiveInteraction: true,
+        clearActiveCallDeviceId: true,
         pendingIntervention: intervention,
       ),
     );
@@ -1588,7 +2024,12 @@ final class EchoSessionController extends ChangeNotifier {
         if (pending != null) {
           _onInterventionTriggered?.call(pending);
         }
-        _updateSession(live.copyWith(clearPendingIntervention: true));
+        _updateSession(
+          live.copyWith(
+            clearPendingIntervention: true,
+            clearActiveCallDeviceId: true,
+          ),
+        );
         _transitionTo(SessionState.watching, reason: 'intervention_completed');
         _scheduleCurrentActivityRecheck();
       });
@@ -1641,6 +2082,7 @@ final class EchoSessionController extends ChangeNotifier {
           _session!.copyWith(
             clearAnswerEndsAt: true,
             clearActiveInteraction: true,
+            clearActiveCallDeviceId: true,
             warningMessage:
                 'Answer window timed out. Returning to your focus session.',
           ),
@@ -1682,7 +2124,7 @@ final class EchoSessionController extends ChangeNotifier {
     _cancelAllTimers();
 
     final endedAt = _clock.now();
-    final pauseStart = _pausedAt;
+    final pauseStart = _pausedAt ?? current.pausedAt;
     _pausedAt = null;
     var finalCounters = current.counters;
     if (current.state == SessionState.paused && pauseStart != null) {
@@ -1710,6 +2152,8 @@ final class EchoSessionController extends ChangeNotifier {
       lastTransitionAt: endedAt,
       isOnBreak: false,
       clearBreakEndsAt: true,
+      clearPausedAt: true,
+      clearActiveCallDeviceId: true,
       clearSuspectUntil: true,
       clearRingEndsAt: true,
       clearAnswerEndsAt: true,

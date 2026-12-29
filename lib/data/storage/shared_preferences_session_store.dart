@@ -85,7 +85,11 @@ final class SharedPreferencesSessionStore implements SessionStore {
       }
       final prefs = await _instance();
       final existing = await _loadRecapsUnlocked(prefs);
-      final updated = [recap, ...existing];
+      final updated = [
+        recap,
+        for (final item in existing)
+          if (item.sessionId != recap.sessionId) item,
+      ];
       final bounded = updated.length > maxRecaps
           ? updated.sublist(0, maxRecaps)
           : updated;

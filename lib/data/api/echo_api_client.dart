@@ -12,6 +12,7 @@ import '../../domain/models/language_mode.dart';
 import '../../domain/models/session.dart';
 import '../../domain/models/voice_profile.dart';
 import 'echo_api_models.dart';
+import 'echo_sync_models.dart';
 
 /// Typed REST/multipart client for the Echo Express backend documented in
 /// `docs/API_JSON_BODIES.md`.
@@ -80,7 +81,11 @@ final class EchoApiClient {
     return parsed;
   }
 
-  Map<String, String> _authHeaders([Map<String, String> base = const {}]) {
+  Map<String, String> _authHeaders([
+    Map<String, String> base = const {},
+    bool includeAuth = true,
+  ]) {
+    if (!includeAuth) return base;
     final token = _apiTokenProvider?.call()?.trim();
     if (token == null || token.isEmpty) return base;
     return {...base, 'Authorization': 'Bearer $token'};
@@ -88,7 +93,11 @@ final class EchoApiClient {
 
   /// `GET /api/health` (retries once on transient failure).
   Future<BackendHealth> checkHealth() async {
-    final json = await _getJsonWithRetry('/api/health', timeout: healthTimeout);
+    final json = await _getJsonWithRetry(
+      '/api/health',
+      timeout: healthTimeout,
+      includeAuth: false,
+    );
     return BackendHealth.fromJson(json);
   }
 
@@ -97,6 +106,7 @@ final class EchoApiClient {
     final json = await _getJsonWithRetry(
       '/api/voice/defaults',
       timeout: defaultTimeout,
+      includeAuth: false,
     );
     return VoiceDefaultsResponse.fromJson(json);
   }
@@ -397,12 +407,16 @@ final class EchoApiClient {
   Future<Map<String, Object?>> _getJsonWithRetry(
     String path, {
     required Duration timeout,
+    bool includeAuth = true,
   }) async {
     final uri = _endpoint(path);
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
         final response = await _sendRequest(
-          () => _httpClient.get(uri, headers: _authHeaders()),
+          () => _httpClient.get(
+            uri,
+            headers: _authHeaders(const {}, includeAuth),
+          ),
           timeout: timeout,
         );
         if (response.statusCode == 200) {
@@ -433,12 +447,16 @@ final class EchoApiClient {
     String path, {
     required Map<String, Object?> body,
     required Duration timeout,
+    bool includeAuth = true,
   }) async {
     final uri = _endpoint(path);
     final response = await _sendRequest(
       () => _httpClient.post(
         uri,
-        headers: _authHeaders(const {'Content-Type': 'application/json'}),
+        headers: _authHeaders(
+          const {'Content-Type': 'application/json'},
+          includeAuth,
+        ),
         body: jsonEncode(body),
       ),
       timeout: timeout,
@@ -545,7 +563,8 @@ final class EchoApiClient {
       ),
       401 => EchoError(
         code: EchoErrorCode.unauthenticated,
-        message: serverMessage ?? 'Unauthorized — check ECHO_API_TOKEN.',
+        message:
+            serverMessage ?? 'Unauthorized — sign in again or check ECHO_API_TOKEN.',
       ),
       403 => EchoError(
         code: EchoErrorCode.forbidden,
@@ -581,6 +600,213 @@ final class EchoApiClient {
         retryable: status >= 500,
       ),
     };
+  }
+
+  /// `POST /api/auth/signup`.
+  Future<EchoAuthResult> signUp({
+    required String email,
+    required String password,
+    String? displayName,
+  }) async {
+    final trimmedName = displayName?.trim();
+    final json = await _postJson(
+      '/api/auth/signup',
+      body: {
+        'email': email.trim(),
+        'password': password,
+        if (trimmedName != null && trimmedName.isNotEmpty)
+          'displayName': trimmedName,
+      },
+      timeout: healthTimeout,
+      includeAuth: false,
+    );
+    return EchoAuthResult.fromJson(json);
+  }
+
+  /// `POST /api/auth/login`.
+  Future<EchoAuthResult> signIn({
+    required String email,
+    required String password,
+  }) async {
+    final json = await _postJson(
+      '/api/auth/login',
+      body: {'email': email.trim(), 'password': password},
+      timeout: healthTimeout,
+      includeAuth: false,
+    );
+    return EchoAuthResult.fromJson(json);
+  }
+
+  /// `POST /api/auth/refresh`.
+  Future<EchoAuthResult> refreshAuth(String refreshToken) async {
+    final json = await _postJson(
+      '/api/auth/refresh',
+      body: {'refreshToken': refreshToken},
+      timeout: defaultTimeout,
+      includeAuth: false,
+    );
+    return EchoAuthResult.fromJson(json);
+  }
+
+  /// `POST /api/auth/logout`.
+  Future<void> signOut() async {
+    final uri = _endpoint('/api/auth/logout');
+    try {
+      await _sendRequest(
+        () => _httpClient.post(uri, headers: _authHeaders()),
+        timeout: defaultTimeout,
+      );
+    } on EchoError {
+      // Local sign-out proceeds even if network logout fails.
+    }
+  }
+
+  /// `GET /api/auth/me`.
+  Future<EchoAuthUser> getMe() async {
+    final json = await _getJsonWithRetry('/api/auth/me', timeout: defaultTimeout);
+    final raw = json['user'];
+    return EchoAuthUser.fromJson(
+      raw is Map ? Map<String, Object?>.from(raw) : const {},
+    );
+  }
+
+  SyncStateSnapshot _parseSyncSnapshot(Uint8List bytes) {
+    try {
+      return SyncStateSnapshot.fromJson(_decodeJsonBytes(bytes));
+    } on FormatException {
+      throw const EchoError(
+        code: EchoErrorCode.internalError,
+        message: 'Backend returned malformed sync state.',
+      );
+    }
+  }
+
+  /// `GET /api/sync/state?sinceRev=<rev>&sinceSettingsRev=<sRev>`.
+  Future<SyncStateSnapshot> getSyncState({
+    int? sinceRev,
+    int? sinceSettingsRev,
+  }) async {
+    final params = <String>[
+      if (sinceRev != null) 'sinceRev=$sinceRev',
+      if (sinceSettingsRev != null) 'sinceSettingsRev=$sinceSettingsRev',
+    ];
+    final query = params.isEmpty ? '' : '?${params.join('&')}';
+    final uri = _endpoint('/api/sync/state$query');
+    final response = await _sendRequest(
+      () => _httpClient.get(uri, headers: _authHeaders()),
+      timeout: defaultTimeout,
+    );
+    if (response.statusCode == 200) {
+      return _parseSyncSnapshot(response.bodyBytes);
+    }
+    throw _mapHttpError(response);
+  }
+
+  /// `PUT /api/sync/settings`.
+  Future<SyncStateSnapshot> putSyncSettings(
+    Map<String, Object?> settings,
+  ) async {
+    final uri = _endpoint('/api/sync/settings');
+    final response = await _sendRequest(
+      () => _httpClient.put(
+        uri,
+        headers: _authHeaders(const {'Content-Type': 'application/json'}),
+        body: jsonEncode({'settings': settings}),
+      ),
+      timeout: defaultTimeout,
+    );
+    if (response.statusCode == 200) {
+      return _parseSyncSnapshot(response.bodyBytes);
+    }
+    throw _mapHttpError(response);
+  }
+
+  /// `PUT /api/sync/session` (returns `conflict: true` on HTTP `409`).
+  Future<PutSessionResult> putSyncSession({
+    required int expectedRevision,
+    required Map<String, Object?>? activeSession,
+    String? activeDeviceId,
+    String? activeCallDeviceId,
+    Duration? timeout,
+  }) async {
+    final uri = _endpoint('/api/sync/session');
+    final response = await _sendRequest(
+      () => _httpClient.put(
+        uri,
+        headers: _authHeaders(const {'Content-Type': 'application/json'}),
+        body: jsonEncode({
+          'expectedRevision': expectedRevision,
+          'activeSession': activeSession,
+          'activeDeviceId': activeDeviceId,
+          'activeCallDeviceId': activeCallDeviceId,
+        }),
+      ),
+      timeout: timeout ?? defaultTimeout,
+    );
+    if (response.statusCode == 200) {
+      return PutSessionResult(
+        ok: true,
+        state: _parseSyncSnapshot(response.bodyBytes),
+      );
+    }
+    if (response.statusCode == 409) {
+      return PutSessionResult(
+        ok: false,
+        conflict: true,
+        state: _parseSyncSnapshot(response.bodyBytes),
+      );
+    }
+    throw _mapHttpError(response);
+  }
+
+  /// `GET /api/sync/recaps?limit=<n>`.
+  Future<List<SessionRecap>> getSyncRecaps({int limit = 50}) async {
+    final uri = _endpoint('/api/sync/recaps?limit=${limit.clamp(1, 100)}');
+    final response = await _sendRequest(
+      () => _httpClient.get(uri, headers: _authHeaders()),
+      timeout: defaultTimeout,
+    );
+    if (response.statusCode != 200) {
+      throw _mapHttpError(response);
+    }
+    final json = _decodeJsonBytes(response.bodyBytes);
+    final raw = json['recaps'];
+    final out = <SessionRecap>[];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is Map) {
+          final parsed = SessionRecap.tryFromJson(
+            Map<String, Object?>.from(item),
+          );
+          if (parsed != null) out.add(parsed);
+        }
+      }
+    }
+    return out;
+  }
+
+  /// `POST /api/sync/recaps` (single or batch upsert).
+  Future<void> postSyncRecaps(List<SessionRecap> recaps) async {
+    if (recaps.isEmpty) return;
+    await _postJson(
+      '/api/sync/recaps',
+      body: {
+        'recaps': [for (final r in recaps) r.toJson()],
+      },
+      timeout: defaultTimeout,
+    );
+  }
+
+  /// `DELETE /api/sync/recaps`.
+  Future<void> deleteSyncRecaps() async {
+    final uri = _endpoint('/api/sync/recaps');
+    final response = await _sendRequest(
+      () => _httpClient.delete(uri, headers: _authHeaders()),
+      timeout: defaultTimeout,
+    );
+    if (response.statusCode != 204 && response.statusCode != 200) {
+      throw _mapHttpError(response);
+    }
   }
 
   static http.MediaType _audioMediaType(String filename) {

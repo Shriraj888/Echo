@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -195,6 +197,8 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         _BackendSettingsCard(app: app, isAndroid: isAndroid),
+        const SizedBox(height: 16),
+        _AccountSyncCard(app: app),
         if (!isAndroid && app.windowsBridgeUrl != null) ...[
           const SizedBox(height: 16),
           _WindowsBridgeCard(app: app),
@@ -458,6 +462,368 @@ class _BackendSettingsCardState extends State<_BackendSettingsCard> {
                     ? EchoPalette.aquaText
                     : EchoPalette.accentText,
               ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _AccountSyncCard extends StatefulWidget {
+  const _AccountSyncCard({required this.app});
+
+  final AppController app;
+
+  @override
+  State<_AccountSyncCard> createState() => _AccountSyncCardState();
+}
+
+class _AccountSyncCardState extends State<_AccountSyncCard> {
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _nameController = TextEditingController();
+  bool _createMode = false;
+  bool _obscurePassword = true;
+  bool _reauthOpen = false;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submitAuth() async {
+    final app = widget.app;
+    if (app.sessionController.state.isActive || app.authBusy) return;
+    final ok = _createMode
+        ? await app.signUpAccount(
+            email: _emailController.text,
+            password: _passwordController.text,
+            displayName: _nameController.text.trim(),
+          )
+        : await app.signInAccount(
+            email: _emailController.text,
+            password: _passwordController.text,
+          );
+    if (mounted &&
+        (ok || (app.authError == null && app.syncMessage != null))) {
+      _passwordController.clear();
+      if (ok) setState(() => _reauthOpen = false);
+    }
+  }
+
+  Future<void> _submitReauth() async {
+    final app = widget.app;
+    final email = app.authUser?.email ?? '';
+    if (email.isEmpty || app.sessionController.state.isActive || app.authBusy) {
+      return;
+    }
+    final ok = await app.signInAccount(
+      email: email,
+      password: _passwordController.text,
+    );
+    if (ok && mounted) {
+      _passwordController.clear();
+      setState(() => _reauthOpen = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = widget.app;
+    final textTheme = Theme.of(context).textTheme;
+    final sessionActive = app.sessionController.state.isActive;
+    final signedIn = app.isSignedIn;
+    final displayName = app.authUser?.displayName?.trim();
+    final syncMsg = app.syncMessage;
+    final syncStatus = app.syncStatus;
+    final (badgeLabel, badgeIcon, badgeTone) = switch (syncStatus) {
+      EchoSyncStatus.synced => (
+        'Synced',
+        Icons.cloud_done_outlined,
+        StatusTone.aqua,
+      ),
+      EchoSyncStatus.syncing => (
+        'Syncing…',
+        Icons.sync_rounded,
+        StatusTone.sky,
+      ),
+      EchoSyncStatus.offline => (
+        'Offline',
+        Icons.cloud_off_outlined,
+        StatusTone.coral,
+      ),
+      EchoSyncStatus.authPaused => (
+        'Auth paused',
+        Icons.lock_clock_outlined,
+        StatusTone.coral,
+      ),
+      EchoSyncStatus.local => (
+        'Local only',
+        Icons.cloud_off_outlined,
+        StatusTone.muted,
+      ),
+    };
+    final syncWarning =
+        syncStatus == EchoSyncStatus.authPaused ||
+        syncStatus == EchoSyncStatus.offline;
+
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Account & cross-device sync',
+                  style: textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusPill(
+                label: badgeLabel,
+                icon: badgeIcon,
+                tone: badgeTone,
+                showDot: syncStatus == EchoSyncStatus.synced,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Optional Supabase account via your backend base URL (used even when live AI mode is off). Works offline when signed out; active sessions cannot switch between synced and offline.',
+            style: textTheme.bodySmall?.copyWith(color: EchoPalette.ink60),
+          ),
+          const SizedBox(height: 12),
+          if (signedIn) ...[
+            Text(
+              displayName != null && displayName.isNotEmpty
+                  ? '$displayName · ${app.authUser!.email}'
+                  : app.authUser!.email,
+              style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Device ID: ${app.deviceId} · Rev ${app.syncRevision}',
+              style: textTheme.bodySmall?.copyWith(color: EchoPalette.ink60),
+            ),
+            if (syncMsg != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                syncMsg,
+                style: textTheme.bodySmall?.copyWith(
+                  color: syncWarning
+                      ? EchoPalette.coralText
+                      : EchoPalette.ink60,
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (app.isSyncAuthPaused && !sessionActive)
+                  FilledButton.icon(
+                    onPressed: app.authBusy
+                        ? null
+                        : () {
+                            app.clearAuthMessages();
+                            setState(() => _reauthOpen = !_reauthOpen);
+                          },
+                    icon: const Icon(Icons.login_rounded, size: 17),
+                    label: Text(_reauthOpen ? 'Cancel' : 'Sign in again'),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: app.syncInFlight
+                      ? null
+                      : () => app.pullSyncState(forceFull: true),
+                  icon: app.syncInFlight
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.sync_rounded, size: 17),
+                  label: Text(app.syncInFlight ? 'Syncing…' : 'Sync now'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: sessionActive || app.authBusy
+                      ? null
+                      : app.signOutAccount,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: EchoPalette.coralText,
+                    backgroundColor: EchoPalette.coralSoft,
+                  ),
+                  icon: const Icon(Icons.logout_rounded, size: 17),
+                  label: const Text('Sign out'),
+                ),
+              ],
+            ),
+            if (app.isSyncAuthPaused && sessionActive) ...[
+              const SizedBox(height: 8),
+              Text(
+                'End the active session to sign in again and resume sync.',
+                style: textTheme.bodySmall?.copyWith(
+                  color: EchoPalette.coralText,
+                ),
+              ),
+            ] else if (app.isSyncAuthPaused && _reauthOpen) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _passwordController,
+                enabled: !app.authBusy,
+                obscureText: _obscurePassword,
+                autofillHints: const [AutofillHints.password],
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => unawaited(_submitReauth()),
+                decoration: InputDecoration(
+                  labelText: 'Password for ${app.authUser!.email}',
+                  suffixIcon: IconButton(
+                    tooltip: _obscurePassword
+                        ? 'Show password'
+                        : 'Hide password',
+                    icon: Icon(
+                      _obscurePassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      size: 18,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscurePassword = !_obscurePassword),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                onPressed: app.authBusy
+                    ? null
+                    : () => unawaited(_submitReauth()),
+                icon: const Icon(Icons.login_rounded, size: 17),
+                label: Text(
+                  app.authBusy ? 'Please wait…' : 'Confirm sign in',
+                ),
+              ),
+            ],
+          ] else ...[
+            AutofillGroup(
+              child: Column(
+                children: [
+                  if (_createMode) ...[
+                    TextField(
+                      controller: _nameController,
+                      enabled: !sessionActive && !app.authBusy,
+                      autofillHints: const [AutofillHints.name],
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Display name (optional)',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  TextField(
+                    controller: _emailController,
+                    enabled: !sessionActive && !app.authBusy,
+                    keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
+                    textCapitalization: TextCapitalization.none,
+                    autofillHints: const [AutofillHints.email],
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'Email'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _passwordController,
+                    enabled: !sessionActive && !app.authBusy,
+                    obscureText: _obscurePassword,
+                    autofillHints: [
+                      _createMode
+                          ? AutofillHints.newPassword
+                          : AutofillHints.password,
+                    ],
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => unawaited(_submitAuth()),
+                    decoration: InputDecoration(
+                      labelText: 'Password',
+                      suffixIcon: IconButton(
+                        tooltip: _obscurePassword
+                            ? 'Show password'
+                            : 'Hide password',
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                          size: 18,
+                        ),
+                        onPressed: () => setState(
+                          () => _obscurePassword = !_obscurePassword,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: sessionActive || app.authBusy
+                      ? null
+                      : () => unawaited(_submitAuth()),
+                  icon: Icon(
+                    _createMode
+                        ? Icons.person_add_outlined
+                        : Icons.login_rounded,
+                    size: 17,
+                  ),
+                  label: Text(
+                    app.authBusy
+                        ? 'Please wait…'
+                        : (_createMode ? 'Create account' : 'Sign in'),
+                  ),
+                ),
+                TextButton(
+                  onPressed: sessionActive || app.authBusy
+                      ? null
+                      : () {
+                          app.clearAuthMessages();
+                          setState(() => _createMode = !_createMode);
+                        },
+                  child: Text(
+                    _createMode ? 'Have an account?' : 'Create account',
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (sessionActive) ...[
+            const SizedBox(height: 8),
+            Text(
+              'End the active focus session before switching sync mode or account.',
+              style: textTheme.bodySmall?.copyWith(color: EchoPalette.ink60),
+            ),
+          ],
+          if (app.authError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              app.authError!,
+              style: textTheme.bodySmall?.copyWith(
+                color: EchoPalette.coralText,
+              ),
+            ),
+          ] else if (!signedIn && app.syncMessage != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              app.syncMessage!,
+              style: textTheme.bodySmall?.copyWith(color: EchoPalette.aquaText),
             ),
           ],
         ],
