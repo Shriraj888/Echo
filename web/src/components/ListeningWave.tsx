@@ -2,16 +2,23 @@ import { useEffect, useRef } from "react";
 
 type ListeningWaveProps = {
   className?: string;
+  theme?: "dark" | "light";
 };
 
-const WAVES = [
+const DARK_WAVES = [
   { amp: 0.72, freq: 2.2, speed: 1.9, phase: 0, color: "rgba(98, 174, 240, 0.72)", width: 2.4 },
   { amp: 0.56, freq: 3.1, speed: -1.45, phase: 1.4, color: "rgba(95, 196, 188, 0.68)", width: 2.0 },
   { amp: 0.42, freq: 4.0, speed: 2.4, phase: 2.8, color: "rgba(242, 248, 252, 0.86)", width: 1.5 },
 ] as const;
 
+const LIGHT_WAVES = [
+  { amp: 0.72, freq: 2.2, speed: 1.9, phase: 0, color: "rgba(0, 117, 222, 0.72)", width: 2.4 },
+  { amp: 0.56, freq: 3.1, speed: -1.45, phase: 1.4, color: "rgba(13, 104, 97, 0.62)", width: 2.0 },
+  { amp: 0.42, freq: 4.0, speed: 2.4, phase: 2.8, color: "rgba(11, 22, 32, 0.68)", width: 1.5 },
+] as const;
+
 /** Standing Gaussian-enveloped voice wave — fixed ends, breathing center, pauses off-screen. */
-export function ListeningWave({ className = "" }: ListeningWaveProps) {
+export function ListeningWave({ className = "", theme = "dark" }: ListeningWaveProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -19,6 +26,11 @@ export function ListeningWave({ className = "" }: ListeningWaveProps) {
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+
+    const waves = theme === "light" ? LIGHT_WAVES : DARK_WAVES;
+    const baselineColor =
+      theme === "light" ? "rgba(7, 25, 38, 0.14)" : "rgba(214, 238, 255, 0.14)";
+    const compositeOp = theme === "light" ? "source-over" : "lighter";
 
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let rafId = 0;
@@ -48,7 +60,7 @@ export function ListeningWave({ className = "" }: ListeningWaveProps) {
         : 0.48 + 0.34 * Math.sin(tSec * 1.35) * Math.sin(tSec * 0.62 + 0.8);
 
       // Soft center axis baseline
-      ctx.strokeStyle = "rgba(214, 238, 255, 0.14)";
+      ctx.strokeStyle = baselineColor;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(0, midY);
@@ -56,9 +68,9 @@ export function ListeningWave({ className = "" }: ListeningWaveProps) {
       ctx.stroke();
 
       ctx.save();
-      ctx.globalCompositeOperation = "lighter";
+      ctx.globalCompositeOperation = compositeOp;
 
-      for (const w of WAVES) {
+      for (const w of waves) {
         ctx.beginPath();
         ctx.strokeStyle = w.color;
         ctx.lineWidth = w.width;
@@ -118,7 +130,7 @@ export function ListeningWave({ className = "" }: ListeningWaveProps) {
       ro.disconnect();
       io.disconnect();
     };
-  }, []);
+  }, [theme]);
 
   return <canvas ref={canvasRef} className={`voice-canvas ${className}`} aria-hidden="true" />;
 }

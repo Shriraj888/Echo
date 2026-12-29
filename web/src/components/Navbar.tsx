@@ -102,27 +102,45 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Track visible section for aria-current state.
+  // Track visible section in page order for aria-current state; clears above the first section.
   useEffect(() => {
-    const ids = NAV_LINKS.map((l) => l.href.slice(1));
-    const sections = ids
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => el !== null);
-    if (!sections.length || typeof IntersectionObserver === "undefined") return;
+    const sections = NAV_LINKS.map((link) => ({
+      href: link.href,
+      el: document.getElementById(link.href.slice(1)),
+    })).filter((item): item is { href: (typeof NAV_LINKS)[number]["href"]; el: HTMLElement } => item.el !== null);
+    if (!sections.length) return;
 
-    const io = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-        if (visible[0]?.target.id) {
-          setActiveId(`#${visible[0].target.id}`);
+    let rafId = 0;
+
+    const updateActive = () => {
+      rafId = 0;
+      const probeY = Math.min(260, window.innerHeight * 0.34);
+      let nextActive = "";
+
+      for (const item of sections) {
+        const rect = item.el.getBoundingClientRect();
+        if (rect.top <= probeY && rect.bottom > probeY) {
+          nextActive = item.href;
+          break;
         }
-      },
-      { rootMargin: "-20% 0px -55% 0px", threshold: [0.1, 0.35, 0.6] }
-    );
-    sections.forEach((s) => io.observe(s));
-    return () => io.disconnect();
+      }
+
+      setActiveId((prev) => (prev === nextActive ? prev : nextActive));
+    };
+
+    const scheduleUpdate = () => {
+      if (!rafId) rafId = requestAnimationFrame(updateActive);
+    };
+
+    updateActive();
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate, { passive: true });
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
+    };
   }, []);
 
   const closeMenuIfPopover = () => {

@@ -8,6 +8,7 @@ import {
 } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { useDlParallax } from "../hooks/useDlParallax";
 import {
   BACKEND_SETUP_STEPS,
   PLATFORMS,
@@ -150,10 +151,13 @@ export function PlatformsSection({
   });
 
   const sectionRef = useRef<HTMLElement | null>(null);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
   const tabListRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const timersRef = useRef<Record<string, number>>({});
   const didMountRef = useRef(false);
+
+  useDlParallax(sectionRef, canvasRef);
 
   const selectPlatform = (id: PlatformId) => {
     if (activePlatform === undefined) {
@@ -304,117 +308,132 @@ export function PlatformsSection({
       className="dl-wrap"
       aria-labelledby="platforms-heading"
     >
-      <div className="dl-canvas">
-        <div className="dl-header">
-          <h2 id="platforms-heading" className="dl-title">
-            Download Echo
-          </h2>
-          <p className="dl-subtitle">Echo, wherever you drift.</p>
+      <div ref={canvasRef} className="dl-canvas">
+        <div className="dl-parallax-bg" aria-hidden="true" />
+        <div className="dl-parallax-dots" aria-hidden="true">
+          <div className="dl-dots-pointer" />
+        </div>
+        <div className="dl-parallax-glow" aria-hidden="true">
+          <div className="dl-glow-pointer" />
         </div>
 
-        <div className="dl-tabs-wrap">
-          <div
-            ref={tabListRef}
-            className="dl-tabs"
-            role="tablist"
-            aria-label="Choose a platform"
-          >
-            {PLATFORMS.map((platform, idx) => {
-              const isSelected = platform.id === selectedId;
-              return (
-                <button
-                  key={platform.id}
-                  ref={(el) => {
-                    tabRefs.current[idx] = el;
-                  }}
-                  id={`dl-tab-${platform.id}`}
-                  type="button"
-                  role="tab"
-                  className="dl-tab"
-                  aria-selected={isSelected}
-                  aria-controls={`dl-panel-${platform.id}`}
-                  tabIndex={isSelected ? 0 : -1}
-                  onClick={() => selectPlatform(platform.id)}
-                  onFocus={() => selectPlatform(platform.id)}
-                  onKeyDown={(event) => handleTabKeyDown(event, idx)}
-                >
-                  <span className="dl-tab-icon" aria-hidden="true">
-                    <PlatformIcon id={platform.id} size={17} />
-                  </span>
-                  <span>{platform.name}</span>
-                </button>
-              );
-            })}
-            <span
-              className="dl-tab-indicator"
-              aria-hidden="true"
-              style={{
-                width: `${indicator.width}px`,
-                transform: `translateX(${indicator.left}px)`,
-                opacity: indicator.width > 0 ? 1 : 0,
-              }}
-            />
+        <div className="dl-header-parallax">
+          <div className="dl-header">
+            <h2 id="platforms-heading" className="dl-title">
+              Download Echo
+            </h2>
+            <p className="dl-subtitle">Echo, wherever you drift.</p>
+          </div>
+        </div>
+
+        <div className="dl-tabs-parallax">
+          <div className="dl-tabs-wrap">
+            <div
+              ref={tabListRef}
+              className="dl-tabs"
+              role="tablist"
+              aria-label="Choose a platform"
+            >
+              {PLATFORMS.map((platform, idx) => {
+                const isSelected = platform.id === selectedId;
+                return (
+                  <button
+                    key={platform.id}
+                    ref={(el) => {
+                      tabRefs.current[idx] = el;
+                    }}
+                    id={`dl-tab-${platform.id}`}
+                    type="button"
+                    role="tab"
+                    className="dl-tab"
+                    aria-selected={isSelected}
+                    aria-controls={`dl-panel-${platform.id}`}
+                    tabIndex={isSelected ? 0 : -1}
+                    onClick={() => selectPlatform(platform.id)}
+                    onFocus={() => selectPlatform(platform.id)}
+                    onKeyDown={(event) => handleTabKeyDown(event, idx)}
+                  >
+                    <span className="dl-tab-icon" aria-hidden="true">
+                      <PlatformIcon id={platform.id} size={17} />
+                    </span>
+                    <span>{platform.name}</span>
+                  </button>
+                );
+              })}
+              <span
+                className="dl-tab-indicator"
+                aria-hidden="true"
+                style={{
+                  width: `${indicator.width}px`,
+                  transform: `translateX(${indicator.left}px)`,
+                  opacity: indicator.width > 0 ? 1 : 0,
+                }}
+              />
+            </div>
           </div>
         </div>
 
         {selectedPlatform && (
-          <div className="dl-showcase">
-            <div className="dl-product-row">
-              <span className="dl-product-name">Echo for {selectedPlatform.name}</span>
-              <span className="dl-pill-badge">{selectedPlatform.builtWith}</span>
-            </div>
+          <div className="dl-showcase-parallax">
+            <div className="dl-showcase">
+              <div className="dl-product-row">
+                <span className="dl-product-name">Echo for {selectedPlatform.name}</span>
+                <span className="dl-pill-badge">{selectedPlatform.builtWith}</span>
+              </div>
 
-            {hasDownload ? (
-              <a
-                href={selectedPlatform.downloadUrl}
-                className="dl-primary-btn"
-              >
-                <span className="dl-primary-btn-icon" aria-hidden="true">
-                  <PlatformIcon id={selectedPlatform.id} size={20} />
-                </span>
-                <span>{selectedPlatform.ctaLabel}</span>
-              </a>
-            ) : (
-              <button
-                type="button"
-                className="dl-primary-btn dl-primary-btn--disabled"
-                disabled
-              >
-                <span className="dl-primary-btn-icon" aria-hidden="true">
-                  <PlatformIcon id={selectedPlatform.id} size={20} />
-                </span>
-                <span>{selectedPlatform.ctaLabel}</span>
-              </button>
-            )}
-
-            <p className="dl-req-line">
-              <span>{COMPACT_REQUIREMENTS[selectedPlatform.id]}</span>
-              {selectedPlatform.footerLinkHref && selectedPlatform.footerLinkLabel && (
-                <>
-                  <span className="dl-req-sep" aria-hidden="true">
-                    ·
+              {hasDownload ? (
+                <a
+                  href={selectedPlatform.downloadUrl}
+                  className="dl-primary-btn"
+                >
+                  <span className="dl-primary-btn-icon" aria-hidden="true">
+                    <PlatformIcon id={selectedPlatform.id} size={20} />
                   </span>
-                  <a
-                    href={selectedPlatform.footerLinkHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="dl-inline-link"
-                  >
-                    {selectedPlatform.footerLinkLabel}
-                  </a>
-                </>
+                  <span>{selectedPlatform.ctaLabel}</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  className="dl-primary-btn dl-primary-btn--disabled"
+                  disabled
+                >
+                  <span className="dl-primary-btn-icon" aria-hidden="true">
+                    <PlatformIcon id={selectedPlatform.id} size={20} />
+                  </span>
+                  <span>{selectedPlatform.ctaLabel}</span>
+                </button>
               )}
-            </p>
 
-            <a href="#setup" className="dl-secondary-link">
-              {selectedPlatform.id === "chrome"
-                ? "Jump to setup commands ↓"
-                : "Run from source instructions ↓"}
-            </a>
+              <p className="dl-req-line">
+                <span>{COMPACT_REQUIREMENTS[selectedPlatform.id]}</span>
+                {selectedPlatform.footerLinkHref && selectedPlatform.footerLinkLabel && (
+                  <>
+                    <span className="dl-req-sep" aria-hidden="true">
+                      ·
+                    </span>
+                    <a
+                      href={selectedPlatform.footerLinkHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="dl-inline-link"
+                    >
+                      {selectedPlatform.footerLinkLabel}
+                    </a>
+                  </>
+                )}
+              </p>
+
+              <a href="#setup" className="dl-secondary-link">
+                {selectedPlatform.id === "chrome"
+                  ? "Jump to setup commands ↓"
+                  : "Run from source instructions ↓"}
+              </a>
+            </div>
           </div>
         )}
 
-        <div id="setup" className="dl-cli-card">
+        <div className="dl-card-parallax">
+          <div id="setup" className="dl-cli-card">
           {PLATFORMS.map((platform) => {
             const isSelected = platform.id === selectedId;
             const meta = CARD_META[platform.id];
@@ -492,6 +511,7 @@ export function PlatformsSection({
               </div>
             );
           })}
+          </div>
         </div>
 
         <span className="dl-sr-status" role="status" aria-live="polite">

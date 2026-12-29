@@ -45,7 +45,6 @@ export const NAV_LINKS = [
   { href: "#demo", label: "Demo" },
   { href: "#voices", label: "Voices" },
   { href: "#tech", label: "Tech" },
-  { href: "#setup", label: "Setup" },
 ] as const;
 
 export const BACKEND_SETUP_STEPS: readonly PlatformInstallStep[] = [
@@ -157,7 +156,7 @@ export const PLATFORMS: readonly PlatformInfo[] = [
     shortDescription:
       "Scores active browser tabs against your task and calls you in the Chrome side panel when a tab drifts.",
     watches:
-      "Task, hostname, page title, and YouTube channel only. Never sends full URLs, page text, or keystrokes; incognito and allowlisted domains are excluded.",
+      "Task, hostname, page title, YouTube channel, and a capped visible DOM snippet (heading, meta description, excerpt ≤360 chars) — never full DOM, full URLs, forms, passwords, or keystrokes. Incognito and allowlisted domains are excluded.",
     onReject:
       "Runs a visible 10 s countdown before closing the tab. API errors fail open and never close a tab.",
     downloadUrl: "#setup",
@@ -186,7 +185,7 @@ export const PLATFORMS: readonly PlatformInfo[] = [
       {
         id: "chrome-load",
         title: "Load the extension",
-        code: "chrome://extensions",
+        code: "chrome://extensions/dist",
         copyLabel: "chrome://extensions URL",
         note: "Turn on Developer mode, choose Load unpacked, and select extension/dist.",
       },
@@ -210,9 +209,10 @@ export const HERO_LINKS = {
 export const SARVAM_MODELS = [
   { name: "Voice Cloning", model: "Instant clone", role: "Speaks as future you from one consented recording." },
   { name: "Bulbul v3", model: "bulbul:v3", role: "8 default voices and automatic fallback if a clone fails." },
-  { name: "Sarvam Prism", model: "sarvam-prism", role: "Scores app or tab drift, excuse quality, and repeated claims." },
+  { name: "Sarvam Prism", model: "sarvam-prism", role: "Fast Stage-1 drift scoring (Token Factory), excuse quality, and repeats." },
+  { name: "Gemma 4", model: "gemma4", role: "Token Factory Stage-2 verifier on borderline tabs using a bounded DOM snippet." },
   { name: "Saaras v4", model: "saaras:v4", role: "Transcribes spoken excuses in code-mix mode." },
-  { name: "Sarvam 105B", model: "sarvam-105b-conversations", role: "Writes openings, one follow-up, and verdicts." },
+  { name: "Sarvam 105B", model: "sarvam-105b-conversations", role: "Writes openings, one follow-up, and verdicts (Token Factory)." },
 ] as const;
 
 export const EVAL_HIGHLIGHTS = {
@@ -354,7 +354,7 @@ export const DECISION_THRESHOLDS = [
 
 export const GUARDRAILS = [
   { title: "Local key isolation", desc: "SARVAM_API_KEY stays in server/.env (or your configured backend) — never in clients." },
-  { title: "Chrome metadata only", desc: "Extension sends task, hostname, page title, and YouTube channel — never full URLs or page text." },
+  { title: "Chrome bounded snippet", desc: "Extension sends task, hostname, page title, YouTube channel, and a capped visible DOM snippet (≤360-char excerpt, redacted) — never full DOM, URLs, forms, or keystrokes." },
   { title: "Native app privacy", desc: "Android sends package & app name only. Windows sends exe name, sanitized title (sensitive apps & private windows stripped), and Chrome-bridge tabs." },
   { title: "Zero audio & fail-open", desc: "In-memory audio only (10 MB server cap; 29 s mic cap). Max 4 calls/session; errors fail open without closing tabs, and native apps never force-close apps." },
 ] as const;
@@ -364,7 +364,7 @@ export const PIPELINE_NODES = [
   { label: "Context", sub: "app · title · tab" },
   { label: "Session FSM", sub: "14-state · 10-state" },
   { label: "Express :8787", sub: "Zod · Multer" },
-  { label: "Sarvam AI", sub: "5 models" },
+  { label: "Sarvam AI", sub: "Token Factory + Speech" },
 ] as const;
 
 export const ENV_VARS = [
@@ -373,4 +373,6 @@ export const ENV_VARS = [
   { name: "PORT", defaultVal: "8787", desc: "Local backend port" },
   { name: "EXTENSION_ORIGIN", defaultVal: "optional", desc: "Restrict CORS to Chrome extension ID (native apps send no Origin)" },
   { name: "SARVAM_BASE_URL", defaultVal: "https://api.sarvam.ai", desc: "Sarvam API base URL" },
+  { name: "TOKEN_FACTORY_VERIFY_ENABLED", defaultVal: "true", desc: "Enable Stage-2 Token Factory verification for borderline tabs" },
+  { name: "TOKEN_FACTORY_VERIFY_MODEL", defaultVal: "gemma4", desc: "Token Factory model for Stage-2 tab drift verification" },
 ] as const;

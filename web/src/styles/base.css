@@ -112,46 +112,46 @@ pre,
   padding-inline: clamp(1rem, 4vw, 2.5rem);
 }
 
-/* ── Editorial Display Headings (Source Serif 4, synced with footer) ── */
+/* ── Display Headings (Inter, matched to Download Echo) ── */
 .display-hero {
   margin: 0;
-  font-family: var(--font-serif);
+  font-family: var(--font);
   font-size: var(--text-hero-display);
   font-weight: 500;
   line-height: 1.02;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.035em;
   color: var(--ink);
   text-wrap: balance;
 }
 
 .display-lg {
   margin: 0;
-  font-family: var(--font-serif);
+  font-family: var(--font);
   font-size: var(--text-display);
   font-weight: 500;
   line-height: 1.04;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.035em;
   color: var(--ink);
   text-wrap: balance;
 }
 
 .display-card {
   margin: 0;
-  font-family: var(--font-serif);
+  font-family: var(--font);
   font-size: var(--text-card-heading);
   font-weight: 500;
   line-height: 1.06;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   color: var(--ink);
 }
 
 .section-label {
   margin: 0;
-  font-family: var(--font-serif);
+  font-family: var(--font);
   font-size: var(--text-section-label);
   font-weight: 500;
   line-height: 1.15;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   color: var(--ink);
 }
 
@@ -432,7 +432,7 @@ button.pill-btn {
   overflow: clip;
 }
 
-.tech-details > summary {
+.tech-details>summary {
   list-style: none;
   cursor: pointer;
   display: flex;
@@ -447,15 +447,15 @@ button.pill-btn {
   transition: background-color var(--ease);
 }
 
-.tech-details > summary::-webkit-details-marker {
+.tech-details>summary::-webkit-details-marker {
   display: none;
 }
 
-.tech-details > summary:hover {
+.tech-details>summary:hover {
   background: var(--glass-bg-soft);
 }
 
-.tech-details > summary::before {
+.tech-details>summary::before {
   content: "";
   inline-size: 16px;
   block-size: 16px;
@@ -467,12 +467,12 @@ button.pill-btn {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .tech-details > summary::before {
+  .tech-details>summary::before {
     transition: rotate 200ms var(--ease);
   }
 }
 
-.tech-details[open] > summary::before {
+.tech-details[open]>summary::before {
   rotate: 0deg;
   background-color: var(--accent);
 }
@@ -508,12 +508,12 @@ button.pill-btn {
 }
 
 @media (max-width: 640px) {
-  .tech-details > summary {
+  .tech-details>summary {
     padding: 16px 18px;
     font-size: 15px;
   }
 
-  .tech-details > summary > span:first-of-type {
+  .tech-details>summary>span:first-of-type {
     flex: 1;
     min-width: 0;
   }
@@ -537,6 +537,7 @@ button.pill-btn {
         opacity: 0;
         transform: translateY(22px);
       }
+
       to {
         opacity: 1;
         transform: translateY(0);
@@ -559,6 +560,7 @@ button.pill-btn {
 }
 
 @media (forced-colors: active) {
+
   .bento-card,
   .bento-inset,
   .tech-details,

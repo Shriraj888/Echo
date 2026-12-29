@@ -93,7 +93,7 @@ export function PartnerRow() {
     <section ref={sectionRef} className="container partner-section" aria-labelledby="models-heading">
       <div className="partner-heading-parallax">
         <h2 id="models-heading" className="section-label partner-heading">
-          Built on five Sarvam AI models
+          Powered by Sarvam AI &amp; Token Factory
         </h2>
       </div>
 
