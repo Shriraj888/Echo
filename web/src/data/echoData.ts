@@ -203,12 +203,12 @@ export const HERO_LINKS = {
 } as const;
 
 export const SARVAM_MODELS = [
-  { name: "Voice Cloning", model: "Instant clone", role: "Speaks as future you from one consented recording." },
   { name: "Bulbul v3", model: "bulbul:v3", role: "8 default voices and automatic fallback if a clone fails." },
   { name: "Sarvam Prism", model: "sarvam-prism", role: "Fast Stage-1 drift scoring (Token Factory), excuse quality, and repeats." },
-  { name: "Gemma 4", model: "gemma4", role: "Token Factory Stage-2 verifier on borderline tabs using a bounded DOM snippet." },
+  { name: "Token Factory", model: "gemma4", role: "Token Factory Stage-2 verifier on borderline tabs using a bounded DOM snippet." },
   { name: "Saaras v4", model: "saaras:v4", role: "Transcribes spoken excuses in code-mix mode." },
   { name: "Sarvam 105B", model: "sarvam-105b-conversations", role: "Writes openings, one follow-up, and verdicts (Token Factory)." },
+  { name: "Voice Cloning", model: "Instant clone", role: "Speaks as future you from one consented recording." },
 ] as const;
 
 export const EVAL_HIGHLIGHTS = {
