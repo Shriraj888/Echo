@@ -60,6 +60,7 @@ void main() {
         backendBaseUrl: 'http://10.0.2.2:8787',
         retainHistory: false,
         onboardingCompleted: true,
+        developerMode: true,
       );
       await writer.save(saved);
 
@@ -71,6 +72,7 @@ void main() {
       expect(loaded.backendBaseUrl, 'http://10.0.2.2:8787');
       expect(loaded.retainHistory, isFalse);
       expect(loaded.onboardingCompleted, isTrue);
+      expect(loaded.developerMode, isTrue);
 
       await reader.clear();
       final reset = await SharedPreferencesSettingsStore().load();
@@ -78,6 +80,7 @@ void main() {
       expect(reset.languageMode, LanguageMode.enIn);
       expect(reset.backendBaseUrl, 'https://backend-echo-2z00.onrender.com');
       expect(reset.onboardingCompleted, isFalse);
+      expect(reset.developerMode, isFalse);
     });
 
     test('falls back to defaults on corrupt JSON', () async {

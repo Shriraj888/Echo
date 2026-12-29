@@ -70,13 +70,15 @@ class SectionCard extends StatelessWidget {
             : (subtleEdge == Colors.transparent
                   ? null
                   : Border.all(color: subtleEdge, width: 0.5)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x2400050B),
-            blurRadius: 28,
-            offset: Offset(0, 12),
-          ),
-        ],
+        boxShadow: effectiveFill.a >= 0.4
+            ? const [
+                BoxShadow(
+                  color: Color(0x2400050B),
+                  blurRadius: 28,
+                  offset: Offset(0, 12),
+                ),
+              ]
+            : null,
       ),
       child: Material(
         color: effectiveFill,

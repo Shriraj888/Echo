@@ -14,6 +14,7 @@ import '../../domain/interfaces/notification_gateway.dart';
 import '../../domain/interfaces/overlay_gateway.dart';
 import '../../domain/interfaces/session_store.dart';
 import '../../domain/interfaces/settings_store.dart';
+import '../../domain/models/activity_observation.dart';
 import '../../domain/models/language_mode.dart';
 import '../../domain/models/permission_status.dart';
 import '../../domain/models/protected_app_request.dart';
@@ -124,8 +125,16 @@ final class AppController extends ChangeNotifier {
   bool get voicesLoadedFromBackend => _voicesLoadedFromBackend;
   List<DefaultVoice> get availableDefaultVoices => _availableDefaultVoices;
   String? get lastPreviewText => _lastPreviewText;
-  List<ProtectedAppRequest> get builtInProtectedApps =>
-      ProtectedAppPolicy.builtInEssentials;
+  List<ProtectedAppRequest> get builtInProtectedApps {
+    final isWindows = activityMonitor.platform == ActivityPlatform.windows;
+    final seen = <String>{};
+    return [
+      for (final entry in ProtectedAppPolicy.builtInEssentials)
+        if (entry.packageName.toLowerCase().endsWith('.exe') == isWindows &&
+            seen.add(entry.displayName.toLowerCase()))
+          entry,
+    ];
+  }
 
   String? get windowsBridgeUrl => activityMonitor is WindowsBridgeController
       ? (activityMonitor as WindowsBridgeController).bridgeUrl
@@ -441,6 +450,10 @@ final class AppController extends ChangeNotifier {
 
   Future<void> updateRetainHistory(bool retain) async {
     await _saveSettings(_settings.copyWith(retainHistory: retain));
+  }
+
+  Future<void> updateDeveloperMode(bool enabled) async {
+    await _saveSettings(_settings.copyWith(developerMode: enabled));
   }
 
   Future<void> updateBackendBaseUrl(String rawUrl) async {

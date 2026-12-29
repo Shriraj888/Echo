@@ -13,6 +13,7 @@ final class UserSettings {
     this.useLiveBackend = false,
     this.retainHistory = true,
     this.onboardingCompleted = false,
+    this.developerMode = false,
     this.protectedAppRequests = const [],
   });
 
@@ -23,6 +24,7 @@ final class UserSettings {
   final bool useLiveBackend;
   final bool retainHistory;
   final bool onboardingCompleted;
+  final bool developerMode;
   final List<ProtectedAppRequest> protectedAppRequests;
 
   UserSettings copyWith({
@@ -33,6 +35,7 @@ final class UserSettings {
     bool? useLiveBackend,
     bool? retainHistory,
     bool? onboardingCompleted,
+    bool? developerMode,
     List<ProtectedAppRequest>? protectedAppRequests,
   }) {
     return UserSettings(
@@ -44,6 +47,7 @@ final class UserSettings {
       useLiveBackend: useLiveBackend ?? this.useLiveBackend,
       retainHistory: retainHistory ?? this.retainHistory,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
+      developerMode: developerMode ?? this.developerMode,
       protectedAppRequests: protectedAppRequests ?? this.protectedAppRequests,
     );
   }
@@ -56,6 +60,7 @@ final class UserSettings {
     'useLiveBackend': useLiveBackend,
     'retainHistory': retainHistory,
     'onboardingCompleted': onboardingCompleted,
+    'developerMode': developerMode,
     'protectedAppRequests': [
       for (final request in protectedAppRequests) request.toJson(),
     ],
@@ -100,6 +105,7 @@ final class UserSettings {
       useLiveBackend: json['useLiveBackend'] == true,
       retainHistory: json['retainHistory'] as bool? ?? true,
       onboardingCompleted: json['onboardingCompleted'] as bool? ?? false,
+      developerMode: json['developerMode'] == true,
       protectedAppRequests: List<ProtectedAppRequest>.unmodifiable(requests),
     );
   }

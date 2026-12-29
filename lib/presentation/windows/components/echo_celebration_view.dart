@@ -28,7 +28,15 @@ import 'echo_status_badge.dart';
       ? ((recap.onTaskObservations + recap.unsureObservations) / totalObs * 100)
           .round()
           .clamp(0, 100)
-      : (recap.promptCount == 0 && completed ? 100 : (completed ? 92 : 80));
+      : (completed
+            ? (recap.promptCount == 0 ? 100 : 92)
+            : (recap.plannedDuration.inSeconds > 0
+                  ? (recap.actualDuration.inSeconds /
+                            recap.plannedDuration.inSeconds *
+                            100)
+                        .round()
+                        .clamp(0, 100)
+                  : 0));
 
   EchoCelebrationTier tier;
   if (recap.promptCount == 0 && recap.driftingObservations == 0) {

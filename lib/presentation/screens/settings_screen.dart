@@ -14,6 +14,8 @@ import '../widgets/status_pill.dart';
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
+  static const Color _cardGlass = Color(0xB804101B);
+
   @override
   Widget build(BuildContext context) {
     final deps = EchoScope.of(context);
@@ -25,10 +27,13 @@ class SettingsScreen extends StatelessWidget {
     final usageTitle = isAndroid
         ? (monitor.isSimulated
               ? 'Android Usage Access (simulated)'
-              : 'Android Usage Access')
+              : 'App usage access')
         : (monitor.isSimulated
               ? 'Windows Chrome extension bridge (simulated)'
-              : 'Windows Chrome extension bridge');
+              : 'Browser extension bridge');
+    final coreReady =
+        app.monitoringPermission.allowsMonitoring &&
+        app.notificationPermission.allowsMonitoring;
 
     return ListView(
       padding: EdgeInsets.fromLTRB(
@@ -39,7 +44,7 @@ class SettingsScreen extends StatelessWidget {
       ),
       children: [
         Text(
-          'Settings & privacy',
+          'Settings',
           style: EchoText.serif(
             context,
             fontSize: isWide ? 34 : 28,
@@ -48,60 +53,134 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          'Inspect monitoring readiness, protected-app requests, and data retention.',
+          'Preferences, permissions, and your Echo data.',
           style: textTheme.bodyLarge?.copyWith(color: EchoPalette.ink60),
         ),
         const SizedBox(height: 16),
-        // Highlighted top status card mirroring the reference Settings screen
         EchoListRowCard(
-          icon: !app.settings.useLiveBackend
-              ? Icons.tune_rounded
-              : (app.backendHealth?.isReady == true
-                    ? Icons.cloud_done_outlined
-                    : Icons.cloud_off_outlined),
-          title: !app.settings.useLiveBackend
-              ? 'Local mock mode active'
-              : (app.backendHealth?.isReady == true
-                    ? 'Backend connected'
-                    : 'Backend attention needed'),
-          subtitle: app.settings.backendBaseUrl,
-          meta: !app.settings.useLiveBackend
-              ? 'Switch on live backend below'
-              : (app.backendHealth?.isReady == true
-                    ? 'Sarvam ready'
-                    : (app.backendError ?? 'Tap to test')),
-          tone: !app.settings.useLiveBackend
-              ? EchoTileTone.sky
-              : (app.backendHealth?.isReady == true
-                    ? EchoTileTone.aqua
-                    : EchoTileTone.coral),
+          icon: coreReady
+              ? Icons.verified_user_outlined
+              : Icons.shield_outlined,
+          title: coreReady ? 'Ready to focus' : 'Permissions needed',
+          subtitle: coreReady
+              ? 'Focus monitoring and check-in alerts are active.'
+              : 'Enable app usage access and notifications below.',
+          tone: coreReady ? EchoTileTone.aqua : EchoTileTone.sky,
           highlighted: true,
           showChevron: false,
-          trailing: TextButton(
-            onPressed: app.checkingBackend ? null : app.checkBackendConnection,
-            child: Text(app.checkingBackend ? 'Checking…' : 'Test'),
+          trailing: StatusPill(
+            label: coreReady ? 'Ready' : 'Setup',
+            icon: coreReady
+                ? Icons.check_circle_outline
+                : Icons.info_outline_rounded,
+            tone: coreReady ? StatusTone.aqua : StatusTone.sky,
+            showDot: true,
           ),
         ),
         const SizedBox(height: 16),
         SectionCard(
-          tone: SectionCardTone.deep,
+          color: _cardGlass,
+          borderRadius: 22,
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Focus preferences',
+                style: textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Default session length',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: EchoPalette.ink90,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final mins in deps.defaults.durationPresetsMinutes)
+                    ChoiceChip(
+                      label: Text('${mins}m'),
+                      selected: app.settings.defaultDurationMinutes == mins,
+                      onSelected: (_) => app.updateDefaultDuration(mins),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Divider(),
+              InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => app.selectDestination(EchoDestination.voice),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(
+                    children: [
+                      const EchoIconTile(
+                        icon: Icons.record_voice_over_outlined,
+                        tone: EchoTileTone.sky,
+                        size: 40,
+                        borderRadius: 12,
+                        iconSize: 19,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Voice & language',
+                              style: textTheme.bodyLarge?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14.5,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${app.settings.voiceProfile.displayName} · ${app.settings.languageMode.displayName}',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: EchoPalette.ink60,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: EchoPalette.ink60,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        SectionCard(
+          color: _cardGlass,
           borderRadius: 22,
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Monitoring & permissions readiness',
+                'Permissions',
                 style: textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               _ReadinessRow(
                 title: usageTitle,
                 subtitle: isAndroid
-                    ? 'Observes foreground app transitions only while a focus session is active.'
-                    : 'Tracks foreground Windows apps (Win32) and Chrome tabs via the authenticated loopback bridge while a session is active.',
+                    ? 'Checks which app is open only while a focus session is active.'
+                    : 'Tracks foreground apps and browser tabs while a focus session is active.',
                 status: app.monitoringPermission,
                 actionLabel: app.monitoringPermission.allowsMonitoring
                     ? 'Refresh'
@@ -118,8 +197,8 @@ class SettingsScreen extends StatelessWidget {
               _ReadinessRow(
                 title: 'Microphone',
                 subtitle: deps.microphoneRecorder.isSupported
-                    ? 'Optional — used only when recording spoken excuses or a voice-clone sample (in memory only). Typed explanations always remain available.'
-                    : 'Optional — microphone capture is unavailable on this device; typed explanations remain available.',
+                    ? 'Optional — used only for spoken check-ins and voice cloning.'
+                    : 'Unavailable on this device; typed check-ins stay available.',
                 status: app.micPermission,
                 actionLabel: !deps.microphoneRecorder.isSupported
                     ? null
@@ -136,7 +215,7 @@ class SettingsScreen extends StatelessWidget {
               _ReadinessRow(
                 title: 'Notifications',
                 subtitle:
-                    'Shows the active-session bar (with End session) and fallback check-in alerts.',
+                    'Shows your active focus timer and check-in alerts.',
                 status: app.notificationPermission,
                 actionLabel:
                     app.notificationPermission == PermissionStatus.notRequired
@@ -156,9 +235,9 @@ class SettingsScreen extends StatelessWidget {
                 _ReadinessRow(
                   title: monitor.isSimulated
                       ? 'Call-style overlay (simulated)'
-                      : 'Display over other apps (overlay)',
+                      : 'Display over other apps',
                   subtitle:
-                      'Shows Echo’s phone-call-style check-in modal over drifting apps (with the 3-tap × gate after rejection). Falls back to a notification if off.',
+                      'Lets check-in prompts appear over distracting apps.',
                   status: app.overlayPermission,
                   actionLabel: app.overlayPermission.allowsMonitoring
                       ? 'Refresh'
@@ -172,69 +251,60 @@ class SettingsScreen extends StatelessWidget {
                         ),
                 ),
               ],
-              const Divider(),
-              _ReadinessRow(
-                title: 'Backend connection',
-                subtitle: !app.settings.useLiveBackend
-                    ? 'Using local mock services (${app.settings.backendBaseUrl}).'
-                    : (app.backendHealth?.isReady == true
-                          ? 'Connected to ${app.settings.backendBaseUrl} (Sarvam configured).'
-                          : (app.backendError ??
-                                'Configured endpoint: ${app.settings.backendBaseUrl}.')),
-                status: !app.settings.useLiveBackend
-                    ? PermissionStatus.notRequired
-                    : (app.backendHealth?.isReady == true
-                          ? PermissionStatus.granted
-                          : PermissionStatus.denied),
-                actionLabel: app.checkingBackend ? 'Checking…' : 'Test',
-                onAction: app.checkingBackend
-                    ? null
-                    : app.checkBackendConnection,
-              ),
             ],
           ),
         ),
         const SizedBox(height: 16),
-        _BackendSettingsCard(app: app, isAndroid: isAndroid),
-        if (!isAndroid && app.windowsBridgeUrl != null) ...[
-          const SizedBox(height: 16),
-          _WindowsBridgeCard(app: app),
-        ],
-        const SizedBox(height: 16),
         _ProtectedAppsCard(app: app),
         const SizedBox(height: 16),
         SectionCard(
+          color: _cardGlass,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Privacy & local data',
+                'Privacy & data',
                 style: textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: app.settings.retainHistory,
                 onChanged: app.updateRetainHistory,
-                title: const Text('Keep session recaps locally'),
+                title: const Text('Keep session recaps'),
                 subtitle: const Text(
-                  'Preferences and recaps are saved locally on this device. No raw audio or API keys are stored.',
+                  'Save completed focus history locally on this device.',
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Wrap(
                 spacing: 12,
                 runSpacing: 8,
                 children: [
                   OutlinedButton.icon(
-                    onPressed: app.clearHistory,
+                    onPressed: () => _confirmAction(
+                      context,
+                      title: 'Clear session history?',
+                      body:
+                          'All saved focus recaps will be removed from this device.',
+                      confirmLabel: 'Clear history',
+                      onConfirm: app.clearHistory,
+                    ),
                     icon: const Icon(Icons.history_toggle_off_rounded, size: 17),
                     label: const Text('Clear session history'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: app.clearAllLocalData,
+                    onPressed: () => _confirmAction(
+                      context,
+                      title: 'Reset app data?',
+                      body:
+                          'This ends any active session and clears your preferences, excluded app requests, and focus history.',
+                      confirmLabel: 'Reset data',
+                      destructive: true,
+                      onConfirm: app.clearAllLocalData,
+                    ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: EchoPalette.coralText,
                       backgroundColor: EchoPalette.coralSoft,
@@ -249,6 +319,7 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         SectionCard(
+          color: _cardGlass,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -260,8 +331,8 @@ class SettingsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                'Version 0.1.0+1 · Phase 5 Windows bridge, voice, overlay & backend.\n'
-                'Sarvam API keys remain strictly server-side on the Express backend.',
+                'Version 0.1.0\n'
+                'Your voice samples stay in memory during upload, and check-ins fail open if you are offline.',
                 style: textTheme.bodyMedium?.copyWith(
                   color: EchoPalette.ink60,
                 ),
@@ -269,8 +340,46 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        _DeveloperModeCard(app: app, isAndroid: isAndroid),
       ],
     );
+  }
+
+  Future<void> _confirmAction(
+    BuildContext context, {
+    required String title,
+    required String body,
+    required String confirmLabel,
+    required Future<void> Function() onConfirm,
+    bool destructive = false,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: destructive
+                ? FilledButton.styleFrom(
+                    backgroundColor: EchoPalette.coralSolid,
+                    foregroundColor: Colors.white,
+                  )
+                : null,
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await onConfirm();
+    }
   }
 
   Future<void> _handleUsageAccessAction(
@@ -288,10 +397,10 @@ class SettingsScreen extends StatelessWidget {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Allow Usage Access'),
         content: const Text(
-          'Echo uses Android Usage Access only while you run a focus session to see which app is in the foreground and check whether it matches your stated task.\n\n'
+          'Echo uses Android Usage Access only while you run a focus session to see which app is in the foreground.\n\n'
           '• Does not read screen contents, browser URLs, messages, or passwords.\n'
-          '• Shows a visible ongoing notification with End session whenever active.\n'
-          '• Can be revoked anytime in Android Settings.',
+          '• Shows a visible ongoing notification whenever active.\n'
+          '• Can be turned off anytime in Android Settings.',
         ),
         actions: [
           TextButton(
@@ -323,12 +432,11 @@ class SettingsScreen extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Allow call-style overlay'),
+        title: const Text('Allow display over other apps'),
         content: const Text(
-          'When Echo detects sustained drift, it can display a phone-call-style check-in modal over the current app so you can explain why you switched.\n\n'
-          '• If an excuse is rejected, closing the modal requires 3 consecutive taps on the small × button.\n'
+          'When Echo detects sustained drift, it shows a call-style check-in over the current app so you can explain why you switched.\n\n'
           '• Emergency stop is always available.\n'
-          '• If you leave this off, Echo falls back to a standard notification.',
+          '• If you leave this off, Echo falls back to a notification.',
         ),
         actions: [
           TextButton(
@@ -348,17 +456,17 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
-class _BackendSettingsCard extends StatefulWidget {
-  const _BackendSettingsCard({required this.app, required this.isAndroid});
+class _DeveloperModeCard extends StatefulWidget {
+  const _DeveloperModeCard({required this.app, required this.isAndroid});
 
   final AppController app;
   final bool isAndroid;
 
   @override
-  State<_BackendSettingsCard> createState() => _BackendSettingsCardState();
+  State<_DeveloperModeCard> createState() => _DeveloperModeCardState();
 }
 
-class _BackendSettingsCardState extends State<_BackendSettingsCard> {
+class _DeveloperModeCardState extends State<_DeveloperModeCard> {
   late final TextEditingController _urlController;
 
   @override
@@ -370,7 +478,7 @@ class _BackendSettingsCardState extends State<_BackendSettingsCard> {
   }
 
   @override
-  void didUpdateWidget(covariant _BackendSettingsCard oldWidget) {
+  void didUpdateWidget(covariant _DeveloperModeCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     final persisted = widget.app.settings.backendBaseUrl;
     if (_urlController.text != persisted && !FocusScope.of(context).hasFocus) {
@@ -388,106 +496,160 @@ class _BackendSettingsCardState extends State<_BackendSettingsCard> {
   Widget build(BuildContext context) {
     final app = widget.app;
     final textTheme = Theme.of(context).textTheme;
+    final devEnabled = app.settings.developerMode;
+
     return SectionCard(
+      color: SettingsScreen._cardGlass,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Echo backend (Express + Sarvam)',
-            style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            widget.isAndroid
-                ? 'Default is https://backend-echo-2z00.onrender.com (HTTPS required in release builds). For local dev on the emulator use http://10.0.2.2:8787. Note: Render free tier can take ~30–50s to wake on first request.'
-                : 'Default is https://backend-echo-2z00.onrender.com (use http://127.0.0.1:8787 for a local server). Sarvam API keys stay strictly on the server. Note: Render free tier can take ~30–50s to wake on first request.',
-            style: textTheme.bodySmall?.copyWith(color: EchoPalette.ink60),
-          ),
-          const SizedBox(height: 12),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            value: app.settings.useLiveBackend,
-            onChanged: (enabled) async {
-              if (enabled &&
-                  _urlController.text.trim() != app.settings.backendBaseUrl) {
-                await app.updateBackendBaseUrl(_urlController.text);
-                if (app.backendError != null) return;
-              }
-              await app.updateUseLiveBackend(enabled);
-            },
-            title: const Text('Use live Echo backend'),
+            value: devEnabled,
+            onChanged: app.updateDeveloperMode,
+            title: const Text('Developer mode'),
             subtitle: const Text(
-              'When off, Echo uses local mock classifiers and excuse replies. Errors always fail open.',
+              'Server URL, mock mode, and connection diagnostics.',
             ),
           ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _urlController,
-            keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
-              labelText: 'Backend base URL',
-              hintText: 'https://backend-echo-2z00.onrender.com',
-            ),
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              OutlinedButton.icon(
-                onPressed: app.checkingBackend
-                    ? null
-                    : () async {
-                        await app.updateBackendBaseUrl(_urlController.text);
-                        if (app.backendError == null) {
-                          await app.checkBackendConnection();
-                        }
-                      },
-                icon: const Icon(Icons.network_check_rounded, size: 18),
-                label: Text(
-                  app.checkingBackend ? 'Checking…' : 'Save & test connection',
+          if (devEnabled) ...[
+            const Divider(),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Echo backend',
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.isAndroid
+                            ? 'Default: https://backend-echo-2z00.onrender.com (emulator: http://10.0.2.2:8787). Render free tier may take ~30–50s to wake.'
+                            : 'Default: https://backend-echo-2z00.onrender.com (local: http://127.0.0.1:8787).',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: EchoPalette.ink60,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
+                StatusPill(
+                  label: !app.settings.useLiveBackend
+                      ? 'Mock'
+                      : (app.backendHealth?.isReady == true
+                            ? 'Connected'
+                            : 'Offline'),
+                  icon: Icons.circle,
+                  tone: !app.settings.useLiveBackend
+                      ? StatusTone.muted
+                      : (app.backendHealth?.isReady == true
+                            ? StatusTone.aqua
+                            : StatusTone.coral),
+                  showDot: true,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: app.settings.useLiveBackend,
+              onChanged: (enabled) async {
+                if (enabled &&
+                    _urlController.text.trim() != app.settings.backendBaseUrl) {
+                  await app.updateBackendBaseUrl(_urlController.text);
+                  if (app.backendError != null) return;
+                }
+                await app.updateUseLiveBackend(enabled);
+              },
+              title: const Text('Use live Echo backend'),
+              subtitle: const Text(
+                'When off, Echo uses local mock classifiers and excuse replies.',
               ),
-              if (app.settings.backendBaseUrl !=
-                  'https://backend-echo-2z00.onrender.com')
-                TextButton(
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _urlController,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Backend base URL',
+                hintText: 'https://backend-echo-2z00.onrender.com',
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                OutlinedButton.icon(
                   onPressed: app.checkingBackend
                       ? null
                       : () async {
-                          const liveUrl =
-                              'https://backend-echo-2z00.onrender.com';
-                          _urlController.text = liveUrl;
-                          await app.updateBackendBaseUrl(liveUrl);
+                          await app.updateBackendBaseUrl(_urlController.text);
                           if (app.backendError == null) {
                             await app.checkBackendConnection();
                           }
                         },
-                  child: const Text('Use live Render URL'),
+                  icon: const Icon(Icons.network_check_rounded, size: 18),
+                  label: Text(
+                    app.checkingBackend
+                        ? 'Checking…'
+                        : 'Save & test connection',
+                  ),
                 ),
+                if (app.settings.backendBaseUrl !=
+                    'https://backend-echo-2z00.onrender.com')
+                  TextButton(
+                    onPressed: app.checkingBackend
+                        ? null
+                        : () async {
+                            const liveUrl =
+                                'https://backend-echo-2z00.onrender.com';
+                            _urlController.text = liveUrl;
+                            await app.updateBackendBaseUrl(liveUrl);
+                            if (app.backendError == null) {
+                              await app.checkBackendConnection();
+                            }
+                          },
+                    child: const Text('Use live Render URL'),
+                  ),
+              ],
+            ),
+            if (app.backendError != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                app.backendError!,
+                style: textTheme.bodySmall?.copyWith(
+                  color: EchoPalette.coralText,
+                ),
+              ),
             ],
-          ),
-          if (app.backendError != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              app.backendError!,
-              style: textTheme.bodySmall?.copyWith(
-                color: EchoPalette.coralText,
+            if (app.backendHealth != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                app.backendHealth!.isReady
+                    ? 'Backend reachable and Sarvam key is configured.'
+                    : 'Backend reachable, but SARVAM_API_KEY is not configured yet.',
+                style: textTheme.bodySmall?.copyWith(
+                  color: app.backendHealth!.isReady
+                      ? EchoPalette.aquaText
+                      : EchoPalette.accentText,
+                ),
               ),
-            ),
-          ],
-          if (app.backendHealth != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              app.backendHealth!.isReady
-                  ? 'Backend reachable and Sarvam key is configured.'
-                  : 'Backend reachable, but SARVAM_API_KEY is not configured yet.',
-              style: textTheme.bodySmall?.copyWith(
-                color: app.backendHealth!.isReady
-                    ? EchoPalette.aquaText
-                    : EchoPalette.accentText,
-              ),
-            ),
+            ],
+            if (!widget.isAndroid && app.windowsBridgeUrl != null) ...[
+              const SizedBox(height: 16),
+              const Divider(),
+              const SizedBox(height: 10),
+              _WindowsBridgePanel(app: app),
+            ],
           ],
         ],
       ),
@@ -495,8 +657,8 @@ class _BackendSettingsCardState extends State<_BackendSettingsCard> {
   }
 }
 
-class _WindowsBridgeCard extends StatelessWidget {
-  const _WindowsBridgeCard({required this.app});
+class _WindowsBridgePanel extends StatelessWidget {
+  const _WindowsBridgePanel({required this.app});
 
   final AppController app;
 
@@ -507,113 +669,119 @@ class _WindowsBridgeCard extends StatelessWidget {
     final url = app.windowsBridgeUrl ?? 'http://127.0.0.1:45678';
     final token = app.windowsBridgeToken ?? '';
 
-    return SectionCard(
-      tone: connected ? SectionCardTone.aqua : SectionCardTone.accent,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Chrome extension bridge (loopback only)',
-                  style: textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Chrome extension bridge (loopback only)',
+                style: textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              StatusPill(
-                label: connected ? 'Connected' : 'Waiting',
-                icon: connected ? Icons.link_rounded : Icons.link_off_rounded,
-                tone: connected ? StatusTone.aqua : StatusTone.muted,
-                showDot: true,
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Open the Echo Chrome extension → Bridge → enable Companion Bridge mode, paste this pairing token, and click Save & test. Bound to 127.0.0.1 only.',
-            style: textTheme.bodySmall?.copyWith(color: EchoPalette.ink60),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0x59020A12),
-              borderRadius: BorderRadius.circular(16),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SelectableText(
-                  'URL: $url',
-                  style: textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: EchoPalette.ink,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                SelectableText(
-                  'Token: $token',
-                  style: textTheme.bodySmall?.copyWith(
-                    fontFamily: EchoPalette.monoFallback,
-                    color: EchoPalette.accentText,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (app.windowsBridgeError != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              app.windowsBridgeError!,
-              style: textTheme.bodySmall?.copyWith(
-                color: EchoPalette.coralText,
-              ),
+            StatusPill(
+              label: connected ? 'Connected' : 'Waiting',
+              icon: connected ? Icons.link_rounded : Icons.link_off_rounded,
+              tone: connected ? StatusTone.aqua : StatusTone.muted,
+              showDot: true,
             ),
           ],
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Open the Echo Chrome extension → Bridge → enable Companion Bridge mode, paste this pairing token, and click Save & test.',
+          style: textTheme.bodySmall?.copyWith(color: EchoPalette.ink60),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0x59020A12),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              FilledButton.icon(
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: token));
-                },
-                icon: const Icon(Icons.copy_rounded, size: 17),
-                label: const Text('Copy token'),
+              SelectableText(
+                'URL: $url',
+                style: textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: EchoPalette.ink,
+                ),
               ),
-              OutlinedButton.icon(
-                onPressed: () => app.refreshPermissionStatus(),
-                icon: const Icon(Icons.refresh_rounded, size: 17),
-                label: const Text('Refresh status'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => app.rotateWindowsBridgeToken(),
-                icon: const Icon(Icons.key_rounded, size: 17),
-                label: const Text('Rotate token'),
+              const SizedBox(height: 6),
+              SelectableText(
+                'Token: $token',
+                style: textTheme.bodySmall?.copyWith(
+                  fontFamily: EchoPalette.monoFallback,
+                  color: EchoPalette.accentText,
+                ),
               ),
             ],
           ),
+        ),
+        if (app.windowsBridgeError != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            app.windowsBridgeError!,
+            style: textTheme.bodySmall?.copyWith(
+              color: EchoPalette.coralText,
+            ),
+          ),
         ],
-      ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: token));
+              },
+              icon: const Icon(Icons.copy_rounded, size: 17),
+              label: const Text('Copy token'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => app.refreshPermissionStatus(),
+              icon: const Icon(Icons.refresh_rounded, size: 17),
+              label: const Text('Refresh status'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => app.rotateWindowsBridgeToken(),
+              icon: const Icon(Icons.key_rounded, size: 17),
+              label: const Text('Rotate token'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
 
-class _ProtectedAppsCard extends StatelessWidget {
+class _ProtectedAppsCard extends StatefulWidget {
   const _ProtectedAppsCard({required this.app});
 
   final AppController app;
 
   @override
+  State<_ProtectedAppsCard> createState() => _ProtectedAppsCardState();
+}
+
+class _ProtectedAppsCardState extends State<_ProtectedAppsCard> {
+  bool _loadingApps = false;
+
+  @override
   Widget build(BuildContext context) {
+    final app = widget.app;
     final textTheme = Theme.of(context).textTheme;
     final requests = app.settings.protectedAppRequests;
 
     return SectionCard(
+      color: SettingsScreen._cardGlass,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -621,22 +789,28 @@ class _ProtectedAppsCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Protected apps (request-driven)',
+                  'Excluded apps',
                   style: textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
               OutlinedButton.icon(
-                onPressed: () => _openRequestDialog(context),
-                icon: const Icon(Icons.add_moderator_outlined, size: 17),
-                label: const Text('Request'),
+                onPressed: _loadingApps ? null : () => _openRequestDialog(context),
+                icon: _loadingApps
+                    ? const SizedBox(
+                        width: 15,
+                        height: 15,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.add_rounded, size: 18),
+                label: Text(_loadingApps ? 'Loading…' : 'Add'),
               ),
             ],
           ),
           const SizedBox(height: 6),
           Text(
-            'System essentials stay excluded automatically. Additional apps require a short reason and review — social or entertainment apps cannot be silently whitelisted, and requests cannot be approved mid-session.',
+            'Always excluded for safety and calls. Request exclusions for work or utility apps.',
             style: textTheme.bodySmall?.copyWith(color: EchoPalette.ink60),
           ),
           const SizedBox(height: 12),
@@ -645,78 +819,23 @@ class _ProtectedAppsCard extends StatelessWidget {
             runSpacing: 8,
             children: [
               for (final essential in app.builtInProtectedApps)
-                Chip(
-                  avatar: const Icon(
-                    Icons.shield_outlined,
-                    size: 15,
-                    color: EchoPalette.aquaText,
-                  ),
-                  label: Text(essential.displayName),
+                EchoMetaChip(
+                  icon: Icons.shield_outlined,
+                  label: essential.displayName,
+                  tone: EchoTileTone.aqua,
                 ),
             ],
           ),
           if (requests.isNotEmpty) ...[
             const SizedBox(height: 14),
             const Divider(),
-            for (final req in requests) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            req.displayName,
-                            style: textTheme.bodyLarge?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          if (req.decisionNote != null) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              req.decisionNote!,
-                              style: textTheme.bodySmall?.copyWith(
-                                color: EchoPalette.ink60,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    StatusPill(
-                      label: req.status.displayLabel,
-                      icon: switch (req.status) {
-                        ProtectedAppStatus.approved =>
-                          Icons.check_circle_outline,
-                        ProtectedAppStatus.pending =>
-                          Icons.hourglass_top_rounded,
-                        ProtectedAppStatus.rejected => Icons.block_outlined,
-                      },
-                      tone: switch (req.status) {
-                        ProtectedAppStatus.approved => StatusTone.aqua,
-                        ProtectedAppStatus.pending => StatusTone.muted,
-                        ProtectedAppStatus.rejected => StatusTone.coral,
-                      },
-                      showDot: true,
-                    ),
-                    IconButton(
-                      tooltip: 'Remove request',
-                      onPressed: () =>
-                          app.removeProtectedAppRequest(req.packageName),
-                      icon: const Icon(
-                        Icons.close,
-                        size: 18,
-                        color: EchoPalette.ink60,
-                      ),
-                    ),
-                  ],
-                ),
+            for (var i = 0; i < requests.length; i++) ...[
+              _ExcludedAppRequestRow(
+                request: requests[i],
+                onRemove: () =>
+                    app.removeProtectedAppRequest(requests[i].packageName),
               ),
-              const Divider(),
+              if (i < requests.length - 1) const Divider(),
             ],
           ],
         ],
@@ -725,13 +844,91 @@ class _ProtectedAppsCard extends StatelessWidget {
   }
 
   Future<void> _openRequestDialog(BuildContext context) async {
-    final installedApps = await app.loadInstalledApps();
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (_) => _ProtectedAppRequestDialog(
-        app: app,
-        installedApps: installedApps,
+    setState(() => _loadingApps = true);
+    try {
+      final installedApps = await widget.app.loadInstalledApps();
+      if (!context.mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => _ProtectedAppRequestDialog(
+          app: widget.app,
+          installedApps: installedApps,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _loadingApps = false);
+      }
+    }
+  }
+}
+
+class _ExcludedAppRequestRow extends StatelessWidget {
+  const _ExcludedAppRequestRow({
+    required this.request,
+    required this.onRemove,
+  });
+
+  final ProtectedAppRequest request;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final statusIcon = switch (request.status) {
+      ProtectedAppStatus.approved => Icons.check_circle_outline,
+      ProtectedAppStatus.pending => Icons.hourglass_top_rounded,
+      ProtectedAppStatus.rejected => Icons.block_outlined,
+    };
+    final statusTone = switch (request.status) {
+      ProtectedAppStatus.approved => StatusTone.aqua,
+      ProtectedAppStatus.pending => StatusTone.muted,
+      ProtectedAppStatus.rejected => StatusTone.coral,
+    };
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  request.displayName,
+                  style: textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14.5,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusPill(
+                label: request.status.displayLabel,
+                icon: statusIcon,
+                tone: statusTone,
+                showDot: true,
+              ),
+              IconButton(
+                tooltip: 'Remove exclusion',
+                visualDensity: VisualDensity.compact,
+                onPressed: onRemove,
+                icon: const Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: EchoPalette.ink60,
+                ),
+              ),
+            ],
+          ),
+          if (request.decisionNote != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              request.decisionNote!,
+              style: textTheme.bodySmall?.copyWith(color: EchoPalette.ink60),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -769,9 +966,17 @@ class _ProtectedAppRequestDialogState
 
   @override
   Widget build(BuildContext context) {
-    final hasPicker = widget.installedApps.isNotEmpty;
+    final builtInPkgs = widget.app.builtInProtectedApps
+        .map((e) => e.packageName.toLowerCase())
+        .toSet();
+    final selectableApps = [
+      for (final item in widget.installedApps)
+        if (!builtInPkgs.contains(item.packageName.toLowerCase())) item,
+    ];
+    final hasPicker = selectableApps.isNotEmpty;
+
     return AlertDialog(
-      title: const Text('Request app exclusion'),
+      title: const Text('Exclude an app'),
       content: SingleChildScrollView(
         child: SizedBox(
           width: 400,
@@ -784,9 +989,12 @@ class _ProtectedAppRequestDialogState
                   builder: (context, constraints) =>
                       DropdownMenu<InstalledAppInfo>(
                         width: constraints.maxWidth,
-                        label: const Text('Select installed app'),
+                        menuHeight: 260,
+                        enableFilter: true,
+                        requestFocusOnTap: true,
+                        label: const Text('Search installed apps'),
                         dropdownMenuEntries: [
-                          for (final item in widget.installedApps)
+                          for (final item in selectableApps)
                             DropdownMenuEntry(
                               value: item,
                               label: item.displayName,
@@ -797,6 +1005,7 @@ class _ProtectedAppRequestDialogState
                             _selectedApp = value;
                             _packageController.text = value?.packageName ?? '';
                             _nameController.text = value?.displayName ?? '';
+                            _error = null;
                           });
                         },
                       ),
@@ -827,6 +1036,7 @@ class _ProtectedAppRequestDialogState
                   labelText: 'Why should this app be excluded?',
                   hintText:
                       'e.g. Needed for two-factor banking approvals during work.',
+                  helperText: 'At least 10 characters.',
                 ),
               ),
               if (_error != null) ...[
@@ -854,18 +1064,25 @@ class _ProtectedAppRequestDialogState
                 .trim();
             final name = (_selectedApp?.displayName ?? _nameController.text)
                 .trim();
+            final reason = _reasonController.text.trim();
             if (pkg.isEmpty) {
-              setState(() => _error = 'Choose or enter an app package.');
+              setState(() => _error = 'Choose or enter an app.');
+              return;
+            }
+            if (reason.length < 10) {
+              setState(
+                () => _error = 'Please add a brief reason (10+ characters).',
+              );
               return;
             }
             await widget.app.submitProtectedAppRequest(
               packageName: pkg,
               displayName: name.isEmpty ? pkg : name,
-              reason: _reasonController.text,
+              reason: reason,
             );
             if (context.mounted) Navigator.of(context).pop();
           },
-          child: const Text('Submit request'),
+          child: const Text('Submit'),
         ),
       ],
     );
@@ -897,12 +1114,10 @@ class _ReadinessRow extends StatelessWidget {
         ? Icons.notifications_none_rounded
         : lower.contains('overlay')
         ? Icons.layers_outlined
-        : lower.contains('backend')
-        ? Icons.cloud_outlined
         : Icons.visibility_outlined;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 11),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -932,29 +1147,36 @@ class _ReadinessRow extends StatelessWidget {
                     color: EchoPalette.ink60,
                   ),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              StatusPill(
-                label: status.displayLabel,
-                icon: ok
-                    ? Icons.check_circle_outline
-                    : Icons.info_outline_rounded,
-                tone: ok ? StatusTone.aqua : StatusTone.muted,
-                showDot: true,
-              ),
-              if (actionLabel != null && onAction != null) ...[
-                const SizedBox(height: 4),
-                TextButton(
-                  onPressed: onAction,
-                  child: Text(actionLabel!),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    StatusPill(
+                      label: status.displayLabel,
+                      icon: ok
+                          ? Icons.check_circle_outline
+                          : Icons.info_outline_rounded,
+                      tone: ok ? StatusTone.aqua : StatusTone.muted,
+                      showDot: true,
+                    ),
+                    if (actionLabel != null && onAction != null)
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                        ),
+                        onPressed: onAction,
+                        child: Text(actionLabel!),
+                      ),
+                  ],
                 ),
               ],
-            ],
+            ),
           ),
         ],
       ),

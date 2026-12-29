@@ -13,6 +13,7 @@ import 'package:echo/domain/models/session.dart';
 import 'package:echo/domain/models/voice_profile.dart';
 import 'package:echo/domain/services/echo_session_controller.dart';
 import 'package:echo/platform/fake/fake_activity_monitor.dart';
+import 'package:echo/presentation/windows/components/echo_celebration_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_clock.dart';
@@ -835,5 +836,48 @@ void main() {
     expect(samples.first.activityLabel, 'Python Docs');
     expect(samples.last.pDrift, closeTo(0.88, 0.001));
     expect(samples.last.label, ClassificationLabel.drifting);
+  });
+
+  test('triggers Call 2 automatically after warning dismissal and cooldown without app switch', () async {
+    expect(await controller.startSession(config), isTrue);
+
+    classifier.nextResult = const ClassificationResult(
+      label: ClassificationLabel.drifting,
+      pDrift: 0.92,
+    );
+    monitor.emitSample(identifier: 'com.instagram.android', displayName: 'Instagram');
+    await scheduler.elapse(const Duration(seconds: 22));
+    expect(controller.state, SessionState.ringing);
+    expect(controller.session!.callCount, 1);
+
+    controller.answerCall();
+    judge.nextVerdict = const ExcuseVerdict(
+      transcript: 'Scrolling',
+      verdict: Verdict.reject,
+      repeated: false,
+      replyText: 'Stay focused.',
+    );
+    await controller.submitExcuse('Scrolling');
+    expect(controller.state, SessionState.closing);
+
+    controller.dismissAfterReject();
+    expect(controller.state, SessionState.watching);
+
+    // Stay on Instagram through the 3-minute cooldown + 20s dwell -> Call 2 fires.
+    await scheduler.elapse(const Duration(minutes: 3, seconds: 25));
+    expect(controller.state, SessionState.ringing);
+    expect(controller.session!.callCount, 2);
+  });
+
+  test('stopped 5s session with 0 signals computes 0% focus and excludes paused duration', () async {
+    expect(await controller.startSession(config), isTrue);
+    await scheduler.elapse(const Duration(seconds: 5));
+    await controller.pause();
+    await scheduler.elapse(const Duration(minutes: 4));
+    await controller.endSession();
+
+    final recap = controller.lastRecap!;
+    expect(recap.actualDuration, const Duration(seconds: 5));
+    expect(computeEchoRecapPresentation(recap).focusPct, 0);
   });
 }
