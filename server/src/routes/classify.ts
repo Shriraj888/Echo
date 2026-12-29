@@ -26,6 +26,7 @@ classifyRouter.post("/", async (req, res) => {
     stage1 = await classifyTab({
       task: parsed.data.task,
       tab: parsed.data.tab,
+      granularity: parsed.data.granularity,
     });
   } catch (err) {
     // Propagate 429 so the extension backs off for 30 s.
@@ -49,6 +50,7 @@ classifyRouter.post("/", async (req, res) => {
   const remainingMs = CONFIG.timeouts.classify + CONFIG.timeouts.verify - elapsedMs;
   if (
     CONFIG.tokenFactoryVerifyEnabled &&
+    parsed.data.granularity !== "application" &&
     remainingMs >= 400 &&
     shouldVerifyWithTokenFactory(stage1, parsed.data.tab)
   ) {

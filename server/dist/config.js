@@ -1,9 +1,28 @@
 import "dotenv/config";
+function parseTrustProxy() {
+    const raw = process.env.TRUST_PROXY?.trim().toLowerCase();
+    if (raw) {
+        if (raw === "true")
+            return 1;
+        if (raw === "false")
+            return false;
+        const hops = Number(raw);
+        if (Number.isInteger(hops) && hops >= 0)
+            return hops === 0 ? false : hops;
+    }
+    return process.env.RENDER === "true" ? 1 : false;
+}
 export const CONFIG = {
     host: process.env.HOST || "127.0.0.1",
     port: Number.isFinite(Number(process.env.PORT)) && Number(process.env.PORT) > 0 ? Number(process.env.PORT) : 8787,
     sarvamBaseUrl: (process.env.SARVAM_BASE_URL || "https://api.sarvam.ai").replace(/\/+$/, ""),
     extensionOrigin: process.env.EXTENSION_ORIGIN || "",
+    apiToken: process.env.ECHO_API_TOKEN?.trim() || "",
+    databaseUrl: process.env.DATABASE_URL?.trim() || "",
+    databaseSslCa: process.env.DATABASE_SSL_CA?.trim() || "",
+    supabaseUrl: (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, ""),
+    supabaseAnonKey: process.env.SUPABASE_ANON_KEY?.trim() || "",
+    trustProxy: parseTrustProxy(),
     // Model IDs (verified against Sarvam API docs 2026-12-24; Token Factory verify added 2026-12-29)
     models: {
         prism: "sarvam-prism",
@@ -25,7 +44,7 @@ export const CONFIG = {
     },
     // Timeouts (ms)
     timeouts: {
-        classify: 2500,
+        classify: 3000,
         verify: 2000,
         analyzeExcuse: 3500,
         followUp: 4500,
@@ -35,6 +54,7 @@ export const CONFIG = {
         voiceCreate: 25000,
         voiceDelete: 10000,
         judgePrism: 5000,
+        supabase: 5000,
     },
     // Upload and safety limits
     maxUploadBytes: 10 * 1024 * 1024, // 10 MB
@@ -44,11 +64,17 @@ export const CONFIG = {
 export function getSarvamApiKey() {
     const key = process.env.SARVAM_API_KEY?.trim();
     if (!key || key === "your_sarvam_api_key_here") {
-        throw new Error("SARVAM_API_KEY is not configured in server/.env");
+        throw new Error("SARVAM_API_KEY is not configured in .env");
     }
     return key;
 }
 export function isSarvamConfigured() {
     const key = process.env.SARVAM_API_KEY?.trim();
     return Boolean(key && key !== "your_sarvam_api_key_here");
+}
+export function isSupabaseAuthConfigured() {
+    return Boolean(CONFIG.supabaseUrl && CONFIG.supabaseAnonKey);
+}
+export function isSupabaseConfigured() {
+    return Boolean(CONFIG.databaseUrl && isSupabaseAuthConfigured());
 }

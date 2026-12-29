@@ -238,10 +238,11 @@ export async function generateOpeningReply(params) {
         styleSeed: params.callNumber + recentReplies.length,
         label: "chat.opening",
         data: {
-            task: params.task,
-            host: params.tab.host,
+            task: params.task.slice(0, 300),
+            host: params.tab.host.slice(0, 255),
             page_title: params.tab.title.slice(0, 140),
-            channel: params.tab.channel ?? "",
+            ...(params.tab.windowTitle ? { window_title: params.tab.windowTitle.slice(0, 140) } : {}),
+            channel: (params.tab.channel ?? "").slice(0, 120),
             call_number: params.callNumber,
             previous_excuses: filterRealExcuses(params.previousExcuses).slice(-5),
         },
@@ -253,10 +254,11 @@ export async function generateVerdictReply(params) {
         : params.recentReplies;
     const recentReplies = collectRecentReplies(params.previousExcuses, extraReplies);
     const data = {
-        task: params.task,
-        host: params.tab.host,
+        task: params.task.slice(0, 300),
+        host: params.tab.host.slice(0, 255),
         page_title: params.tab.title.slice(0, 140),
-        excuse: params.excuse,
+        ...(params.tab.windowTitle ? { window_title: params.tab.windowTitle.slice(0, 140) } : {}),
+        excuse: params.excuse.slice(0, 1000),
         previous_excuses: filterRealExcuses(params.previousExcuses).slice(-6),
         round: params.round,
     };

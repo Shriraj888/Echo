@@ -59,8 +59,9 @@ async function synthesizeSafe(voice, text, language) {
     }
 }
 export function decideVerdict(params) {
-    const isRepeated = params.pRepeated >= CONFIG.thresholds.repeatedReject &&
-        params.pSolid < CONFIG.thresholds.solidAccept;
+    // Repeat detection runs independently of pSolid so recycled solid-sounding
+    // excuses cannot earn endless 5-minute grace windows.
+    const isRepeated = params.pRepeated >= CONFIG.thresholds.repeatedReject;
     if (isRepeated) {
         return { verdict: "reject", repeated: true };
     }
@@ -119,10 +120,16 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
                 return;
             }
             try {
+                const originalName = (req.file.originalname || "excuse.wav").toLowerCase();
+                const inferredMime = req.file.mimetype && req.file.mimetype !== "application/octet-stream"
+                    ? req.file.mimetype
+                    : originalName.endsWith(".wav")
+                        ? "audio/wav"
+                        : "audio/webm";
                 const stt = await transcribeAudio({
                     buffer: req.file.buffer,
-                    filename: req.file.originalname || "excuse.webm",
-                    mimeType: req.file.mimetype || "audio/webm",
+                    filename: req.file.originalname || "excuse.wav",
+                    mimeType: inferredMime,
                 });
                 transcript = stt.transcript.trim();
                 detectedLanguage = normalizeSttLanguage(stt.languageCode);
@@ -132,12 +139,14 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
                     res.status(429).json({ error: "Rate limited" });
                     return;
                 }
-                // Fail open on STT error: accept with apology.
+                // Fail open on STT error: mark fallback=true so clients never grant
+                // a 5-minute grace pass or pollute repeat history on outages.
                 const reply = await synthesizeSafe(voice, getLine("judgeFailed", language, undefined, avoidReplies), language);
                 const payload = {
                     transcript: "",
                     verdict: "accept",
                     repeated: false,
+                    fallback: true,
                     reply,
                 };
                 res.json(payload);
@@ -188,12 +197,13 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
             res.status(429).json({ error: "Rate limited" });
             return;
         }
-        // Fail open: accept when Prism judge fails.
+        // Fail open: mark fallback=true when Prism judge fails.
         const reply = await synthesizeSafe(voice, getLine("judgeFailed", language, undefined, avoidReplies), language);
         const payload = {
             transcript,
             verdict: "accept",
             repeated: false,
+            fallback: true,
             reply,
         };
         res.json(payload);

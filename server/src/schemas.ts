@@ -52,6 +52,12 @@ export const tabContextSchema = z.object({
     .max(200)
     .nullish()
     .transform((v) => v ?? undefined),
+  windowTitle: z
+    .string()
+    .trim()
+    .max(300)
+    .nullish()
+    .transform((v) => v ?? undefined),
   dom: tabDomSnippetSchema
     .optional()
     .transform((dom) => {
@@ -99,9 +105,12 @@ export const previewVoiceBodySchema = z.object({
   text: z.string().trim().min(1).max(300).optional(),
 });
 
+export const activityGranularitySchema = z.enum(["application", "website", "tab"]);
+
 export const classifyBodySchema = z.object({
   task: z.string().trim().min(1).max(300),
   tab: tabContextSchema,
+  granularity: activityGranularitySchema.optional(),
 });
 
 export const excuseHistoryItemSchema = z.object({

@@ -19,6 +19,7 @@ classifyRouter.post("/", async (req, res) => {
         stage1 = await classifyTab({
             task: parsed.data.task,
             tab: parsed.data.tab,
+            granularity: parsed.data.granularity,
         });
     }
     catch (err) {
@@ -41,6 +42,7 @@ classifyRouter.post("/", async (req, res) => {
     const elapsedMs = Date.now() - startedAt;
     const remainingMs = CONFIG.timeouts.classify + CONFIG.timeouts.verify - elapsedMs;
     if (CONFIG.tokenFactoryVerifyEnabled &&
+        parsed.data.granularity !== "application" &&
         remainingMs >= 400 &&
         shouldVerifyWithTokenFactory(stage1, parsed.data.tab)) {
         try {

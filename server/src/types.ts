@@ -135,8 +135,11 @@ export type TabContext = {
   host: string;
   title: string;
   channel?: string;
+  windowTitle?: string;
   dom?: TabDomSnippet;
 };
+
+export type ActivityGranularity = "application" | "website" | "tab";
 
 export type TabLabel = "on_task" | "unsure" | "drifting";
 
@@ -193,6 +196,7 @@ export type JudgeResponse = {
   verdict: Verdict;
   repeated: boolean;
   needsRepeat?: boolean;
+  fallback?: boolean;
   detectedLanguage?: LanguageCode;
   reply: SpokenLine;
   analysis?: ExcuseAnalysis;

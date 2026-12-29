@@ -97,8 +97,8 @@ function makeMockServer(): http.Server {
         state?: Record<string, unknown>;
         questions?: { tab?: unknown };
       };
+      lastPrismState = parsed.state ?? null;
       if (parsed.questions?.tab) {
-        lastPrismState = parsed.state ?? null;
         if (mockMode.startsWith("prism_borderline_")) {
           res.writeHead(200);
           res.end(
@@ -985,5 +985,158 @@ describe("server error handling and reliability", () => {
     const r5 = await fetch(`${SERVER_URL}/api/judge`, { method: "POST", body: f5 });
     assert.equal(r5.status, 429);
     mockMode = "normal";
+  });
+
+  test("health exposes capabilities and classify supports granularity + sanitized windowTitle", async () => {
+    const hJson = (await (await fetch(`${SERVER_URL}/api/health`)).json()) as {
+      ok: boolean;
+      capabilities?: string[];
+    };
+    assert.equal(hJson.ok, true);
+    assert.ok(hJson.capabilities?.includes("granularity"));
+    assert.ok(hJson.capabilities?.includes("windowTitle"));
+    assert.ok(hJson.capabilities?.includes("judgeFallbackFlag"));
+    assert.ok(hJson.capabilities?.includes("tokenFactoryVerify"));
+
+    verifyCallCount = 0;
+    await fetch(`${SERVER_URL}/api/classify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        task: "Read docs",
+        granularity: "application",
+        tab: {
+          host: "chrome.exe",
+          title: "Google Chrome",
+          windowTitle: "YouTube\u202E - Google Chrome",
+        },
+      }),
+    });
+    assert.equal(lastPrismState?.granularity, "application");
+    assert.equal(lastPrismState?.app_identifier, "chrome.exe");
+    assert.equal(lastPrismState?.app_name, "Google Chrome");
+    assert.equal(lastPrismState?.window_title, "YouTube - Google Chrome");
+    assert.equal(verifyCallCount, 0);
+
+    await fetch(`${SERVER_URL}/api/classify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        task: "Read docs",
+        tab: { host: "youtube.com", title: "Cat video" },
+      }),
+    });
+    assert.equal(lastPrismState?.granularity, undefined);
+    assert.equal(lastPrismState?.host, "youtube.com");
+    assert.equal(lastPrismState?.page_title, "Cat video");
+  });
+
+  test("judgeExcuseWithPrism sanitizes control and bidi chars across all text fields", async () => {
+    mockMode = "normal";
+    const jForm = new FormData();
+    jForm.append("task", "Finish\u0000 report\u202E");
+    jForm.append(
+      "tab",
+      JSON.stringify({ host: "youtube.com\u2066", title: "Docs\n\u202E Video" })
+    );
+    jForm.append("round", "2");
+    jForm.append("voiceSource", "bulbul");
+    jForm.append("speaker", "shubh");
+    jForm.append("typedExcuse", "Checking\tAPI\u202E docs");
+    jForm.append("firstExcuse", "Need\u0007 reference\u2069");
+    jForm.append("probeQuestion", "Which\u202B section?\u0000");
+    jForm.append(
+      "history",
+      JSON.stringify([
+        { at: 1, text: "Earlier\u202E excuse\nline", host: "youtube.com", verdict: "probe" },
+        { at: 2, text: "\u0000\u202E", host: "youtube.com", verdict: "reject" },
+      ])
+    );
+
+    const res = await fetch(`${SERVER_URL}/api/judge`, { method: "POST", body: jForm });
+    assert.equal(res.status, 200);
+    assert.equal(lastPrismState?.task, "Finish report");
+    assert.equal(lastPrismState?.host, "youtube.com");
+    assert.equal(lastPrismState?.page_title, "Docs Video");
+    assert.equal(lastPrismState?.excuse, "Checking API docs");
+    assert.equal(lastPrismState?.first_excuse, "Need reference");
+    assert.equal(lastPrismState?.probe_question, "Which section?");
+    assert.deepEqual(lastPrismState?.previous_excuses, ["Earlier excuse line"]);
+  });
+
+  test("ECHO_API_TOKEN enforces Bearer auth while keeping /api/health and /api/health/ open and rate-limiting 401s", async () => {
+    const authPort = 18893;
+    const authUrl = `http://127.0.0.1:${authPort}`;
+    const tsxCli = resolve(process.cwd(), "node_modules/tsx/dist/cli.mjs");
+    const entry = resolve(process.cwd(), "src/index.ts");
+    const proc = spawn(process.execPath, [tsxCli, entry], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        HOST: "127.0.0.1",
+        PORT: String(authPort),
+        SARVAM_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`,
+        SARVAM_API_KEY: "test-key-offline",
+        ECHO_API_TOKEN: "secret-echo-token-123",
+        TRUST_PROXY: "1",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stderrBuf = "";
+    proc.stderr?.on("data", (chunk: Buffer) => {
+      stderrBuf += chunk.toString("utf8");
+    });
+    try {
+      let ready = false;
+      for (let i = 0; i < 40; i++) {
+        try {
+          const r = await fetch(`${authUrl}/api/health`);
+          if (r.ok) {
+            ready = true;
+            break;
+          }
+        } catch {
+          // Wait for startup.
+        }
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      assert.equal(ready, true);
+
+      const healthSlash = await fetch(`${authUrl}/api/health/`);
+      assert.equal(healthSlash.status, 200);
+
+      const noAuth = await fetch(`${authUrl}/api/classify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ task: "code", tab: { host: "youtube.com", title: "x" } }),
+      });
+      assert.equal(noAuth.status, 401);
+      assert.ok(noAuth.headers.get("ratelimit-limit"));
+      assert.ok(noAuth.headers.get("ratelimit-remaining"));
+
+      const wrongAuth = await fetch(`${authUrl}/api/classify`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer wrong",
+        },
+        body: JSON.stringify({ task: "code", tab: { host: "youtube.com", title: "x" } }),
+      });
+      assert.equal(wrongAuth.status, 401);
+
+      const okAuth = await fetch(`${authUrl}/api/classify`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer secret-echo-token-123",
+          "X-Forwarded-For": "203.0.113.10",
+        },
+        body: JSON.stringify({ task: "code", tab: { host: "youtube.com", title: "x" } }),
+      });
+      assert.equal(okAuth.status, 200);
+      assert.equal(stderrBuf.includes("ERR_ERL_"), false);
+    } finally {
+      proc.kill();
+    }
   });
 });
