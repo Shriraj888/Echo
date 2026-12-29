@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -71,6 +73,7 @@ class _EchoLanguageMenuState extends State<EchoLanguageMenu> {
   bool _hovered = false;
   LanguageMode? _hoveredOption;
   bool _openAbove = true;
+  double _targetLeft = 0;
 
   void _toggle() {
     if (!widget.enabled) return;
@@ -88,6 +91,7 @@ class _EchoLanguageMenuState extends State<EchoLanguageMenu> {
       final screenHeight = MediaQuery.sizeOf(context).height;
       final spaceBelow = screenHeight - (topLeft.dy + renderBox.size.height);
       _openAbove = spaceBelow < 290 && topLeft.dy > spaceBelow;
+      _targetLeft = topLeft.dx;
     }
     setState(() {
       _isOpen = true;
@@ -225,6 +229,14 @@ class _EchoLanguageMenuState extends State<EchoLanguageMenu> {
   }
 
   Widget _buildMenuOverlay(BuildContext overlayContext) {
+    final screenSize = MediaQuery.sizeOf(overlayContext);
+    final menuWidth = math.min(440.0, screenSize.width - 24.0);
+    final desiredLeft = _targetLeft.clamp(
+      12.0,
+      math.max(12.0, screenSize.width - menuWidth - 12.0),
+    );
+    final dx = desiredLeft - _targetLeft;
+
     return Stack(
       children: [
         Positioned.fill(
@@ -238,35 +250,48 @@ class _EchoLanguageMenuState extends State<EchoLanguageMenu> {
           showWhenUnlinked: false,
           targetAnchor: _openAbove ? Alignment.topLeft : Alignment.bottomLeft,
           followerAnchor: _openAbove ? Alignment.bottomLeft : Alignment.topLeft,
-          offset: Offset(0, _openAbove ? -8 : 8),
+          offset: Offset(dx, _openAbove ? -8 : 8),
           child: Material(
             color: Colors.transparent,
-            child: Container(
-              width: 440,
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: EchoWindowsColors.dialogBg,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: EchoWindowsColors.glassBorderStrong),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x8F000000),
-                    blurRadius: 44,
-                    offset: Offset(0, 18),
-                  ),
-                ],
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: menuWidth,
+                maxHeight: math.min(440.0, screenSize.height * 0.65),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildGrid(_primary),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                    child: Divider(color: Color(0x14FFFFFF), height: 1),
+              child: SingleChildScrollView(
+                child: Container(
+                  width: menuWidth,
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: EchoWindowsColors.dialogBg,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: EchoWindowsColors.glassBorderStrong,
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x8F000000),
+                        blurRadius: 44,
+                        offset: Offset(0, 18),
+                      ),
+                    ],
                   ),
-                  _buildGrid(_secondary),
-                ],
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildGrid(_primary),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
+                        ),
+                        child: Divider(color: Color(0x14FFFFFF), height: 1),
+                      ),
+                      _buildGrid(_secondary),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),

@@ -407,7 +407,14 @@ class _BackendSettingsCardState extends State<_BackendSettingsCard> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: app.settings.useLiveBackend,
-            onChanged: app.updateUseLiveBackend,
+            onChanged: (enabled) async {
+              if (enabled &&
+                  _urlController.text.trim() != app.settings.backendBaseUrl) {
+                await app.updateBackendBaseUrl(_urlController.text);
+                if (app.backendError != null) return;
+              }
+              await app.updateUseLiveBackend(enabled);
+            },
             title: const Text('Use live Echo backend'),
             subtitle: const Text(
               'When off, Echo uses local mock classifiers and excuse replies. Errors always fail open.',
@@ -423,19 +430,42 @@ class _BackendSettingsCardState extends State<_BackendSettingsCard> {
             ),
           ),
           const SizedBox(height: 14),
-          OutlinedButton.icon(
-            onPressed: app.checkingBackend
-                ? null
-                : () async {
-                    await app.updateBackendBaseUrl(_urlController.text);
-                    if (app.backendError == null) {
-                      await app.checkBackendConnection();
-                    }
-                  },
-            icon: const Icon(Icons.network_check_rounded, size: 18),
-            label: Text(
-              app.checkingBackend ? 'Checking…' : 'Save & test connection',
-            ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                onPressed: app.checkingBackend
+                    ? null
+                    : () async {
+                        await app.updateBackendBaseUrl(_urlController.text);
+                        if (app.backendError == null) {
+                          await app.checkBackendConnection();
+                        }
+                      },
+                icon: const Icon(Icons.network_check_rounded, size: 18),
+                label: Text(
+                  app.checkingBackend ? 'Checking…' : 'Save & test connection',
+                ),
+              ),
+              if (app.settings.backendBaseUrl !=
+                  'https://backend-echo-2z00.onrender.com')
+                TextButton(
+                  onPressed: app.checkingBackend
+                      ? null
+                      : () async {
+                          const liveUrl =
+                              'https://backend-echo-2z00.onrender.com';
+                          _urlController.text = liveUrl;
+                          await app.updateBackendBaseUrl(liveUrl);
+                          if (app.backendError == null) {
+                            await app.checkBackendConnection();
+                          }
+                        },
+                  child: const Text('Use live Render URL'),
+                ),
+            ],
           ),
           if (app.backendError != null) ...[
             const SizedBox(height: 10),
