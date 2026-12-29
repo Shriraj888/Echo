@@ -106,6 +106,7 @@ export function CallApp() {
     setActionError(null);
     setAudioBlocked(false);
     setCloseHint(false);
+    setCaption("");
     clearAcceptTimeout();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [call?.id]);
@@ -241,9 +242,12 @@ export function CallApp() {
         ? call.closeAt
         : Date.now() + CONFIG.rejectCountdownSec * 1000;
 
-    const startCountdown = () => {
+    const startCountdown = (overrideCloseAt?: number) => {
       if (cancelled) return;
-      const closeAt = getCloseAt();
+      const closeAt =
+        typeof overrideCloseAt === "number" && Number.isFinite(overrideCloseAt)
+          ? overrideCloseAt
+          : getCloseAt();
       setRejectCountdownActive(true);
       const tick = () => {
         if (cancelled) return false;
@@ -267,11 +271,31 @@ export function CallApp() {
       }, 250);
     };
 
-    if (call.reply?.audioB64) {
+    const finishReplyAndStartCountdown = () => {
+      if (cancelled) return;
+      void chrome.runtime
+        .sendMessage({
+          type: "CALL_REPLY_FINISHED",
+          callId: call.id,
+        } satisfies RuntimeMessage)
+        .then((res) => {
+          const updatedCloseAt = (res as { closeAt?: number | null } | undefined)?.closeAt;
+          startCountdown(
+            typeof updatedCloseAt === "number"
+              ? updatedCloseAt
+              : Date.now() + CONFIG.rejectCountdownSec * 1000
+          );
+        })
+        .catch(() => {
+          startCountdown(Date.now() + CONFIG.rejectCountdownSec * 1000);
+        });
+    };
+
+    if (call.reply?.audioB64 && !call.replyFinishedAt) {
       setCaption(call.reply.text);
       setRejectCountdownActive(false);
-      setRejectSecLeft(Math.max(0, Math.ceil((getCloseAt() - Date.now()) / 1000)));
-      void playAudioOnly(call.reply).finally(startCountdown);
+      setRejectSecLeft(CONFIG.rejectCountdownSec);
+      void playAudioOnly(call.reply).finally(finishReplyAndStartCountdown);
     } else {
       if (call.reply) {
         setCaption(call.reply.text);
@@ -573,12 +597,19 @@ export function CallApp() {
         return;
       }
 
+      const recentReplies = [
+        ...history.map((h) => h.reply),
+        call.opening?.text,
+        call.probeQuestion,
+      ].filter((r): r is string => Boolean(r && r.trim()));
+
       const result = await judgeExcuseApi({
         audioBlob: payload.audioBlob,
         typedExcuse: payload.typedExcuse,
         task: call.task,
         tab: call.tab,
         history,
+        recentReplies,
         round: call.round,
         firstExcuse: call.round === 2 ? call.firstExcuse : undefined,
         probeQuestion: call.round === 2 ? call.probeQuestion : undefined,
@@ -597,6 +628,7 @@ export function CallApp() {
         needsRepeat: result.needsRepeat,
         rateLimited: result.rateLimited,
         reply: result.reply,
+        analysis: result.analysis,
       } satisfies RuntimeMessage)) as { ok?: boolean; error?: string; reason?: string } | undefined;
       if (judgeRes && judgeRes.ok === false) {
         setActionError(judgeRes.reason || judgeRes.error || "Couldn't record the call verdict.");
@@ -838,6 +870,7 @@ export function CallApp() {
             {call.round === 2 && call.transcript && (
               <div className="xs muted" style={{ textAlign: "center", maxWidth: 310 }}>
                 Heard: “{call.transcript}”
+                {call.analysis?.claim ? ` · ${call.analysis.claim}` : ""}
               </div>
             )}
             <div className="caption-box" aria-live="polite">
@@ -984,6 +1017,7 @@ export function CallApp() {
             {call.transcript && (
               <div className="xs muted" style={{ textAlign: "center", maxWidth: 310 }}>
                 Heard: “{call.transcript}”
+                {call.analysis?.claim ? ` · ${call.analysis.claim}` : ""}
               </div>
             )}
             {caption && <div className="caption-box">{caption}</div>}
@@ -1010,6 +1044,7 @@ export function CallApp() {
             {call.transcript && (
               <div className="xs muted" style={{ textAlign: "center", maxWidth: 310 }}>
                 Heard: “{call.transcript}”
+                {call.analysis?.claim ? ` · ${call.analysis.claim}` : ""}
               </div>
             )}
             {caption && <div className="caption-box">{caption}</div>}

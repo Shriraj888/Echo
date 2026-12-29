@@ -113,11 +113,12 @@ export async function initiateCall(suspect: SuspectState): Promise<ActiveCall | 
 
   const now = Date.now();
   const callNumber = state.session.callsMade + 1;
+  const { dom: _dom, ...tabWithoutDom } = suspect.tab;
   const call: ActiveCall = {
     id: makeCallId(),
     tabId: suspect.tabId,
     windowId: suspect.windowId,
-    tab: suspect.tab,
+    tab: tabWithoutDom,
     task: state.session.task,
     language: state.session.language,
     callNumber,
@@ -201,7 +202,7 @@ export async function initiateCall(suspect: SuspectState): Promise<ActiveCall | 
     const opening = await fetchOpeningApi({
       voice,
       language: state.session!.language,
-      tab: suspect.tab,
+      tab: tabWithoutDom,
       task: state.session!.task,
       callNumber,
       history: state.session!.excuses,
@@ -453,6 +454,41 @@ export async function handleCallDeclined(callId: string): Promise<void> {
   await scheduleRejectCloseBackupAlarm();
 }
 
+const REJECT_PLAYBACK_SAFETY_MS = 25_000;
+
+export function computeRejectCloseAt(params: {
+  hasAudio: boolean;
+  now?: number;
+  countdownSec?: number;
+}): { closeAt: number; replyFinishedAt?: number } {
+  const now = params.now ?? Date.now();
+  const countdownMs = (params.countdownSec ?? CONFIG.rejectCountdownSec) * 1000;
+  if (params.hasAudio) {
+    // Allow full spoken reply to finish before CallApp triggers CALL_REPLY_FINISHED
+    // and starts the real countdown; keep a generous safety deadline if the popup dies.
+    return { closeAt: now + REJECT_PLAYBACK_SAFETY_MS + countdownMs };
+  }
+  return { closeAt: now + countdownMs, replyFinishedAt: now };
+}
+
+export async function markRejectReplyFinished(callId: string): Promise<number | null> {
+  const state = await getAllStorage();
+  const call = state.activeCall;
+  if (!call || call.id !== callId || call.phase !== "REJECT") return null;
+  if (typeof call.replyFinishedAt === "number" && typeof call.closeAt === "number") {
+    return call.closeAt;
+  }
+  const now = Date.now();
+  const closeAt = now + CONFIG.rejectCountdownSec * 1000;
+  await saveActiveCall({
+    ...call,
+    replyFinishedAt: now,
+    closeAt,
+  });
+  await scheduleRejectCloseBackupAlarm();
+  return closeAt;
+}
+
 export async function handleCallJudgeResult(params: {
   callId: string;
   transcript: string;
@@ -461,6 +497,7 @@ export async function handleCallJudgeResult(params: {
   needsRepeat?: boolean;
   rateLimited?: boolean;
   reply: NonNullable<ActiveCall["reply"]>;
+  analysis?: ActiveCall["analysis"];
 }): Promise<void> {
   const state = await getAllStorage();
   const call = state.activeCall;
@@ -508,6 +545,7 @@ export async function handleCallJudgeResult(params: {
         probeQuestion: params.reply.text,
         transcript: params.transcript,
         reply: params.reply,
+        analysis: params.analysis,
       },
       appState: "PROBING",
     });
@@ -520,6 +558,7 @@ export async function handleCallJudgeResult(params: {
         text: params.transcript || "(empty excuse)",
         host: call.tab.host,
         verdict: finalVerdict,
+        reply: params.reply.text,
       })
     : undefined;
 
@@ -536,6 +575,7 @@ export async function handleCallJudgeResult(params: {
         needsRepeat: false,
         transcript: params.transcript,
         reply: params.reply,
+        analysis: params.analysis,
         answerDeadlineAt: undefined,
       },
       appState: "GRACE",
@@ -544,7 +584,9 @@ export async function handleCallJudgeResult(params: {
       await chrome.alarms.create(CONFIG.alarms.graceEnd, { when: graced.expiry });
     }
   } else {
-    const closeAt = Date.now() + CONFIG.rejectCountdownSec * 1000;
+    const { closeAt, replyFinishedAt } = computeRejectCloseAt({
+      hasAudio: Boolean(params.reply.audioB64),
+    });
     await setStorage({
       ...backoffPatch,
       ...(excuseSession ? { session: excuseSession } : {}),
@@ -556,8 +598,10 @@ export async function handleCallJudgeResult(params: {
         needsRepeat: false,
         transcript: params.transcript,
         reply: params.reply,
+        analysis: params.analysis,
         answerDeadlineAt: undefined,
         closeAt,
+        replyFinishedAt,
       },
       appState: "CLOSING",
     });

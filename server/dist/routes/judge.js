@@ -6,9 +6,10 @@ import { CONFIG } from "../config.js";
 import { getLine } from "../lines.js";
 import { excuseHistoryItemSchema, judgeFieldsSchema, parseJsonField, tabContextSchema, } from "../schemas.js";
 import { synthesizeSpeechWithFallback } from "../sarvam/bulbul.js";
-import { generateVerdictReply } from "../sarvam/chat.js";
+import { collectRecentReplies, generateVerdictReply } from "../sarvam/chat.js";
 import { SarvamApiError } from "../sarvam/client.js";
 import { judgeExcuseWithPrism } from "../sarvam/prism.js";
+import { analyzeExcuseWithTokenFactory } from "../sarvam/tokenFactory.js";
 import { transcribeAudio } from "../sarvam/stt.js";
 import { isLanguageCode, } from "../types.js";
 const upload = multer({
@@ -81,9 +82,11 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
     }
     let tab;
     let history;
+    let recentReplies;
     try {
         tab = parseJsonField(parsedFields.data.tab, tabContextSchema, "tab");
         history = parseJsonField(parsedFields.data.history, z.array(excuseHistoryItemSchema).max(50), "history");
+        recentReplies = parseJsonField(parsedFields.data.recentReplies, z.array(z.string().max(400)).max(12), "recentReplies");
     }
     catch (err) {
         if (err instanceof z.ZodError) {
@@ -98,6 +101,7 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
     const round = (parsedFields.data.round === 2 ? 2 : 1);
     const round2FirstExcuse = round === 2 ? firstExcuse : undefined;
     const round2ProbeQuestion = round === 2 ? probeQuestion : undefined;
+    const avoidReplies = collectRecentReplies(history, round2ProbeQuestion ? [...recentReplies, round2ProbeQuestion] : recentReplies);
     let transcript = (typedExcuse ?? "").trim();
     let detectedLanguage;
     // 1. Transcribe audio if no typed excuse was supplied.
@@ -129,7 +133,7 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
                     return;
                 }
                 // Fail open on STT error: accept with apology.
-                const reply = await synthesizeSafe(voice, getLine("judgeFailed", language), language);
+                const reply = await synthesizeSafe(voice, getLine("judgeFailed", language, undefined, avoidReplies), language);
                 const payload = {
                     transcript: "",
                     verdict: "accept",
@@ -145,7 +149,7 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
     // 2. Empty transcript: ask once to repeat, then reject.
     if (!transcript) {
         if (!emptyRetry) {
-            const reply = await synthesizeSafe(voice, getLine("emptyRetry", language), language);
+            const reply = await synthesizeSafe(voice, getLine("emptyRetry", language, undefined, avoidReplies), language);
             const payload = {
                 transcript: "",
                 verdict: "probe",
@@ -156,7 +160,7 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
             res.json(payload);
             return;
         }
-        const reply = await synthesizeSafe(voice, getLine("reject", language), language);
+        const reply = await synthesizeSafe(voice, getLine("reject", language, undefined, avoidReplies), language);
         const payload = {
             transcript: "",
             verdict: "reject",
@@ -166,7 +170,7 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
         res.json(payload);
         return;
     }
-    // 3. Judge with Sarvam Prism.
+    // 3. Stage 1: fast probabilistic scoring with Sarvam Prism.
     let scores;
     try {
         scores = await judgeExcuseWithPrism({
@@ -185,7 +189,7 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
             return;
         }
         // Fail open: accept when Prism judge fails.
-        const reply = await synthesizeSafe(voice, getLine("judgeFailed", language), language);
+        const reply = await synthesizeSafe(voice, getLine("judgeFailed", language, undefined, avoidReplies), language);
         const payload = {
             transcript,
             verdict: "accept",
@@ -195,14 +199,41 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
         res.json(payload);
         return;
     }
-    const { verdict, repeated } = decideVerdict({
+    const prismDecision = decideVerdict({
         pSolid: scores.pSolid,
         pWeak: scores.pWeak,
         pRepeated: scores.pRepeated,
         round,
     });
-    // 4. Generate a fresh, excuse-specific reply with sarvam-105b-conversations.
-    // Prewritten lines in lines.ts are strictly fallbacks if generation fails or times out.
+    // 3b. Stage 2: process the user's excuse into structured analysis before replying or acting.
+    let verdict = prismDecision.verdict;
+    let repeated = prismDecision.repeated;
+    let analysis;
+    if (CONFIG.tokenFactoryVerifyEnabled) {
+        try {
+            analysis = await analyzeExcuseWithTokenFactory({
+                task,
+                tab,
+                excuse: transcript,
+                previousExcuses: history,
+                round,
+                firstExcuse: round2FirstExcuse,
+                probeQuestion: round2ProbeQuestion,
+                prismScores: scores,
+            });
+            verdict = analysis.verdict;
+            repeated = analysis.repeated;
+        }
+        catch (err) {
+            if (err instanceof SarvamApiError && err.status === 429) {
+                res.status(429).json({ error: "Rate limited" });
+                return;
+            }
+            console.warn(`[token_factory] analyze_fallback_to_prism status=${err instanceof SarvamApiError ? err.status : "unknown"} code=${err instanceof SarvamApiError ? err.code ?? "none" : "none"}`);
+        }
+    }
+    // 4. Generate a fresh, excuse-specific reply grounded in the processed analysis.
+    // Varied pools in lines.ts are strictly fallbacks if generation fails or drops script check.
     const moment = repeated ? "repeat" : verdict;
     const fallbackMoment = repeated ? "repeat" : verdict === "probe" ? "fallbackProbe" : verdict;
     let replyText = "";
@@ -213,17 +244,21 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
             tab,
             excuse: transcript,
             previousExcuses: history,
+            recentReplies: avoidReplies,
             round,
             firstExcuse: round2FirstExcuse,
             probeQuestion: round2ProbeQuestion,
+            analysis,
+            prismScores: scores,
             language: replyLanguage,
         });
     }
-    catch {
+    catch (err) {
+        console.warn(`[chat] verdict_reply_failed moment=${moment} lang=${replyLanguage} status=${err instanceof SarvamApiError ? err.status : "unknown"} code=${err instanceof SarvamApiError ? err.code ?? "none" : "none"}`);
         replyText = "";
     }
     if (!replyText) {
-        replyText = getLine(fallbackMoment, replyLanguage);
+        replyText = getLine(fallbackMoment, replyLanguage, undefined, avoidReplies);
     }
     const reply = await synthesizeSafe(voice, replyText, replyLanguage);
     const payload = {
@@ -232,6 +267,7 @@ judgeRouter.post("/", upload.single("file"), async (req, res) => {
         repeated,
         ...(detectedLanguage ? { detectedLanguage } : {}),
         reply,
+        ...(analysis ? { analysis } : {}),
         debug: {
             pSolid: scores.pSolid,
             pVague: scores.pVague,

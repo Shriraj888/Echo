@@ -11,8 +11,17 @@ import { voiceRouter } from "./routes/voice.js";
 
 const app = express();
 
-// Security: disable Express signature header
+// Security: disable Express signature header and trust Render's reverse proxy for per-IP rate limiting
 app.disable("x-powered-by");
+app.set("trust proxy", 1);
+
+// Basic HTTP security headers
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Frame-Options", "DENY");
+  next();
+});
 
 // CORS & Origin guard: reject disallowed browser origins before any route or upload parsing.
 // Requests with no Origin header (e.g. eval runner, curl) are allowed.
@@ -60,6 +69,22 @@ app.use(
     message: { error: "Too many requests" },
   })
 );
+
+// Tighter per-IP limit for mutating voice endpoints (clone/delete)
+const voiceMutationLimiter = rateLimit({
+  windowMs: CONFIG.rateLimitWindowMs,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many voice requests" },
+});
+app.use("/api/voice", (req, res, next) => {
+  if ((req.method === "POST" || req.method === "DELETE") && req.path !== "/preview") {
+    voiceMutationLimiter(req, res, next);
+    return;
+  }
+  next();
+});
 
 app.use(express.json({ limit: "256kb" }));
 

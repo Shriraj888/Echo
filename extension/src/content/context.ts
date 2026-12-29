@@ -1,9 +1,10 @@
 import type { TabContext } from "../lib/types";
+import { extractDomSnippet } from "./dom-snippet";
 
-function getYouTubeMeta(): { title?: string; channel?: string } {
+function getYouTubeMeta(): { title?: string; channel?: string; isYouTube: boolean } {
   const host = window.location.hostname.replace(/^www\./, "").toLowerCase();
   if (host !== "youtube.com" && host !== "m.youtube.com") {
-    return {};
+    return { isYouTube: false };
   }
 
   const channelSelectors = [
@@ -50,7 +51,7 @@ function getYouTubeMeta(): { title?: string; channel?: string } {
     title = "YouTube Home Feed";
   }
 
-  return { title, channel };
+  return { title, channel, isYouTube: true };
 }
 
 function readContext(): TabContext {
@@ -58,7 +59,18 @@ function readContext(): TabContext {
   const yt = getYouTubeMeta();
   const rawTitle = (yt.title || document.title || "").trim();
   const title = rawTitle.replace(/\s*-\s*YouTube$/i, "").trim().slice(0, 300) || rawTitle.slice(0, 300);
-  return yt.channel ? { host, title, channel: yt.channel } : { host, title };
+  const context: TabContext = yt.channel ? { host, title, channel: yt.channel } : { host, title };
+  const normalizedPath = window.location.pathname.replace(/\/+$/, "") || "/";
+  if (!yt.isYouTube || normalizedPath === "/watch") {
+    const dom = extractDomSnippet(document, title, {
+      isYouTube: yt.isYouTube,
+      pathname: normalizedPath,
+    });
+    if (dom) {
+      context.dom = dom;
+    }
+  }
+  return context;
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {

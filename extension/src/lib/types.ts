@@ -60,21 +60,51 @@ export type ActiveVoice =
   | { source: "clone"; voiceId: string }
   | { source: "bulbul"; speaker: string; speakerName?: string };
 
+export type TabDomSnippet = {
+  heading?: string;
+  description?: string;
+  excerpt?: string;
+  contentType?: string;
+};
+
 export type TabContext = {
   host: string;
   title: string;
   channel?: string;
+  dom?: TabDomSnippet;
 };
 
 export type TabLabel = "on_task" | "unsure" | "drifting";
 
 export type Verdict = "accept" | "probe" | "reject";
 
+export type ExcuseTaskLink = "direct" | "indirect" | "none";
+
+export type ExcuseCategory =
+  | "task_work"
+  | "urgent_need"
+  | "vague_claim"
+  | "break_or_delay"
+  | "entertainment"
+  | "repeated";
+
+export type ExcuseAnalysis = {
+  claim: string;
+  taskLink: ExcuseTaskLink;
+  excuseType: ExcuseCategory;
+  verdict: Verdict;
+  repeated: boolean;
+  matchedPrevious?: string;
+  angle: string;
+  source: "token_factory" | "prism";
+};
+
 export type Excuse = {
   at: number;
   text: string;
   host: string;
   verdict: Verdict;
+  reply?: string;
 };
 
 export type Session = {
@@ -183,7 +213,9 @@ export type ActiveCall = {
   verdict?: Verdict;
   repeated?: boolean;
   needsRepeat?: boolean;
+  analysis?: ExcuseAnalysis;
   closeAt?: number;
+  replyFinishedAt?: number;
 };
 
 export type ClassifyCacheEntry = {
@@ -261,7 +293,9 @@ export type RuntimeMessage =
       needsRepeat?: boolean;
       rateLimited?: boolean;
       reply: SpokenLine;
+      analysis?: ExcuseAnalysis;
     }
+  | { type: "CALL_REPLY_FINISHED"; callId: string }
   | { type: "CALL_FINISH_ACCEPT"; callId: string }
   | { type: "CALL_EXECUTE_REJECT"; callId: string }
   | { type: "DISMISS_CELEBRATION" }

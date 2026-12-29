@@ -158,7 +158,7 @@ export function withGrace(
 
 export function withExcuse(
   session: Session,
-  params: { text: string; host: string; verdict: Verdict },
+  params: { text: string; host: string; verdict: Verdict; reply?: string },
   now = Date.now()
 ): Session {
   const entry: Excuse = {
@@ -166,6 +166,7 @@ export function withExcuse(
     text: params.text,
     host: params.host,
     verdict: params.verdict,
+    ...(params.reply ? { reply: params.reply.slice(0, 300) } : {}),
   };
   return {
     ...session,

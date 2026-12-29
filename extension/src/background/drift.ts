@@ -178,8 +178,28 @@ export function isInspectableTab(tab: chrome.tabs.Tab | undefined): tab is chrom
   return true;
 }
 
+function hashSnippet(text: string): string {
+  // Deterministic 32-bit FNV-1a hash keeps cache keys compact without storing page text in keys.
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
 export function makeCacheKey(task: string, tab: TabContext): string {
-  return `${tab.host}::${tab.title}::${task}`.toLowerCase();
+  const base = `${tab.host}::${tab.title}::${task}`.toLowerCase();
+  if (!tab.dom) return base;
+  const parts = [
+    tab.dom.heading ?? "",
+    tab.dom.description ?? "",
+    tab.dom.contentType ?? "",
+    tab.dom.excerpt ?? "",
+  ];
+  const joined = parts.join("\u001f").trim().toLowerCase();
+  if (!joined) return base;
+  return `${base}::d:${hashSnippet(joined)}`;
 }
 
 export function isHostGraced(session: Session, host: string, now = Date.now()): boolean {

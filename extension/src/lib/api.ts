@@ -3,12 +3,38 @@ import type {
   ActiveVoice,
   BulbulVoiceOption,
   Excuse,
+  ExcuseAnalysis,
   LanguageCode,
   SpokenLine,
   TabContext,
   TabLabel,
   Verdict,
 } from "./types";
+
+export function collectRecentReplies(
+  history: readonly Excuse[],
+  extraReplies?: readonly (string | undefined)[]
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (raw?: string) => {
+    const text = raw?.trim();
+    if (!text) return;
+    const key = text.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(text.slice(0, 300));
+  };
+  for (const item of history) {
+    push(item.reply);
+  }
+  if (extraReplies) {
+    for (const r of extraReplies) {
+      push(r);
+    }
+  }
+  return out.slice(-12);
+}
 
 export class ApiError extends Error {
   status: number;
@@ -143,7 +169,15 @@ export async function previewDefaultVoiceApi(params: {
 export async function classifyTabApi(params: {
   task: string;
   tab: TabContext;
-}): Promise<{ label: TabLabel; pDrift: number; rateLimited?: boolean; fallback?: boolean }> {
+}): Promise<{
+  label: TabLabel;
+  pDrift: number;
+  source?: "prism" | "token_factory";
+  verified?: boolean;
+  model?: string;
+  rateLimited?: boolean;
+  fallback?: boolean;
+}> {
   try {
     const res = await fetchWithTimeout(
       `${CONFIG.apiBaseUrl}/api/classify`,
@@ -160,7 +194,14 @@ export async function classifyTabApi(params: {
     if (!res.ok) {
       return { label: "on_task", pDrift: 0, fallback: true };
     }
-    return (await res.json()) as { label: TabLabel; pDrift: number; fallback?: boolean };
+    return (await res.json()) as {
+      label: TabLabel;
+      pDrift: number;
+      source?: "prism" | "token_factory";
+      verified?: boolean;
+      model?: string;
+      fallback?: boolean;
+    };
   } catch {
     return { label: "on_task", pDrift: 0, fallback: true };
   }
@@ -239,10 +280,12 @@ export async function fetchOpeningApi(params: {
   task: string;
   callNumber: number;
   history?: Excuse[];
+  recentReplies?: string[];
 }): Promise<SpokenLine & { rateLimited?: boolean }> {
   const pair = OPENING_FALLBACK_LINES[params.language] ?? OPENING_FALLBACK_LINES["en-IN"];
   const fallbackText = (params.callNumber <= 1 ? pair[0] : pair[1]).replace("{task}", () => params.task);
 
+  const recentReplies = collectRecentReplies(params.history ?? [], params.recentReplies);
   const body = {
     voiceSource: params.voice.source,
     ...(params.voice.source === "bulbul"
@@ -253,6 +296,7 @@ export async function fetchOpeningApi(params: {
     task: params.task,
     callNumber: params.callNumber,
     history: params.history,
+    recentReplies,
   };
 
   try {
@@ -283,6 +327,7 @@ export async function judgeExcuseApi(params: {
   task: string;
   tab: TabContext;
   history: Excuse[];
+  recentReplies?: string[];
   round: 1 | 2;
   firstExcuse?: string;
   probeQuestion?: string;
@@ -296,6 +341,7 @@ export async function judgeExcuseApi(params: {
   needsRepeat?: boolean;
   rateLimited?: boolean;
   reply: SpokenLine;
+  analysis?: ExcuseAnalysis;
 }> {
   const form = new FormData();
   if (params.audioBlob) {
@@ -307,6 +353,10 @@ export async function judgeExcuseApi(params: {
   form.append("task", params.task);
   form.append("tab", JSON.stringify(params.tab));
   form.append("history", JSON.stringify(params.history));
+  form.append(
+    "recentReplies",
+    JSON.stringify(collectRecentReplies(params.history, params.recentReplies))
+  );
   form.append("round", String(params.round));
   if (params.round === 2 && params.firstExcuse) {
     form.append("firstExcuse", params.firstExcuse);
@@ -340,6 +390,7 @@ export async function judgeExcuseApi(params: {
       repeated: boolean;
       needsRepeat?: boolean;
       reply: SpokenLine;
+      analysis?: ExcuseAnalysis;
     };
   } catch (err) {
     // Fail open per TRD: accept and show "I couldn't judge that"

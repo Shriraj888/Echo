@@ -1,5 +1,16 @@
+const DEFAULT_API_BASE_URL = "https://backend-echo-2z00.onrender.com";
+
+function getApiBaseUrl(): string {
+  const envUrl =
+    typeof import.meta !== "undefined" && import.meta.env
+      ? import.meta.env.VITE_API_BASE_URL
+      : undefined;
+  const raw = typeof envUrl === "string" && envUrl.trim() ? envUrl.trim() : DEFAULT_API_BASE_URL;
+  return raw.replace(/\/+$/, "");
+}
+
 export const CONFIG = {
-  apiBaseUrl: "http://127.0.0.1:8787",
+  apiBaseUrl: getApiBaseUrl(),
 
   // Timing rules (ms)
   debounceMs: 1500,
@@ -172,7 +183,7 @@ export const CONFIG = {
 
   // Request timeouts (ms)
   timeouts: {
-    classify: 3500,
+    classify: 6000,
     opening: 22_000,
     judge: 45_000,
     voice: 30_000,

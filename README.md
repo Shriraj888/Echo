@@ -49,15 +49,16 @@ flowchart LR
 
 Declining a call, or letting it ring for 30 s, counts as a rejected excuse.
 
-## Built on five Sarvam AI products
+## Built on Sarvam AI & Token Factory
 
 | Product | What it does in Echo | Code |
 |---|---|---|
 | **Instant Voice Cloning** | Speaks as future you, from a short consented recording | [`voice.ts`](server/src/sarvam/voice.ts) |
 | **Bulbul v3** | 8 ready-made voices, and the fallback if a clone fails | [`bulbul.ts`](server/src/sarvam/bulbul.ts) |
-| **Sarvam Prism** | Scores tab drift, excuse quality and repeats | [`prism.ts`](server/src/sarvam/prism.ts) |
+| **Sarvam Prism (Token Factory)** | Fast Stage-1 tab drift scoring, excuse quality and repeats | [`prism.ts`](server/src/sarvam/prism.ts) |
+| **Token Factory Verifier (`gemma4`)** | Stage-2 verification on uncertain/borderline tabs using a bounded DOM snippet | [`tokenFactory.ts`](server/src/sarvam/tokenFactory.ts) |
 | **Saaras v4** | Transcribes your spoken excuse in code-mix mode | [`stt.ts`](server/src/sarvam/stt.ts) |
-| **Sarvam 105B Conversations** | Writes the opening line, follow-up and verdict | [`chat.ts`](server/src/sarvam/chat.ts) |
+| **Sarvam 105B Conversations (Token Factory)** | Writes the opening line, follow-up and verdict | [`chat.ts`](server/src/sarvam/chat.ts) |
 
 ## Results
 
@@ -96,7 +97,7 @@ Then open `chrome://extensions`, turn on **Developer mode**, click **Load unpack
 ## Privacy and safety
 
 - **Your API key stays on the server**, in `server/.env`.
-- **Tab checks send only** your task, the hostname, page title and YouTube channel. No full URLs, page text or keystrokes.
+- **Tab checks send only** your task, the hostname, page title, YouTube channel, and a compact visible DOM snippet (`heading` ≤160 chars, `description` ≤220 chars, `contentType` ≤40 chars, `excerpt` ≤360 chars) with emails and long digit runs redacted. No full DOM, full URLs, forms, passwords, hidden elements, or keystrokes; pages with password or payment card inputs omit the DOM snippet entirely.
 - **Calls send your excuse** (audio or text) to Sarvam, as does your voice sample if you clone it. Echo's server does not write audio to disk.
 - **Cloning needs consent**, and you can delete the voice.
 - **Sensitive sites are never checked, counted as drift, or closed:** incognito tabs, browser pages, localhost, GitHub, Stack Overflow, MDN, government/military domains (`.gov`, `.mil`, `.gov.*`, `.nic.*`, `.gouv.*`, `.gob.*`, `.gc.*`, `.go.*`, etc.), banks/regulators/payment/tax/brokerage portals (including `.bank`, `.bank.in`, `.fin.in`, and major Indian and global banks), webmail, password managers, health portals, and sensitive subdomains (`netbanking.*`, `checkout.*`, `payments.*`, `billing.*`, `sso.*`, `oauth.*`, `login.*`, `signin.*`, `auth.*`, `2fa.*`, `mfa.*`, `vault.*`). The tab's current URL is also re-checked right before closing, so switching to a protected site mid-call or mid-countdown keeps the tab open.
@@ -162,6 +163,9 @@ flowchart LR
 | `PORT` | `8787` |
 | `EXTENSION_ORIGIN` | optional; restricts CORS to your extension |
 | `SARVAM_BASE_URL` | `https://api.sarvam.ai` |
+| `TOKEN_FACTORY_VERIFY_ENABLED` | `true` |
+| `TOKEN_FACTORY_VERIFY_MODEL` | `gemma4` |
+| `VITE_API_BASE_URL` (in `extension/.env`) | `https://backend-echo-2z00.onrender.com` (set `http://127.0.0.1:8787` for local dev) |
 
 Thresholds are in [`server/src/config.ts`](server/src/config.ts).
 

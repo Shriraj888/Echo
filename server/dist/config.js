@@ -4,23 +4,30 @@ export const CONFIG = {
     port: Number.isFinite(Number(process.env.PORT)) && Number(process.env.PORT) > 0 ? Number(process.env.PORT) : 8787,
     sarvamBaseUrl: (process.env.SARVAM_BASE_URL || "https://api.sarvam.ai").replace(/\/+$/, ""),
     extensionOrigin: process.env.EXTENSION_ORIGIN || "",
-    // Model IDs (verified against Sarvam API docs 2026-12-24)
+    // Model IDs (verified against Sarvam API docs 2026-12-24; Token Factory verify added 2026-12-29)
     models: {
         prism: "sarvam-prism",
+        verify: process.env.TOKEN_FACTORY_VERIFY_MODEL?.trim() || "gemma4",
         stt: "saaras:v4",
         chat: "sarvam-105b-conversations",
         tts: "bulbul:v3",
     },
+    tokenFactoryVerifyEnabled: (process.env.TOKEN_FACTORY_VERIFY_ENABLED ?? "true").trim().toLowerCase() !== "false",
     // Decision thresholds (single config file — tune via eval/)
     thresholds: {
         driftTrigger: 0.65,
         solidAccept: 0.6,
         weakReject: 0.6,
         repeatedReject: 0.7,
+        // Verify ambiguous or borderline Stage-1 Prism scores with Token Factory
+        verifyBandMin: 0.35,
+        verifyBandMax: 0.85,
     },
     // Timeouts (ms)
     timeouts: {
-        classify: 3000,
+        classify: 2500,
+        verify: 2000,
+        analyzeExcuse: 3500,
         followUp: 4500,
         stt: 15000,
         voiceClone: 15000,

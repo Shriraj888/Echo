@@ -8,7 +8,7 @@ import {
   saveSuspect,
   setStorage,
 } from "../lib/storage";
-import { hasConfiguredVoice, type Profile, type RuntimeMessage, type SuspectState, type TabContext } from "../lib/types";
+import { hasConfiguredVoice, type Profile, type RuntimeMessage, type SuspectState, type TabContext, type TabDomSnippet } from "../lib/types";
 import {
   canTransitionCallPhase,
   clearOrphanedCall,
@@ -21,6 +21,7 @@ import {
   handleCallWindowClosed,
   handleRingTimeout,
   initiateCall,
+  markRejectReplyFinished,
 } from "./calls";
 import {
   canPlaceCall,
@@ -126,6 +127,31 @@ async function clearSuspectState(): Promise<void> {
   }
 }
 
+function sanitizeDomSnippet(raw: unknown): TabDomSnippet | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const out: TabDomSnippet = {};
+  if (typeof obj.heading === "string" && obj.heading.trim()) {
+    out.heading = obj.heading.trim().slice(0, 160);
+  }
+  if (typeof obj.description === "string" && obj.description.trim()) {
+    out.description = obj.description.trim().slice(0, 220);
+  }
+  if (typeof obj.excerpt === "string" && obj.excerpt.trim()) {
+    out.excerpt = obj.excerpt.trim().slice(0, 360);
+  }
+  if (typeof obj.contentType === "string" && obj.contentType.trim()) {
+    out.contentType = obj.contentType.trim().slice(0, 40);
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function stripDom(tab: TabContext): TabContext {
+  if (!("dom" in tab)) return tab;
+  const { dom: _dom, ...rest } = tab;
+  return rest;
+}
+
 async function getTabContext(tab: chrome.tabs.Tab & { id: number; url: string }): Promise<TabContext | null> {
   const host = extractHost(tab.url);
   if (!host) return null;
@@ -135,11 +161,16 @@ async function getTabContext(tab: chrome.tabs.Tab & { id: number; url: string })
       | TabContext
       | undefined;
     if (resp && typeof resp.host === "string") {
-      return {
+      const dom = sanitizeDomSnippet(resp.dom);
+      const context: TabContext = {
         host: resp.host || host,
         title: (resp.title || tab.title || "").slice(0, 300),
-        channel: resp.channel,
       };
+      if (typeof resp.channel === "string" && resp.channel.trim()) {
+        context.channel = resp.channel.trim().slice(0, 120);
+      }
+      if (dom) context.dom = dom;
+      return context;
     }
   } catch {
     // Content script may not be injected yet (e.g., pre-existing tab). Fall back to tab metadata only.
@@ -265,7 +296,9 @@ async function evaluateActiveTab(): Promise<void> {
         [cacheKey]: { label, pDrift, at: Date.now() },
       });
     }
-    console.info(`[echo] host=${tabContext.host} label=${label} pDrift=${pDrift.toFixed(2)}${res.fallback ? " (fallback)" : ""}`);
+    console.info(
+      `[echo] host=${tabContext.host} label=${label} pDrift=${pDrift.toFixed(2)} source=${res.source ?? "prism"}${res.verified ? " verified=true" : ""}${res.fallback ? " (fallback)" : ""}`
+    );
   } else {
     console.info(`[echo] host=${tabContext.host} label=${label} pDrift=${pDrift.toFixed(2)} (cached)`);
   }
@@ -359,7 +392,7 @@ async function evaluateActiveTab(): Promise<void> {
     ) {
       await saveSuspect({
         ...latest.suspect,
-        tab: tabContext,
+        tab: stripDom(tabContext),
         pDrift,
       });
     }
@@ -373,7 +406,7 @@ async function evaluateActiveTab(): Promise<void> {
   const suspect: SuspectState = {
     tabId: activeTab.id,
     windowId: activeTab.windowId,
-    tab: tabContext,
+    tab: stripDom(tabContext),
     since: now,
     pDrift,
   };
@@ -560,8 +593,14 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
           needsRepeat: message.needsRepeat,
           rateLimited: message.rateLimited,
           reply: message.reply,
+          analysis: message.analysis,
         });
         sendResponse({ ok: true });
+        return;
+      }
+      case "CALL_REPLY_FINISHED": {
+        const closeAt = await markRejectReplyFinished(message.callId);
+        sendResponse({ ok: true, closeAt });
         return;
       }
       case "CALL_FINISH_ACCEPT": {

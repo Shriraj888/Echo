@@ -6,6 +6,8 @@ import { after, before, describe, test } from "node:test";
 import { isLikelyAudioBuffer } from "../src/audio.js";
 import { getLine } from "../src/lines.js";
 import { decideVerdict } from "../src/routes/judge.js";
+import { collectRecentReplies, isTooSimilarReply } from "../src/sarvam/chat.js";
+import { parseExcuseAnalysis, shouldVerifyWithTokenFactory } from "../src/sarvam/tokenFactory.js";
 import { extractHost, isAllowlistedHost } from "../../extension/src/background/drift.js";
 
 const MOCK_PORT = 18891;
@@ -21,14 +23,31 @@ type MockMode =
   | "nan_prism_probs"
   | "clone_404"
   | "stt_tamil"
-  | "stt_english_in_hinglish";
+  | "stt_english_in_hinglish"
+  | "prism_borderline_verify_on_task"
+  | "prism_borderline_verify_fenced_json"
+  | "prism_borderline_verify_bad_json"
+  | "prism_borderline_verify_429"
+  | "prism_borderline_verify_inconsistent"
+  | "analyze_bad_json"
+  | "analyze_429"
+  | "chat_duplicate_once"
+  | "chat_romanized_then_hindi";
 
 let mockMode: MockMode = "normal";
 let mockServer: http.Server;
 let serverProc: ChildProcess;
+let serverStderr = "";
 let lastChatLang = "";
+let lastChatPayload: Record<string, unknown> | null = null;
+let chatCallCount = 0;
 let lastTtsLang = "";
 let lastTtsPath = "";
+let verifyCallCount = 0;
+let analyzeCallCount = 0;
+let lastVerifyBody: Record<string, unknown> | null = null;
+let lastAnalyzeBody: Record<string, unknown> | null = null;
+let lastPrismState: Record<string, unknown> | null = null;
 
 function makeMockServer(): http.Server {
   return http.createServer(async (req, res) => {
@@ -74,8 +93,28 @@ function makeMockServer(): http.Server {
         return;
       }
 
-      const parsed = JSON.parse(body.toString("utf8")) as { questions?: { tab?: unknown } };
+      const parsed = JSON.parse(body.toString("utf8")) as {
+        state?: Record<string, unknown>;
+        questions?: { tab?: unknown };
+      };
       if (parsed.questions?.tab) {
+        lastPrismState = parsed.state ?? null;
+        if (mockMode.startsWith("prism_borderline_")) {
+          res.writeHead(200);
+          res.end(
+            JSON.stringify({
+              answers: {
+                tab: {
+                  type: "choice",
+                  choice: "unsure",
+                  confidence: 0.52,
+                  probabilities: { on_task: 0.28, unsure: 0.2, drifting: 0.52 },
+                },
+              },
+            })
+          );
+          return;
+        }
         res.writeHead(200);
         res.end(
           JSON.stringify({
@@ -122,19 +161,120 @@ function makeMockServer(): http.Server {
     }
 
     if (req.url === "/v2/chat/completions") {
-      const parsed = JSON.parse(body.toString("utf8")) as {
+      const parsed = JSON.parse(body.toString("utf8")) as Record<string, unknown> & {
         messages?: Array<{ role: string; content: string }>;
+        response_format?: { type?: string; json_schema?: { name?: string } };
       };
-      const userContent = parsed.messages?.find((m) => m.role === "user")?.content ?? "{}";
-      const userJson = JSON.parse(userContent) as { language?: string };
-      lastChatLang = userJson.language ?? "";
 
-      const line =
+      if (
+        parsed.response_format?.type === "json_object" ||
+        (parsed.response_format?.type === "json_schema" &&
+          parsed.response_format.json_schema?.name === "excuse_analysis")
+      ) {
+          analyzeCallCount++;
+          lastAnalyzeBody = parsed;
+          if (mockMode === "analyze_429") {
+            res.writeHead(429);
+            res.end(JSON.stringify({ error: { message: "Rate limited" } }));
+            return;
+          }
+          if (mockMode === "analyze_bad_json") {
+            res.writeHead(200);
+            res.end(JSON.stringify({ choices: [{ message: { content: "not json" } }] }));
+            return;
+          }
+          res.writeHead(200);
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      user_claim: "Watching one video as a break",
+                      task_link: "none",
+                      excuse_type: "entertainment",
+                      verdict: "reject",
+                      repeated: false,
+                      matched_previous: "",
+                      angle: "one video does not help fix the login bug",
+                    }),
+                  },
+                },
+              ],
+            })
+          );
+          return;
+      }
+      if (parsed.response_format?.type === "json_schema") {
+        verifyCallCount++;
+        lastVerifyBody = parsed;
+        if (mockMode === "prism_borderline_verify_429") {
+          res.writeHead(429);
+          res.end(JSON.stringify({ error: { message: "Rate limited" } }));
+          return;
+        }
+        if (mockMode === "prism_borderline_verify_bad_json") {
+          res.writeHead(200);
+          res.end(JSON.stringify({ choices: [{ message: { content: "not json" } }] }));
+          return;
+        }
+        if (mockMode === "prism_borderline_verify_fenced_json") {
+          res.writeHead(200);
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: "```json\n{\"label\":\"on_task\",\"pDrift\":0.18}\n```",
+                  },
+                },
+              ],
+            })
+          );
+          return;
+        }
+        if (mockMode === "prism_borderline_verify_inconsistent") {
+          res.writeHead(200);
+          res.end(
+            JSON.stringify({
+              choices: [{ message: { content: JSON.stringify({ label: "drifting", pDrift: 0.4 }) } }],
+            })
+          );
+          return;
+        }
+        res.writeHead(200);
+        res.end(
+          JSON.stringify({
+            choices: [{ message: { content: JSON.stringify({ label: "on_task", pDrift: 0.12 }) } }],
+          })
+        );
+        return;
+      }
+
+      const userContent = parsed.messages?.find((m) => m.role === "user")?.content ?? "{}";
+      const userJson = JSON.parse(userContent) as Record<string, unknown> & { language?: string };
+      lastChatLang = userJson.language ?? "";
+      lastChatPayload = userJson;
+      chatCallCount++;
+
+      let line =
         lastChatLang === "ta-IN"
           ? "சரி... இந்த தடவை நிறுத்திட்டு வேலைக்கு திரும்பு!"
           : lastChatLang === "hinglish"
             ? "अरे... ये excuse नहीं चलेगा, tab बंद कर रहा हूँ।"
             : "Nope... closing this tab now.";
+
+      if (mockMode === "chat_duplicate_once") {
+        line =
+          chatCallCount === 1
+            ? "Already heard that line earlier today."
+            : "That video detour stalls the bug fix, shutting this tab.";
+      } else if (mockMode === "chat_romanized_then_hindi") {
+        line =
+          chatCallCount === 1
+            ? "Arey yaar, yeh tab band kar raha hoon."
+            : "अरे यार, ये वीडियो काम में नहीं आ रहा... tab बंद कर रहा हूँ।";
+      }
       res.writeHead(200);
       res.end(JSON.stringify({ choices: [{ message: { content: line } }] }));
       return;
@@ -196,6 +336,9 @@ before(async () => {
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
+  serverProc.stderr?.on("data", (chunk: Buffer) => {
+    serverStderr += chunk.toString("utf8");
+  });
 
   for (let i = 0; i < 40; i++) {
     try {
@@ -241,6 +384,172 @@ describe("pure helpers", () => {
     assert.deepEqual(
       decideVerdict({ pSolid: 0.2, pWeak: 0.1, pRepeated: 0.8, round: 1 }),
       { verdict: "reject", repeated: true }
+    );
+  });
+
+  test("getLine avoids recently used fallback lines", () => {
+    const first = getLine("reject", "en-IN");
+    const second = getLine("reject", "en-IN", undefined, [first]);
+    const third = getLine("reject", "en-IN", undefined, [first, second]);
+    assert.notEqual(second, first);
+    assert.notEqual(third, first);
+    assert.notEqual(third, second);
+  });
+
+  test("isTooSimilarReply and collectRecentReplies catch repeats and dedupe", () => {
+    const collected = collectRecentReplies(
+      [
+        { at: 1, text: "a", host: "x.com", verdict: "reject", reply: "Closing this tab now." },
+        { at: 2, text: "b", host: "y.com", verdict: "reject", reply: "closing this tab now" },
+      ],
+      ["Fair enough, five minutes left."]
+    );
+    assert.equal(collected.length, 2);
+    assert.equal(isTooSimilarReply("Closing this tab now!", collected), true);
+    assert.equal(
+      isTooSimilarReply("One GTA trailer doesn't fix your login bug, shutting it.", collected),
+      false
+    );
+  });
+
+  test("parseExcuseAnalysis enforces round-2, repeat, and accept invariants", () => {
+    const r2 = parseExcuseAnalysis(
+      '```json\n{"user_claim":"Browsing posts","task_link":"none","excuse_type":"vague_claim","verdict":"probe","repeated":false,"matched_previous":"","angle":"no concrete tie to query"}\n```',
+      { round: 2, previousTexts: [] }
+    );
+    assert.equal(r2.verdict, "reject");
+    assert.equal(r2.repeated, false);
+
+    const noPrev = parseExcuseAnalysis(
+      JSON.stringify({
+        user_claim: "Just one clip",
+        task_link: "none",
+        excuse_type: "repeated",
+        verdict: "probe",
+        repeated: true,
+        matched_previous: "invented excuse",
+        angle: "same clip distraction",
+      }),
+      { round: 1, previousTexts: [] }
+    );
+    assert.equal(noPrev.repeated, false);
+    assert.equal(noPrev.matchedPrevious, undefined);
+
+    const validRepeat = parseExcuseAnalysis(
+      JSON.stringify({
+        user_claim: "Short clip break",
+        task_link: "none",
+        excuse_type: "entertainment",
+        verdict: "probe",
+        repeated: true,
+        matched_previous: "Just one video",
+        angle: "reused video break excuse",
+      }),
+      { round: 1, previousTexts: ["Just one video"] }
+    );
+    assert.equal(validRepeat.repeated, true);
+    assert.equal(validRepeat.verdict, "reject");
+    assert.equal(validRepeat.excuseType, "repeated");
+    assert.equal(validRepeat.matchedPrevious, "Just one video");
+
+    const accepted = parseExcuseAnalysis(
+      JSON.stringify({
+        user_claim: "Debugging stale closure",
+        task_link: "direct",
+        excuse_type: "task_work",
+        verdict: "accept",
+        repeated: true,
+        matched_previous: "Just one video",
+        angle: "timestamp explains the exact hook bug",
+      }),
+      { round: 1, previousTexts: ["Just one video"] }
+    );
+    assert.equal(accepted.verdict, "accept");
+    assert.equal(accepted.repeated, false);
+    assert.equal(accepted.matchedPrevious, undefined);
+  });
+
+  test("shouldVerifyWithTokenFactory skips clear tabs and gates uncertain, borderline, and low-signal DOM tabs", () => {
+    const richTitle = { host: "youtube.com", title: "React useEffect Loop Explained" };
+    assert.equal(shouldVerifyWithTokenFactory({ label: "on_task", pDrift: 0.1 }, richTitle), false);
+    assert.equal(shouldVerifyWithTokenFactory({ label: "drifting", pDrift: 0.92 }, richTitle), false);
+    assert.equal(shouldVerifyWithTokenFactory({ label: "unsure", pDrift: 0.3 }, richTitle), true);
+    assert.equal(shouldVerifyWithTokenFactory({ label: "on_task", pDrift: 0.45 }, richTitle), true);
+    assert.equal(shouldVerifyWithTokenFactory({ label: "drifting", pDrift: 0.72 }, richTitle), true);
+    // Confident short site titles skip Stage 2 even when a DOM snippet is present.
+    assert.equal(
+      shouldVerifyWithTokenFactory(
+        { label: "drifting", pDrift: 0.95 },
+        {
+          host: "x.com",
+          title: "Home / X",
+          dom: { heading: "For you", excerpt: "Latest posts from your timeline" },
+        }
+      ),
+      false
+    );
+    assert.equal(
+      shouldVerifyWithTokenFactory(
+        { label: "drifting", pDrift: 0.95 },
+        {
+          host: "netflix.com",
+          title: "Netflix",
+          dom: { heading: "Trending Now", excerpt: "Popular shows this week" },
+        }
+      ),
+      false
+    );
+    assert.equal(
+      shouldVerifyWithTokenFactory(
+        { label: "on_task", pDrift: 0.25 },
+        {
+          host: "x.com",
+          title: "Home / X",
+          dom: { heading: "For you", excerpt: "Latest posts from your timeline" },
+        }
+      ),
+      false
+    );
+    assert.equal(
+      shouldVerifyWithTokenFactory(
+        { label: "on_task", pDrift: 0.25 },
+        {
+          host: "netflix.com",
+          title: "Netflix",
+          dom: { heading: "Trending Now", excerpt: "Popular shows this week" },
+        }
+      ),
+      false
+    );
+    // Placeholder title with DOM triggers Stage 2 only when Stage 1 is not strongly confident.
+    assert.equal(
+      shouldVerifyWithTokenFactory(
+        { label: "on_task", pDrift: 0.25 },
+        {
+          host: "docs.google.com",
+          title: "Untitled",
+          dom: { heading: "OAuth Bug Notes", excerpt: "Tracking refresh token loop on login" },
+        }
+      ),
+      true
+    );
+    assert.equal(
+      shouldVerifyWithTokenFactory(
+        { label: "on_task", pDrift: 0.05 },
+        {
+          host: "docs.google.com",
+          title: "Untitled",
+          dom: { heading: "OAuth Bug Notes", excerpt: "Tracking refresh token loop on login" },
+        }
+      ),
+      false
+    );
+    assert.equal(
+      shouldVerifyWithTokenFactory(
+        { label: "on_task", pDrift: 0.25 },
+        { host: "docs.google.com", title: "Untitled" }
+      ),
+      false
     );
   });
 });
@@ -399,6 +708,282 @@ describe("server error handling and reliability", () => {
     assert.equal(r2.detectedLanguage, "en-IN");
     assert.equal(lastChatLang, "hinglish");
     assert.equal(lastTtsLang, "hi-IN");
+    mockMode = "normal";
+  });
+
+  test("Token Factory Stage-2 skips clear Prism results and verifies borderline tabs with bounded DOM snippet", async () => {
+    verifyCallCount = 0;
+    lastVerifyBody = null;
+    lastPrismState = null;
+
+    // 1. Confident Stage-1 drifting skips Stage-2 verification.
+    mockMode = "normal";
+    const fastRes = await fetch(`${SERVER_URL}/api/classify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        task: "fix React login bug",
+        tab: { host: "youtube.com", title: "GTA 6 Insane Edit 4K 60fps" },
+      }),
+    });
+    const fastJson = (await fastRes.json()) as {
+      label: string;
+      pDrift: number;
+      source?: string;
+      verified?: boolean;
+    };
+    assert.equal(fastJson.label, "drifting");
+    assert.equal(fastJson.source, "prism");
+    assert.equal(fastJson.verified, false);
+    assert.equal(verifyCallCount, 0);
+
+    // 2. Borderline Stage-1 result invokes Token Factory with DOM snippet forwarded.
+    mockMode = "prism_borderline_verify_on_task";
+    const verifyRes = await fetch(`${SERVER_URL}/api/classify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        task: "fix React login bug",
+        tab: {
+          host: "docs.google.com",
+          title: "Untitled",
+          dom: {
+            heading: "Auth Refresh Token Loop",
+            description: "Debugging notes for React 19 login flow",
+            excerpt: "useEffect fires twice when refreshing expired JWT cookie.",
+            contentType: "article",
+          },
+        },
+      }),
+    });
+    const verifyJson = (await verifyRes.json()) as {
+      label: string;
+      pDrift: number;
+      source?: string;
+      verified?: boolean;
+      model?: string;
+    };
+    assert.equal(verifyCallCount, 1);
+    assert.equal(lastPrismState?.heading, "Auth Refresh Token Loop");
+    assert.equal(lastPrismState?.dom_excerpt, "useEffect fires twice when refreshing expired JWT cookie.");
+    assert.equal(lastVerifyBody?.model, "gemma4");
+    assert.equal(lastVerifyBody?.max_tokens, 128);
+    assert.equal("reasoning_effort" in (lastVerifyBody ?? {}), false);
+    const verifyUserMsg = (lastVerifyBody?.messages as Array<{ role: string; content: string }>)?.find(
+      (m) => m.role === "user"
+    );
+    const verifyPayload = JSON.parse(verifyUserMsg?.content ?? "{}") as {
+      dom?: { heading?: string };
+    };
+    assert.equal(verifyPayload.dom?.heading, "Auth Refresh Token Loop");
+    assert.equal(verifyJson.label, "on_task");
+    assert.equal(verifyJson.pDrift, 0.12);
+    assert.equal(verifyJson.source, "token_factory");
+    assert.equal(verifyJson.verified, true);
+    assert.equal(verifyJson.model, "gemma4");
+
+    // 3. Inconsistent verifier label ("drifting" with pDrift=0.4) normalizes to "unsure".
+    mockMode = "prism_borderline_verify_inconsistent";
+    const normRes = await fetch(`${SERVER_URL}/api/classify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        task: "fix React login bug",
+        tab: { host: "example.com", title: "Home" },
+      }),
+    });
+    const normJson = (await normRes.json()) as { label: string; pDrift: number; verified?: boolean };
+    assert.equal(normJson.label, "unsure");
+    assert.equal(normJson.pDrift, 0.4);
+    assert.equal(normJson.verified, true);
+
+    // 3b. Markdown-fenced JSON response from Stage-2 parses cleanly.
+    mockMode = "prism_borderline_verify_fenced_json";
+    const fencedRes = await fetch(`${SERVER_URL}/api/classify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        task: "fix React login bug",
+        tab: { host: "example.com", title: "Home" },
+      }),
+    });
+    const fencedJson = (await fencedRes.json()) as {
+      label: string;
+      pDrift: number;
+      source?: string;
+      verified?: boolean;
+    };
+    assert.equal(fencedJson.label, "on_task");
+    assert.equal(fencedJson.pDrift, 0.18);
+    assert.equal(fencedJson.source, "token_factory");
+    assert.equal(fencedJson.verified, true);
+
+    // 4. Bad JSON from Stage-2 falls back to Stage-1 Prism (not fallback:true) and logs code.
+    serverStderr = "";
+    mockMode = "prism_borderline_verify_bad_json";
+    const fbRes = await fetch(`${SERVER_URL}/api/classify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        task: "fix React login bug",
+        tab: { host: "example.com", title: "Home" },
+      }),
+    });
+    const fbJson = (await fbRes.json()) as {
+      label: string;
+      pDrift: number;
+      source?: string;
+      verified?: boolean;
+      fallback?: boolean;
+    };
+    assert.equal(fbJson.source, "prism");
+    assert.equal(fbJson.verified, false);
+    assert.equal(fbJson.fallback, undefined);
+    assert.equal(fbJson.pDrift, 0.52);
+    for (let i = 0; i < 10 && !serverStderr.includes("fallback_to_prism"); i++) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.match(serverStderr, /fallback_to_prism status=502 code=BAD_VERIFY_RESPONSE/);
+
+    // 5. Stage-2 429 propagates to client.
+    mockMode = "prism_borderline_verify_429";
+    const rlRes = await fetch(`${SERVER_URL}/api/classify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        task: "fix React login bug",
+        tab: { host: "example.com", title: "Home" },
+      }),
+    });
+    assert.equal(rlRes.status, 429);
+
+    // 6. Oversized DOM snippet excerpt is rejected with 400.
+    mockMode = "normal";
+    const badDomRes = await fetch(`${SERVER_URL}/api/classify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        task: "fix React login bug",
+        tab: {
+          host: "example.com",
+          title: "Home",
+          dom: { excerpt: "a".repeat(400) },
+        },
+      }),
+    });
+    assert.equal(badDomRes.status, 400);
+  });
+
+  test("judge processes excuse via Token Factory first, retries duplicate/wrong-script replies, and falls back to Prism", async () => {
+    // 1. Normal flow passes structured analysis + previous_replies to reply generator.
+    mockMode = "normal";
+    analyzeCallCount = 0;
+    lastAnalyzeBody = null;
+    lastChatPayload = null;
+    chatCallCount = 0;
+
+    const f1 = new FormData();
+    f1.append("task", "fix React login bug");
+    f1.append("language", "en-IN");
+    f1.append("tab", JSON.stringify({ host: "youtube.com", title: "GTA highlight" }));
+    f1.append(
+      "history",
+      JSON.stringify([
+        {
+          at: 1,
+          text: "earlier excuse",
+          host: "reddit.com",
+          verdict: "reject",
+          reply: "Already heard that line earlier today.",
+        },
+      ])
+    );
+    f1.append("recentReplies", JSON.stringify(["Opening check-in line."]));
+    f1.append("voiceSource", "bulbul");
+    f1.append("speaker", "shubh");
+    f1.append("typedExcuse", "Just one video");
+
+    const r1 = (await (await fetch(`${SERVER_URL}/api/judge`, { method: "POST", body: f1 })).json()) as {
+      verdict: string;
+      analysis?: { claim: string; source: string; angle: string };
+    };
+    assert.equal(analyzeCallCount, 1);
+    assert.equal(lastAnalyzeBody?.model, "gemma4");
+    assert.equal(r1.verdict, "reject");
+    assert.equal(r1.analysis?.source, "token_factory");
+    assert.equal(r1.analysis?.claim, "Watching one video as a break");
+    const chatAnalysis = lastChatPayload?.analysis as { angle?: string } | undefined;
+    assert.equal(chatAnalysis?.angle, "one video does not help fix the login bug");
+    assert.deepEqual(lastChatPayload?.previous_replies, [
+      "Already heard that line earlier today.",
+      "Opening check-in line.",
+    ]);
+
+    // 2. Duplicate reply triggers one rewrite retry.
+    mockMode = "chat_duplicate_once";
+    chatCallCount = 0;
+    const f2 = new FormData();
+    f2.append("task", "fix React login bug");
+    f2.append("language", "en-IN");
+    f2.append("tab", JSON.stringify({ host: "youtube.com", title: "GTA highlight" }));
+    f2.append("recentReplies", JSON.stringify(["Already heard that line earlier today."]));
+    f2.append("voiceSource", "bulbul");
+    f2.append("speaker", "shubh");
+    f2.append("typedExcuse", "Just one video");
+    const r2 = (await (await fetch(`${SERVER_URL}/api/judge`, { method: "POST", body: f2 })).json()) as {
+      reply: { text: string };
+    };
+    assert.equal(chatCallCount, 2);
+    assert.equal(r2.reply.text, "That video detour stalls the bug fix, shutting this tab.");
+
+    // 3. Romanized Hinglish draft triggers script retry and accepts Devanagari retry.
+    mockMode = "chat_romanized_then_hindi";
+    chatCallCount = 0;
+    const f3 = new FormData();
+    f3.append("task", "fix React login bug");
+    f3.append("language", "hinglish");
+    f3.append("tab", JSON.stringify({ host: "youtube.com", title: "Comedy clip" }));
+    f3.append("voiceSource", "bulbul");
+    f3.append("speaker", "shubh");
+    f3.append("typedExcuse", "bas ek video");
+    const r3 = (await (await fetch(`${SERVER_URL}/api/judge`, { method: "POST", body: f3 })).json()) as {
+      reply: { text: string };
+    };
+    assert.equal(chatCallCount, 2);
+    assert.match(r3.reply.text, /[\u0900-\u097F]/);
+
+    // 4. Analyzer bad JSON falls back cleanly to Prism decision (reject, no analysis field).
+    serverStderr = "";
+    mockMode = "analyze_bad_json";
+    const f4 = new FormData();
+    f4.append("task", "fix React login bug");
+    f4.append("language", "en-IN");
+    f4.append("tab", JSON.stringify({ host: "youtube.com", title: "Comedy clip" }));
+    f4.append("voiceSource", "bulbul");
+    f4.append("speaker", "shubh");
+    f4.append("typedExcuse", "Just a break");
+    const r4 = (await (await fetch(`${SERVER_URL}/api/judge`, { method: "POST", body: f4 })).json()) as {
+      verdict: string;
+      analysis?: unknown;
+    };
+    assert.equal(r4.verdict, "reject");
+    assert.equal(r4.analysis, undefined);
+    for (let i = 0; i < 10 && !serverStderr.includes("analyze_fallback_to_prism"); i++) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.match(serverStderr, /analyze_fallback_to_prism status=502 code=BAD_ANALYZE_RESPONSE/);
+
+    // 5. Analyzer 429 propagates 429.
+    mockMode = "analyze_429";
+    const f5 = new FormData();
+    f5.append("task", "fix React login bug");
+    f5.append("language", "en-IN");
+    f5.append("tab", JSON.stringify({ host: "youtube.com", title: "Comedy clip" }));
+    f5.append("voiceSource", "bulbul");
+    f5.append("speaker", "shubh");
+    f5.append("typedExcuse", "Just a break");
+    const r5 = await fetch(`${SERVER_URL}/api/judge`, { method: "POST", body: f5 });
+    assert.equal(r5.status, 429);
     mockMode = "normal";
   });
 });

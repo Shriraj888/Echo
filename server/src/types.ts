@@ -124,21 +124,51 @@ export type BulbulVoiceOption = {
   default?: boolean;
 };
 
+export type TabDomSnippet = {
+  heading?: string;
+  description?: string;
+  excerpt?: string;
+  contentType?: string;
+};
+
 export type TabContext = {
   host: string;
   title: string;
   channel?: string;
+  dom?: TabDomSnippet;
 };
 
 export type TabLabel = "on_task" | "unsure" | "drifting";
 
 export type Verdict = "accept" | "probe" | "reject";
 
+export type ExcuseTaskLink = "direct" | "indirect" | "none";
+
+export type ExcuseCategory =
+  | "task_work"
+  | "urgent_need"
+  | "vague_claim"
+  | "break_or_delay"
+  | "entertainment"
+  | "repeated";
+
+export type ExcuseAnalysis = {
+  claim: string;
+  taskLink: ExcuseTaskLink;
+  excuseType: ExcuseCategory;
+  verdict: Verdict;
+  repeated: boolean;
+  matchedPrevious?: string;
+  angle: string;
+  source: "token_factory" | "prism";
+};
+
 export type ExcuseHistoryItem = {
   at: number;
   text: string;
   host: string;
   verdict: Verdict;
+  reply?: string;
 };
 
 export type SpokenLine = {
@@ -152,6 +182,9 @@ export type ClassifyResponse = {
   label: TabLabel;
   pDrift: number;
   probabilities?: Record<TabLabel, number>;
+  source?: "prism" | "token_factory";
+  verified?: boolean;
+  model?: string;
   fallback?: boolean;
 };
 
@@ -162,6 +195,7 @@ export type JudgeResponse = {
   needsRepeat?: boolean;
   detectedLanguage?: LanguageCode;
   reply: SpokenLine;
+  analysis?: ExcuseAnalysis;
   debug?: {
     pSolid?: number;
     pVague?: number;
