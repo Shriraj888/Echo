@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/app_dependencies.dart';
+import '../../../domain/interfaces/audio_player_gateway.dart';
 import '../../../domain/models/user_settings.dart';
 import '../../../domain/models/voice_profile.dart';
 import '../../state/app_controller.dart';
@@ -37,6 +38,8 @@ class _WindowsVoiceScreenState extends State<WindowsVoiceScreen> {
   VoiceSource _mode = VoiceSource.bulbul;
   bool _modeInitialized = false;
   bool _privacyOpen = false;
+  AppController? _appControllerRef;
+  AudioPlayerGateway? _audioPlayerRef;
   Timer? _recordTimer;
   int _recordedSeconds = 0;
 
@@ -83,8 +86,12 @@ class _WindowsVoiceScreenState extends State<WindowsVoiceScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final deps = EchoScope.of(context);
+    final app = deps.appController;
+    _appControllerRef = app;
+    _audioPlayerRef = deps.audioPlayer;
     if (!_modeInitialized) {
-      final profile = EchoScope.of(context).appController.settings.voiceProfile;
+      final profile = app.settings.voiceProfile;
       _mode = profile.source == VoiceSource.clone || profile.cloneConsentGranted
           ? VoiceSource.clone
           : VoiceSource.bulbul;
@@ -94,6 +101,8 @@ class _WindowsVoiceScreenState extends State<WindowsVoiceScreen> {
 
   @override
   void dispose() {
+    final wasRecording =
+        _recordTimer != null || _speechInitAttempted || _speechModeActive;
     _recordTimer?.cancel();
     _wordTimer?.cancel();
     _finishTailTimer?.cancel();
@@ -101,6 +110,18 @@ class _WindowsVoiceScreenState extends State<WindowsVoiceScreen> {
     _sessionSpeechClock.stop();
     _previewTimer?.cancel();
     _previewClock.stop();
+    if (wasRecording) {
+      unawaited(_stopNativeSpeechFollower());
+    }
+    if (_previewingSpeaker != null) {
+      unawaited(_audioPlayerRef?.stop());
+    }
+    final app = _appControllerRef;
+    if (app != null && app.cancelVoiceSampleRecordingSilently()) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        app.notifyListenersIfAlive();
+      });
+    }
     _voiceNameController.dispose();
     super.dispose();
   }

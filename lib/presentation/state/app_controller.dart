@@ -66,8 +66,15 @@ final class AppController extends ChangeNotifier {
     }
   }
 
+  bool _disposed = false;
+  bool _startingVoiceSample = false;
+  bool _deletingVoiceClone = false;
+  int _voiceSampleEpoch = 0;
+  int _settingsEpoch = 0;
+
   @override
   void dispose() {
+    _disposed = true;
     sessionController.removeListener(_onSessionChanged);
     super.dispose();
   }
@@ -208,6 +215,21 @@ final class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> updateMicrophoneEnabled(bool enabled) async {
+    if (!enabled) {
+      cancelVoiceSampleRecordingSilently();
+      await _saveSettings(_settings.copyWith(microphoneEnabled: false));
+      return;
+    }
+    if (!microphoneRecorder.isSupported) return;
+    if (!_micPermission.allowsMonitoring) {
+      _micPermission = await microphoneRecorder.requestMicPermission();
+    }
+    await _saveSettings(
+      _settings.copyWith(microphoneEnabled: _micPermission.allowsMonitoring),
+    );
+  }
+
   void setVoiceSampleBytes(Uint8List bytes) {
     _recordingVoiceSample = false;
     if (bytes.length <= 44) {
@@ -223,44 +245,68 @@ final class AppController extends ChangeNotifier {
   }
 
   Future<bool> startVoiceSampleRecording() async {
+    if (_startingVoiceSample || _recordingVoiceSample) return false;
+    _startingVoiceSample = true;
+    final epoch = ++_voiceSampleEpoch;
     _voiceCloneMessage = null;
-    if (!microphoneRecorder.isSupported) {
-      _voiceCloneMessage =
-          'Microphone capture is not available on this device.';
-      notifyListeners();
-      return false;
+    try {
+      if (!microphoneRecorder.isSupported) {
+        _voiceCloneMessage =
+            'Microphone capture is not available on this device.';
+        notifyListenersIfAlive();
+        return false;
+      }
+      if (!_settings.microphoneEnabled) {
+        _voiceCloneMessage = 'Microphone access is turned off in Settings.';
+        notifyListenersIfAlive();
+        return false;
+      }
+      var status = await microphoneRecorder.getMicPermissionStatus();
+      if (_disposed || epoch != _voiceSampleEpoch) return false;
+      if (!status.allowsMonitoring) {
+        status = await microphoneRecorder.requestMicPermission();
+        _micPermission = status;
+        if (_disposed || epoch != _voiceSampleEpoch) return false;
+      }
+      if (!status.allowsMonitoring) {
+        _voiceCloneMessage =
+            'Grant Microphone permission to record a voice-clone sample.';
+        notifyListenersIfAlive();
+        return false;
+      }
+      final started = await microphoneRecorder.startRecording(
+        maxDuration: defaults.recordedSpeechLimit,
+        purpose: RecordingPurpose.voiceClone,
+      );
+      if (_disposed || epoch != _voiceSampleEpoch) {
+        if (started) unawaited(microphoneRecorder.cancelRecording());
+        return false;
+      }
+      _recordingVoiceSample = started;
+      if (!started) {
+        _voiceCloneMessage = 'Could not start microphone recording.';
+      }
+      notifyListenersIfAlive();
+      return started;
+    } finally {
+      if (epoch == _voiceSampleEpoch) {
+        _startingVoiceSample = false;
+      }
     }
-    var status = await microphoneRecorder.getMicPermissionStatus();
-    if (!status.allowsMonitoring) {
-      status = await microphoneRecorder.requestMicPermission();
-      _micPermission = status;
-    }
-    if (!status.allowsMonitoring) {
-      _voiceCloneMessage =
-          'Grant Microphone permission to record a voice-clone sample.';
-      notifyListeners();
-      return false;
-    }
-    final started = await microphoneRecorder.startRecording(
-      maxDuration: defaults.recordedSpeechLimit,
-      purpose: RecordingPurpose.voiceClone,
-    );
-    _recordingVoiceSample = started;
-    if (!started) {
-      _voiceCloneMessage = 'Could not start microphone recording.';
-    }
-    notifyListeners();
-    return started;
   }
 
   Future<void> stopVoiceSampleRecording() async {
-    final bytes = await microphoneRecorder.stopRecording();
+    final epoch = ++_voiceSampleEpoch;
+    _startingVoiceSample = false;
     _recordingVoiceSample = false;
+    final bytes = await microphoneRecorder.stopRecording();
+    if (_disposed || epoch != _voiceSampleEpoch) return;
     if (bytes != null && bytes.length > 44) {
       final silent =
           microphoneRecorder is WindowsMicrophoneRecorder &&
           await (microphoneRecorder as WindowsMicrophoneRecorder)
               .wasLastCaptureSilent();
+      if (_disposed || epoch != _voiceSampleEpoch) return;
       _voiceSampleBytes = silent ? null : bytes;
       _voiceCloneMessage = silent
           ? 'Only silence was captured. Check Windows microphone privacy/mute settings and try again.'
@@ -269,45 +315,70 @@ final class AppController extends ChangeNotifier {
       _voiceCloneMessage =
           'No audio captured — try speaking clearly closer to the mic.';
     }
-    notifyListeners();
+    notifyListenersIfAlive();
   }
 
   void discardVoiceSample() {
+    _voiceSampleEpoch++;
+    _startingVoiceSample = false;
     _voiceSampleBytes = null;
     _voiceCloneMessage = null;
     if (_recordingVoiceSample) {
       _recordingVoiceSample = false;
       unawaited(microphoneRecorder.cancelRecording());
     }
-    notifyListeners();
+    notifyListenersIfAlive();
+  }
+
+  /// Cancels an active voice-sample capture without notifying synchronously,
+  /// making it safe to call from a widget's `dispose()`.
+  bool cancelVoiceSampleRecordingSilently() {
+    _voiceSampleEpoch++;
+    if (!_recordingVoiceSample && !_startingVoiceSample) return false;
+    final wasRecording = _recordingVoiceSample;
+    _recordingVoiceSample = false;
+    _startingVoiceSample = false;
+    if (wasRecording) {
+      unawaited(microphoneRecorder.cancelRecording());
+    }
+    return true;
+  }
+
+  void notifyListenersIfAlive() {
+    if (!_disposed) {
+      notifyListeners();
+    }
   }
 
   Future<bool> createVoiceClone({String name = 'My Echo Voice'}) async {
-    if (_uploadingVoiceClone) return false;
+    if (_uploadingVoiceClone || _recordingVoiceSample || _startingVoiceSample) {
+      return false;
+    }
     final client = apiClient;
     final sample = _voiceSampleBytes;
     if (!_settings.voiceProfile.cloneConsentGranted) {
       _voiceCloneMessage =
           'Check the explicit consent box before creating a voice clone.';
-      notifyListeners();
+      notifyListenersIfAlive();
       return false;
     }
     if (sample == null || sample.isEmpty) {
       _voiceCloneMessage = 'Record a short voice sample first.';
-      notifyListeners();
+      notifyListenersIfAlive();
       return false;
     }
     if (client == null || !_settings.useLiveBackend) {
       _voiceCloneMessage =
           'Enable Use live Echo backend in Settings before creating a clone.';
-      notifyListeners();
+      notifyListenersIfAlive();
       return false;
     }
 
+    final settingsEpoch = _settingsEpoch;
     _uploadingVoiceClone = true;
     _backendError = null;
     _voiceCloneMessage = 'Creating voice clone…';
-    notifyListeners();
+    notifyListenersIfAlive();
     try {
       final created = await client.createVoice(
         audioBytes: sample,
@@ -322,6 +393,11 @@ final class AppController extends ChangeNotifier {
         return false;
       }
       _voiceSampleBytes = null;
+      if (_disposed ||
+          _settingsEpoch != settingsEpoch ||
+          !_settings.voiceProfile.cloneConsentGranted) {
+        return false;
+      }
       await _saveSettings(
         _settings.copyWith(
           voiceProfile: VoiceProfile(
@@ -341,7 +417,7 @@ final class AppController extends ChangeNotifier {
       return false;
     } finally {
       _uploadingVoiceClone = false;
-      notifyListeners();
+      notifyListenersIfAlive();
     }
   }
 
@@ -456,12 +532,12 @@ final class AppController extends ChangeNotifier {
     await _saveSettings(_settings.copyWith(developerMode: enabled));
   }
 
-  Future<void> updateBackendBaseUrl(String rawUrl) async {
+  Future<bool> updateBackendBaseUrl(String rawUrl) async {
     if (sessionController.state.isActive) {
       _backendError =
           'End the active focus session before changing the backend URL.';
-      notifyListeners();
-      return;
+      notifyListenersIfAlive();
+      return false;
     }
     final trimmed = rawUrl.trim();
     final parsed = Uri.tryParse(trimmed);
@@ -471,8 +547,8 @@ final class AppController extends ChangeNotifier {
         (parsed.scheme != 'http' && parsed.scheme != 'https') ||
         parsed.host.isEmpty) {
       _backendError = 'Enter a valid http:// or https:// backend URL.';
-      notifyListeners();
-      return;
+      notifyListenersIfAlive();
+      return false;
     }
     final isLoopback =
         parsed.host == '127.0.0.1' ||
@@ -481,12 +557,13 @@ final class AppController extends ChangeNotifier {
     if (kReleaseMode && parsed.scheme != 'https' && !isLoopback) {
       _backendError =
           'Release builds require HTTPS for non-loopback backend URLs.';
-      notifyListeners();
-      return;
+      notifyListenersIfAlive();
+      return false;
     }
     _backendHealth = null;
     _backendError = null;
     await _saveSettings(_settings.copyWith(backendBaseUrl: trimmed));
+    return true;
   }
 
   Future<void> updateUseLiveBackend(bool enabled) async {
@@ -572,14 +649,19 @@ final class AppController extends ChangeNotifier {
   }
 
   Future<bool> deleteVoiceClone() async {
+    if (_deletingVoiceClone || sessionController.state.isActive) {
+      return false;
+    }
     final client = apiClient;
     final voiceId = _settings.voiceProfile.voiceId;
     if (client == null || voiceId == null || voiceId.isEmpty) {
       return false;
     }
+    _deletingVoiceClone = true;
     _backendError = null;
     try {
       await client.deleteVoice(voiceId);
+      if (_disposed || _settings.voiceProfile.voiceId != voiceId) return false;
       await _saveSettings(
         _settings.copyWith(
           voiceProfile: VoiceProfile.defaultFallback.copyWith(
@@ -590,8 +672,10 @@ final class AppController extends ChangeNotifier {
       return true;
     } on EchoError catch (err) {
       _backendError = err.message;
-      notifyListeners();
+      notifyListenersIfAlive();
       return false;
+    } finally {
+      _deletingVoiceClone = false;
     }
   }
 
@@ -612,6 +696,19 @@ final class AppController extends ChangeNotifier {
   }
 
   Future<void> clearAllLocalData() async {
+    _settingsEpoch++;
+    _voiceSampleEpoch++;
+    _startingVoiceSample = false;
+    _voiceSampleBytes = null;
+    _voiceCloneMessage = null;
+    _backendHealth = null;
+    _backendError = null;
+    _voicesLoadedFromBackend = false;
+    if (_recordingVoiceSample) {
+      _recordingVoiceSample = false;
+      unawaited(microphoneRecorder.cancelRecording());
+    }
+    unawaited(audioPlayer.stop());
     if (sessionController.state.isActive) {
       await sessionController.endSession();
     }
@@ -622,12 +719,13 @@ final class AppController extends ChangeNotifier {
     _settings = await settingsStore.load();
     _history = const [];
     _lastInterventionBanner = null;
-    notifyListeners();
+    notifyListenersIfAlive();
   }
 
   Future<void> _saveSettings(UserSettings next) async {
+    _settingsEpoch++;
     _settings = next;
     await settingsStore.save(next);
-    notifyListeners();
+    notifyListenersIfAlive();
   }
 }

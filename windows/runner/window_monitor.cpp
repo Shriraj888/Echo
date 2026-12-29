@@ -163,9 +163,10 @@ bool IsTransientShellWindow(HWND hwnd) {
 
 bool IsBrowserExe(const std::wstring& exe_lower) {
   static const std::unordered_set<std::wstring> kBrowsers = {
-      L"chrome.exe",  L"msedge.exe",  L"brave.exe",
-      L"firefox.exe", L"opera.exe",   L"vivaldi.exe",
-      L"arc.exe",
+      L"chrome.exe",   L"chromium.exe",  L"msedge.exe",
+      L"brave.exe",    L"firefox.exe",   L"opera.exe",
+      L"vivaldi.exe",  L"arc.exe",       L"tor.exe",
+      L"librewolf.exe",
   };
   return kBrowsers.count(exe_lower) > 0;
 }
@@ -176,8 +177,12 @@ bool IsPrivateBrowserTitle(const std::wstring& exe_lower,
   return ContainsAsciiInsensitive(title, L" - Incognito") ||
          ContainsAsciiInsensitive(title, L" — Incognito") ||
          ContainsAsciiInsensitive(title, L"(Incognito)") ||
-         ContainsAsciiInsensitive(title, L"InPrivate") ||
-         ContainsAsciiInsensitive(title, L"Private Browsing") ||
+         ContainsAsciiInsensitive(title, L" - InPrivate") ||
+         ContainsAsciiInsensitive(title, L" — InPrivate") ||
+         ContainsAsciiInsensitive(title, L" - Private Browsing") ||
+         ContainsAsciiInsensitive(title, L" — Private Browsing") ||
+         ContainsAsciiInsensitive(title, L" - Private") ||
+         ContainsAsciiInsensitive(title, L" — Private") ||
          ContainsAsciiInsensitive(title, L"Guest - Google Chrome");
 }
 
@@ -586,6 +591,10 @@ bool WindowMonitor::StartMonitoring() {
   foreground_hook_ = SetWinEventHook(
       EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, WinEventProc,
       0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+  if (!foreground_hook_) {
+    StopMonitoring();
+    return false;
+  }
   name_change_hook_ = SetWinEventHook(
       EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, nullptr, WinEventProc,
       0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
@@ -600,7 +609,7 @@ bool WindowMonitor::StartMonitoring() {
   } else {
     EmitLockState(true);
   }
-  return foreground_hook_ != nullptr;
+  return true;
 }
 
 void WindowMonitor::StopMonitoring() {
@@ -638,8 +647,11 @@ void WindowMonitor::StopMonitoring() {
   }
   last_emitted_sig_.clear();
   last_name_emit_tick_ = 0;
-  last_watchdog_hwnd_ = nullptr;
-  last_watchdog_title_.clear();
+  {
+    std::lock_guard<std::mutex> lock(watchdog_mutex_);
+    last_watchdog_hwnd_ = nullptr;
+    last_watchdog_title_.clear();
+  }
 }
 
 bool WindowMonitor::HandleWindowMessage(UINT message, WPARAM wparam,
@@ -683,9 +695,15 @@ bool WindowMonitor::HandleWindowMessage(UINT message, WPARAM wparam,
         HWND fg = GetForegroundWindow();
         if (fg && !IsTransientShellWindow(fg)) {
           const std::wstring title = ReadWindowTitleSanitized(fg);
-          if (fg != last_watchdog_hwnd_ || title != last_watchdog_title_) {
-            const bool same_hwnd = (fg == last_watchdog_hwnd_);
-            EnqueueHwnd(fg, same_hwnd);
+          HWND prev_hwnd = nullptr;
+          std::wstring prev_title;
+          {
+            std::lock_guard<std::mutex> lock(watchdog_mutex_);
+            prev_hwnd = last_watchdog_hwnd_;
+            prev_title = last_watchdog_title_;
+          }
+          if (fg != prev_hwnd || title != prev_title) {
+            EnqueueHwnd(fg, fg == prev_hwnd);
           }
         }
         return true;
@@ -825,11 +843,20 @@ std::optional<WindowMonitor::ResolvedEvent> WindowMonitor::ResolveHwnd(
     meta = LookupExeMetadata(full_path);
   }
 
-  std::wstring raw_title = ReadWindowTitleSanitized(hwnd);
-  const bool private_browser = IsPrivateBrowserTitle(exe_lower, raw_title);
+  // Check private-browser markers on the full raw title before truncation.
+  wchar_t full_title_buf[512]{};
+  const int full_title_len = GetWindowTextW(hwnd, full_title_buf, 512);
+  const std::wstring full_raw_title =
+      full_title_len > 0
+          ? std::wstring(full_title_buf, static_cast<size_t>(full_title_len))
+          : std::wstring();
+  const bool private_browser =
+      !elevated_denied && IsPrivateBrowserTitle(exe_lower, full_raw_title);
+  std::wstring raw_title =
+      full_raw_title.empty() ? std::wstring() : SanitizeTitle(full_raw_title);
   std::optional<std::wstring> safe_title;
-  if (!raw_title.empty() && !IsSensitiveNoTitleExe(exe_lower) &&
-      !private_browser) {
+  if (!elevated_denied && !raw_title.empty() &&
+      !IsSensitiveNoTitleExe(exe_lower) && !private_browser) {
     safe_title = raw_title;
   }
 
@@ -843,8 +870,11 @@ std::optional<WindowMonitor::ResolvedEvent> WindowMonitor::ResolveHwnd(
   }
   last_emitted_sig_ = sig;
   last_name_emit_tick_ = now_tick;
-  last_watchdog_hwnd_ = hwnd;
-  last_watchdog_title_ = raw_title;
+  {
+    std::lock_guard<std::mutex> lock(watchdog_mutex_);
+    last_watchdog_hwnd_ = hwnd;
+    last_watchdog_title_ = raw_title;
+  }
 
   const uint64_t seq = ++event_seq_;
   flutter::EncodableMap map;

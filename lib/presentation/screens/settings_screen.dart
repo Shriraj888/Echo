@@ -194,22 +194,21 @@ class SettingsScreen extends StatelessWidget {
                       ),
               ),
               const Divider(),
-              _ReadinessRow(
-                title: 'Microphone',
-                subtitle: deps.microphoneRecorder.isSupported
-                    ? 'Optional — used only for spoken check-ins and voice cloning.'
-                    : 'Unavailable on this device; typed check-ins stay available.',
-                status: app.micPermission,
-                actionLabel: !deps.microphoneRecorder.isSupported
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value:
+                    deps.microphoneRecorder.isSupported &&
+                    app.settings.microphoneEnabled &&
+                    app.micPermission.allowsMonitoring,
+                onChanged: !deps.microphoneRecorder.isSupported
                     ? null
-                    : (app.micPermission.allowsMonitoring
-                          ? 'Refresh'
-                          : 'Allow'),
-                onAction: !deps.microphoneRecorder.isSupported
-                    ? null
-                    : (app.micPermission.allowsMonitoring
-                          ? app.refreshPermissionStatus
-                          : app.requestMicPermission),
+                    : app.updateMicrophoneEnabled,
+                title: const Text('Microphone'),
+                subtitle: Text(
+                  deps.microphoneRecorder.isSupported
+                      ? 'Optional — toggle off to disable all microphone capture in Echo (typed fallback stays available). OS privacy settings also apply.'
+                      : 'Optional — microphone capture is unavailable on this device; typed explanations remain available.',
+                ),
               ),
               const Divider(),
               _ReadinessRow(
@@ -563,8 +562,10 @@ class _DeveloperModeCardState extends State<_DeveloperModeCard> {
               onChanged: (enabled) async {
                 if (enabled &&
                     _urlController.text.trim() != app.settings.backendBaseUrl) {
-                  await app.updateBackendBaseUrl(_urlController.text);
-                  if (app.backendError != null) return;
+                  final saved = await app.updateBackendBaseUrl(
+                    _urlController.text,
+                  );
+                  if (!saved) return;
                 }
                 await app.updateUseLiveBackend(enabled);
               },
@@ -592,8 +593,10 @@ class _DeveloperModeCardState extends State<_DeveloperModeCard> {
                   onPressed: app.checkingBackend
                       ? null
                       : () async {
-                          await app.updateBackendBaseUrl(_urlController.text);
-                          if (app.backendError == null) {
+                          final saved = await app.updateBackendBaseUrl(
+                            _urlController.text,
+                          );
+                          if (saved) {
                             await app.checkBackendConnection();
                           }
                         },
@@ -613,8 +616,10 @@ class _DeveloperModeCardState extends State<_DeveloperModeCard> {
                             const liveUrl =
                                 'https://backend-echo-2z00.onrender.com';
                             _urlController.text = liveUrl;
-                            await app.updateBackendBaseUrl(liveUrl);
-                            if (app.backendError == null) {
+                            final saved = await app.updateBackendBaseUrl(
+                              liveUrl,
+                            );
+                            if (saved) {
                               await app.checkBackendConnection();
                             }
                           },

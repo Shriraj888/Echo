@@ -36,8 +36,8 @@ class _WindowsHomeScreenState extends State<WindowsHomeScreen> {
         return copy;
       case _HomeSort.focusPct:
         copy.sort(
-          (a, b) => computeEchoRecapPresentation(b).focusPct
-              .compareTo(computeEchoRecapPresentation(a).focusPct),
+          (a, b) => (computeEchoRecapPresentation(b).focusPct ?? -1)
+              .compareTo(computeEchoRecapPresentation(a).focusPct ?? -1),
         );
       case _HomeSort.duration:
         copy.sort((a, b) => b.actualDuration.compareTo(a.actualDuration));
@@ -67,13 +67,13 @@ class _WindowsHomeScreenState extends State<WindowsHomeScreen> {
     );
     final totalPrompts = history.fold<int>(0, (s, r) => s + r.promptCount) +
         (isActive ? session.callCount : 0);
-    final avgFocusPct = history.isEmpty
-        ? 0
-        : (history
-                    .map((r) => computeEchoRecapPresentation(r).focusPct)
-                    .reduce((a, b) => a + b) /
-                history.length)
-            .round();
+    final scoredPcts = history
+        .map((r) => computeEchoRecapPresentation(r).focusPct)
+        .whereType<int>()
+        .toList();
+    final avgFocusPct = scoredPcts.isEmpty
+        ? null
+        : (scoredPcts.reduce((a, b) => a + b) / scoredPcts.length).round();
 
     final sortedRows = _sortedHistory(history).take(5).toList();
 
@@ -392,7 +392,7 @@ class _HeroMetricsCard extends StatelessWidget {
   final Session? session;
   final String totalFocusLabel;
   final int sessionsCount;
-  final int avgFocusPct;
+  final int? avgFocusPct;
   final int totalPrompts;
   final VoidCallback onStartFocus;
   final VoidCallback onOpenHistory;
@@ -501,7 +501,7 @@ class _HeroMetricsCard extends StatelessWidget {
                         ),
                         Expanded(
                           child: _HeroKpiCell(
-                            value: sessionsCount == 0 ? '—' : '$avgFocusPct%',
+                            value: avgFocusPct == null ? '—' : '$avgFocusPct%',
                             label: 'Focus rate',
                             accentColor: EchoWindowsColors.dotMint,
                           ),
@@ -637,8 +637,13 @@ class _LatestSessionSplitCardState extends State<_LatestSessionSplitCard> {
     final prevPct = previous != null
         ? computeEchoRecapPresentation(previous).focusPct
         : null;
-    final delta = (p != null && prevPct != null) ? p.focusPct - prevPct : null;
-    final isLow = hasRecap && (p!.focusPct < 50 || p.tone == EchoHorizonTone.coral);
+    final delta = (p?.focusPct != null && prevPct != null)
+        ? p!.focusPct! - prevPct
+        : null;
+    final isLow =
+        hasRecap &&
+        ((p!.focusPct != null && p.focusPct! < 50) ||
+            p.tone == EchoHorizonTone.coral);
     final accent = hasRecap
         ? (isLow
               ? const Color(0xFFFF7E67)
@@ -665,17 +670,19 @@ class _LatestSessionSplitCardState extends State<_LatestSessionSplitCard> {
 
     // Build REAL graph points from actual session history (never hardcoded!).
     final recent = widget.history.take(6).toList().reversed.toList();
-    final List<double> chartValues = !hasRecap
+    final scoredValues = recent
+        .map((r) => computeEchoRecapPresentation(r).focusPct)
+        .whereType<int>()
+        .map((v) => v.toDouble())
+        .toList();
+    final List<double> chartValues = scoredValues.isEmpty
         ? const [50, 50, 50, 50]
-        : (recent.length >= 2
-              ? [
-                  for (final r in recent)
-                    computeEchoRecapPresentation(r).focusPct.toDouble(),
-                ]
+        : (scoredValues.length >= 2
+              ? scoredValues
               : [
                   100.0,
-                  ((p!.focusPct + 100.0) / 2.0).clamp(0.0, 100.0),
-                  p.focusPct.toDouble(),
+                  ((scoredValues.single + 100.0) / 2.0).clamp(0.0, 100.0),
+                  scoredValues.single,
                 ]);
 
     final reduce = EchoWindowsMotion.reduceMotion(context);
@@ -745,7 +752,7 @@ class _LatestSessionSplitCardState extends State<_LatestSessionSplitCard> {
                     children: [
                       Text(
                         hasRecap
-                            ? '${p!.focusPct}%'
+                            ? (p!.focusPct != null ? '${p.focusPct}%' : '—')
                             : (widget.bridgeConnected ? 'Live' : 'Ready'),
                         style: EchoWindowsTypography.tabularNum(
                           size: 38,

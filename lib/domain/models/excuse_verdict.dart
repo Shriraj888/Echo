@@ -85,8 +85,8 @@ final class ExcuseVerdict {
   }
 
   factory ExcuseVerdict.fromJson(Map<String, Object?> json) {
-    final reply = json['reply'] is Map<String, Object?>
-        ? json['reply']! as Map<String, Object?>
+    final reply = json['reply'] is Map
+        ? Map<String, Object?>.from(json['reply']! as Map)
         : const <String, Object?>{};
     final parsedVerdict = Verdict.tryParse(json['verdict'] as String?);
     if (parsedVerdict == null || json['fallback'] == true) {
@@ -112,8 +112,10 @@ final class ExcuseVerdict {
       audioFallback: reply['fallback'] == true,
       replyFallbackVoice: reply['fallbackVoice'] == true,
       graceSeconds: (rawGrace != null && rawGrace > 0) ? rawGrace : null,
-      debug: json['debug'] is Map<String, Object?>
-          ? ExcuseDebugScores.fromJson(json['debug']! as Map<String, Object?>)
+      debug: json['debug'] is Map
+          ? ExcuseDebugScores.fromJson(
+              Map<String, Object?>.from(json['debug']! as Map),
+            )
           : null,
     );
   }

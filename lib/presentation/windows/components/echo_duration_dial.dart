@@ -21,7 +21,7 @@ class EchoDurationDial extends StatefulWidget {
   final List<int> presets;
   final int minMinutes;
   final int maxMinutes;
-  final ValueChanged<int> onChanged;
+  final ValueChanged<int?> onChanged;
 
   @override
   State<EchoDurationDial> createState() => _EchoDurationDialState();
@@ -148,9 +148,8 @@ class _EchoDurationDialState extends State<EchoDurationDial>
                         ),
                         onChanged: (raw) {
                           final parsed = int.tryParse(raw.trim());
-                          if (parsed != null) {
-                            widget.onChanged(parsed);
-                          } else {
+                          widget.onChanged(parsed);
+                          if (parsed == null) {
                             setState(() {});
                           }
                         },

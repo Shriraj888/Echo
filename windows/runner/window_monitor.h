@@ -143,6 +143,7 @@ class WindowMonitor {
   // Last emitted key/time for deduplication & namechange throttling (worker).
   std::wstring last_emitted_sig_;
   ULONGLONG last_name_emit_tick_ = 0;
+  std::mutex watchdog_mutex_;
   HWND last_watchdog_hwnd_ = nullptr;
   std::wstring last_watchdog_title_;
 };

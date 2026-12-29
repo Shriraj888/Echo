@@ -447,8 +447,11 @@ class _ActiveSessionView extends StatelessWidget {
     final now = controller.now();
     final isWide = MediaQuery.sizeOf(context).width >= 760;
 
-    final remaining = controller.remainingAt(now);
     final elapsed = controller.elapsedAt(now);
+    final rawRemaining = controller.remainingAt(now);
+    final remaining = rawRemaining > Duration.zero
+        ? Duration(seconds: (rawRemaining.inMilliseconds + 999) ~/ 1000)
+        : Duration.zero;
     final progress = session.plannedDuration.inMilliseconds > 0
         ? (elapsed.inMilliseconds / session.plannedDuration.inMilliseconds)
               .clamp(0.0, 1.0)
@@ -1256,6 +1259,13 @@ class _ListeningCardState extends State<_ListeningCard> {
   Future<void> _startRecording() async {
     if (_starting || _recording) return;
     final deps = EchoScope.of(context);
+    if (!deps.appController.settings.microphoneEnabled) {
+      setState(() {
+        _micStatus =
+            'Microphone is turned off in Settings — type your explanation below.';
+      });
+      return;
+    }
     final recorder = deps.microphoneRecorder;
     final maxDuration = deps.defaults.recordedSpeechLimit;
     final maxSeconds = maxDuration.inSeconds;
@@ -1387,7 +1397,8 @@ class _ListeningCardState extends State<_ListeningCard> {
               style: EchoText.serif(context, fontSize: 17, height: 1.48),
             ),
           ),
-          if (deps.microphoneRecorder.isSupported) ...[
+          if (deps.microphoneRecorder.isSupported &&
+              deps.appController.settings.microphoneEnabled) ...[
             const SizedBox(height: 14),
             Wrap(
               spacing: 10,

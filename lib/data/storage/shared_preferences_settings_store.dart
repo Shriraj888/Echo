@@ -43,8 +43,8 @@ final class SharedPreferencesSettingsStore implements SettingsStore {
       if (decoded is Map) {
         return UserSettings.fromJson(Map<String, Object?>.from(decoded));
       }
-    } on FormatException {
-      // Corrupt persisted JSON falls back safely to defaults.
+    } catch (_) {
+      // Corrupt or type-mismatched persisted JSON falls back safely to defaults.
     }
     return const UserSettings();
   }

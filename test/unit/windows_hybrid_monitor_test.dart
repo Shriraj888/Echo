@@ -204,4 +204,36 @@ void main() {
     expect(seen.single.isIncognito, isTrue);
     expect(seen.single.title, isNull);
   });
+
+  test('resets locked state across restart and ignores late extension events over non-Chrome', () async {
+    final seen = <ActivityObservation>[];
+    final sub = hybridMonitor.observations.listen(seen.add);
+    addTearDown(sub.cancel);
+
+    await hybridMonitor.startMonitoring(const MonitoringOptions(sessionId: 's1'));
+    nativeEvents!.add({'isSessionLocked': true});
+    await Future<void>.delayed(Duration.zero);
+    await hybridMonitor.stopMonitoring();
+
+    await hybridMonitor.startMonitoring(const MonitoringOptions(sessionId: 's2'));
+    await postExtensionEvent('ext_after_restart');
+    expect(seen, hasLength(1));
+
+    // Non-Chrome foreground blocks stale Chrome extension events.
+    nativeEvents!.add({
+      'eventId': 'w_discord',
+      'observedAt': '2026-12-27T10:00:02.000Z',
+      'platform': 'windows',
+      'kind': 'application',
+      'identifier': 'discord.exe',
+      'displayName': 'Discord',
+      'source': 'win32_window',
+      'granularity': 'application',
+      'isAuthenticChrome': false,
+    });
+    await Future<void>.delayed(Duration.zero);
+    await postExtensionEvent('ext_stale');
+    expect(seen, hasLength(2));
+    expect(seen.last.identifier, 'discord.exe');
+  });
 }

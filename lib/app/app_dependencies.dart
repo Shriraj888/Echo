@@ -124,6 +124,7 @@ final class AppDependencies {
     );
     String? pendingOpeningAudioB64;
     String? pendingOpeningForTask;
+    int pendingOpeningCallNumber = 0;
     String? lastOverlaySignature;
     String? lastNotifiedInteractionId;
     bool overlayCurrentlyVisible = false;
@@ -144,6 +145,8 @@ final class AppDependencies {
         } else if (s == SessionState.suspect) {
           pendingOpeningAudioB64 = b64;
           pendingOpeningForTask = sessionController.session?.sessionId;
+          pendingOpeningCallNumber =
+              (sessionController.session?.callCount ?? 0) + 1;
         }
       },
       onVerdictAudio: (b64, interactionId) {
@@ -334,15 +337,19 @@ final class AppDependencies {
       if (state == SessionState.ringing && pendingOpeningAudioB64 != null) {
         final audio = pendingOpeningAudioB64!;
         final expectedSession = pendingOpeningForTask;
+        final expectedCall = pendingOpeningCallNumber;
         pendingOpeningAudioB64 = null;
         pendingOpeningForTask = null;
-        if (expectedSession == null || session?.sessionId == expectedSession) {
+        pendingOpeningCallNumber = 0;
+        if ((expectedSession == null || session?.sessionId == expectedSession) &&
+            (expectedCall == 0 || session?.callCount == expectedCall)) {
           unawaited(audioPlayer.playWavBase64(audio));
         }
       } else if (state != SessionState.suspect &&
           state != SessionState.ringing) {
         pendingOpeningAudioB64 = null;
         pendingOpeningForTask = null;
+        pendingOpeningCallNumber = 0;
       }
       final showable =
           session != null &&
@@ -368,7 +375,7 @@ final class AppDependencies {
           lastOverlaySignature = null;
           overlayCurrentlyVisible = false;
           unawaited(overlay.dismissOverlay());
-          if (!keepVerdictAudio) {
+          if (!keepVerdictAudio && state != SessionState.grace) {
             unawaited(audioPlayer.stop());
           }
           unawaited(audioPlayer.setCallAudioFocus(false));

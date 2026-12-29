@@ -568,7 +568,7 @@ final class EchoApiClient {
         message: serverMessage ?? 'Invalid request sent to Echo backend.',
       ),
       401 => EchoError(
-        code: EchoErrorCode.forbidden,
+        code: EchoErrorCode.unauthenticated,
         message: serverMessage ?? 'Unauthorized — check ECHO_API_TOKEN.',
       ),
       403 => EchoError(

@@ -42,7 +42,7 @@ class EchoCountdownRing extends StatelessWidget {
               painter: _CountdownPainter(progress: progress),
             ),
             Text(
-              '$secondsLeft',
+              '${secondsLeft < 0 ? 0 : secondsLeft}',
               style: EchoWindowsTypography.tabularNum(
                 size: size * 0.34,
                 color: EchoWindowsColors.coralText,

@@ -44,18 +44,20 @@ final class EchoRibbonPoint {
   bool autoDomain = true,
   double minSpan = 40,
 }) {
+  final safeMax = maxValue.isFinite && maxValue > 0 ? maxValue : 100.0;
   if (!autoDomain) {
-    return (min: 0.0, max: maxValue <= 0 ? 100.0 : maxValue);
+    return (min: 0.0, max: safeMax);
   }
   var dataMin = double.infinity;
   var dataMax = double.negativeInfinity;
   for (final raw in values) {
-    final v = raw.clamp(0.0, maxValue);
+    if (!raw.isFinite) continue;
+    final v = raw.clamp(0.0, safeMax);
     if (v < dataMin) dataMin = v;
     if (v > dataMax) dataMax = v;
   }
   if (!dataMin.isFinite || !dataMax.isFinite) {
-    return (min: 0.0, max: maxValue);
+    return (min: 0.0, max: safeMax);
   }
   final pad = math.max(8.0, (dataMax - dataMin) * 0.16);
   var minV = dataMin - pad;
@@ -66,16 +68,16 @@ final class EchoRibbonPoint {
     maxV = mid + minSpan / 2;
   }
   if (minV < 0) {
-    maxV = math.min(maxValue, maxV - minV);
+    maxV = math.min(safeMax, maxV - minV);
     minV = 0;
   }
-  if (maxV > maxValue) {
-    minV = math.max(0.0, minV - (maxV - maxValue));
-    maxV = maxValue;
+  if (maxV > safeMax) {
+    minV = math.max(0.0, minV - (maxV - safeMax));
+    maxV = safeMax;
   }
   minV = math.max(0.0, (minV / 5).floor() * 5.0);
-  maxV = math.min(maxValue, (maxV / 5).ceil() * 5.0);
-  if (maxV <= minV) maxV = math.min(maxValue, minV + minSpan);
+  maxV = math.min(safeMax, (maxV / 5).ceil() * 5.0);
+  if (maxV <= minV) maxV = math.min(safeMax, minV + minSpan);
   return (min: minV, max: maxV);
 }
 
@@ -174,6 +176,7 @@ final class _RibbonMotionController extends ChangeNotifier {
     required double targetX,
     required Color targetColor,
     required bool reduceMotion,
+    required bool pulseEnabled,
   }) : _targetNormY = List<double>.from(targetNormY),
        _currentNormY = reduceMotion
            ? List<double>.from(targetNormY)
@@ -182,10 +185,14 @@ final class _RibbonMotionController extends ChangeNotifier {
        _currentX = reduceMotion ? targetX : 0.0,
        _targetColor = targetColor,
        _currentColor = targetColor,
-       _reduceMotion = reduceMotion {
+       _reduceMotion = reduceMotion,
+       _pulseEnabled = pulseEnabled {
     _ticker = vsync.createTicker(_onTick);
-    if (!reduceMotion) {
+    if (!reduceMotion && pulseEnabled) {
       _kick();
+    } else if (!pulseEnabled) {
+      _currentNormY = List<double>.from(targetNormY);
+      _currentX = targetX;
     }
   }
 
@@ -197,6 +204,7 @@ final class _RibbonMotionController extends ChangeNotifier {
   Color _currentColor;
   Color _targetColor;
   bool _reduceMotion;
+  bool _pulseEnabled;
   bool _mounted = false;
   bool _engaged = false;
   bool _disposed = false;
@@ -228,13 +236,15 @@ final class _RibbonMotionController extends ChangeNotifier {
     required List<double> normY,
     required double x,
     required Color color,
+    bool? pulseEnabled,
   }) {
     if (_disposed) return;
+    if (pulseEnabled != null) _pulseEnabled = pulseEnabled;
     if (_currentNormY.length != normY.length) {
       _currentNormY = _resampleValues(_currentNormY, normY.length);
     }
     _targetNormY = List<double>.from(normY);
-    _targetX = x.clamp(0.0, 1.0);
+    _targetX = x.isFinite ? x.clamp(0.0, 1.0) : 0.5;
     _targetColor = color;
     if (_reduceMotion) {
       _currentNormY = List<double>.from(_targetNormY);
@@ -301,7 +311,7 @@ final class _RibbonMotionController extends ChangeNotifier {
 
     if (xSettled && ySettled) _mounted = true;
 
-    final shouldPulse = !_reduceMotion && !_engaged;
+    final shouldPulse = _pulseEnabled && !_reduceMotion && !_engaged;
     if (shouldPulse) {
       _pulsePhase = (_pulsePhase + dt / 2.6) % 1.0;
     }
@@ -389,6 +399,10 @@ class _EchoRibbonChartState extends State<EchoRibbonChart>
   int? _localIndex;
   _RibbonMotionController? _motion;
   bool _motionInitialized = false;
+  String? _lastValueText;
+  int _valueSeq = 0;
+  String? _lastSubtitleText;
+  int _subtitleSeq = 0;
 
   int get _activeIndex {
     final n = widget.points.length;
@@ -397,13 +411,16 @@ class _EchoRibbonChartState extends State<EchoRibbonChart>
     return raw.clamp(0, n - 1);
   }
 
+  double get _safeMax =>
+      widget.maxValue.isFinite && widget.maxValue > 0 ? widget.maxValue : 100.0;
+
   ({double min, double max}) _domain() {
     if (widget.isEmpty || widget.points.isEmpty) {
-      return (min: 0.0, max: widget.maxValue);
+      return (min: 0.0, max: _safeMax);
     }
     return computeEchoRibbonDomain(
       [for (final p in widget.points) p.value],
-      maxValue: widget.maxValue,
+      maxValue: _safeMax,
       autoDomain: widget.autoDomain,
       minSpan: widget.minSpan,
     );
@@ -412,9 +429,11 @@ class _EchoRibbonChartState extends State<EchoRibbonChart>
   List<double> _normY(({double min, double max}) domain) {
     if (widget.points.isEmpty) return const [0.5, 0.5];
     final span = math.max(1.0, domain.max - domain.min);
+    final safeMax = _safeMax;
     return [
       for (final p in widget.points)
-        ((p.value.clamp(0.0, widget.maxValue) - domain.min) / span)
+        (((p.value.isFinite ? p.value : 0.0).clamp(0.0, safeMax) - domain.min) /
+                span)
             .clamp(0.0, 1.0),
     ];
   }
@@ -440,6 +459,7 @@ class _EchoRibbonChartState extends State<EchoRibbonChart>
         targetX: _targetFraction(),
         targetColor: _activeColor(),
         reduceMotion: reduce,
+        pulseEnabled: !widget.isEmpty,
       );
       _motionInitialized = true;
     } else {
@@ -466,6 +486,7 @@ class _EchoRibbonChartState extends State<EchoRibbonChart>
         normY: _normY(domain),
         x: _targetFraction(),
         color: _activeColor(),
+        pulseEnabled: !widget.isEmpty,
       );
     }
   }
@@ -532,6 +553,15 @@ class _EchoRibbonChartState extends State<EchoRibbonChart>
     ];
     final reduce = EchoWindowsMotion.reduceMotion(context);
     final formattedValue = widget.isEmpty ? '—' : _format(active.value);
+    final subtitleText = widget.isEmpty ? '' : active.subtitle;
+    if (formattedValue != _lastValueText) {
+      _lastValueText = formattedValue;
+      _valueSeq++;
+    }
+    if (subtitleText != _lastSubtitleText) {
+      _lastSubtitleText = subtitleText;
+      _subtitleSeq++;
+    }
 
     final plotArea = LayoutBuilder(
       builder: (context, constraints) {
@@ -626,7 +656,8 @@ class _EchoRibbonChartState extends State<EchoRibbonChart>
                                         strokeWidth: widget.strokeWidth,
                                         thresholdNorm:
                                             (!widget.isEmpty &&
-                                                widget.thresholdValue != null)
+                                                widget.thresholdValue != null &&
+                                                widget.thresholdValue!.isFinite)
                                             ? ((widget.thresholdValue! -
                                                       domain.min) /
                                                   math.max(
@@ -656,9 +687,11 @@ class _EchoRibbonChartState extends State<EchoRibbonChart>
                                 return const SizedBox.shrink();
                               }
                               final fx = motion.currentX.clamp(0.0, 1.0);
+                              final stampW = math.min(78.0, plotW);
+                              final halfStamp = stampW * 0.5;
                               final stampX = (fx * plotW).clamp(
-                                math.min(28.0, plotW * 0.5),
-                                math.max(28.0, plotW - 28.0),
+                                halfStamp,
+                                math.max(halfStamp, plotW - halfStamp),
                               );
                               double tickOpacity(double at) {
                                 final tx = at * plotW;
@@ -710,34 +743,37 @@ class _EchoRibbonChartState extends State<EchoRibbonChart>
                                     ),
                                   ),
                                   Positioned(
-                                    left: (stampX - 28.0).clamp(
+                                    left: (stampX - halfStamp).clamp(
                                       0.0,
-                                      math.max(0.0, plotW - 56.0),
+                                      math.max(0.0, plotW - stampW),
                                     ),
+                                    width: stampW,
                                     top: -1,
-                                    child: Container(
-                                      constraints: const BoxConstraints(
-                                        minWidth: 42,
-                                        maxWidth: 78,
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0x94051626),
-                                        borderRadius: BorderRadius.circular(5),
-                                      ),
-                                      child: Text(
-                                        active.label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        textAlign: TextAlign.center,
-                                        style: EchoWindowsTypography.uiLabel(
-                                          size: 9.5,
-                                          color: const Color(0xF5F4FAFF),
-                                        ).copyWith(
-                                          fontWeight: FontWeight.w600,
+                                    child: Center(
+                                      child: Container(
+                                        constraints: const BoxConstraints(
+                                          minWidth: 42,
+                                          maxWidth: 78,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0x94051626),
+                                          borderRadius: BorderRadius.circular(5),
+                                        ),
+                                        child: Text(
+                                          active.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                          style: EchoWindowsTypography.uiLabel(
+                                            size: 9.5,
+                                            color: const Color(0xF5F4FAFF),
+                                          ).copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -855,7 +891,7 @@ class _EchoRibbonChartState extends State<EchoRibbonChart>
               },
               child: Text(
                 formattedValue,
-                key: ValueKey(formattedValue),
+                key: ValueKey<int>(_valueSeq),
                 style: EchoWindowsTypography.tabularNum(
                   size: widget.readoutSize,
                   color: EchoWindowsColors.ink,
@@ -881,8 +917,8 @@ class _EchoRibbonChartState extends State<EchoRibbonChart>
                     ? Duration.zero
                     : const Duration(milliseconds: 220),
                 child: Text(
-                  widget.isEmpty ? '' : active.subtitle,
-                  key: ValueKey(widget.isEmpty ? '' : active.subtitle),
+                  subtitleText,
+                  key: ValueKey<int>(_subtitleSeq),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.right,

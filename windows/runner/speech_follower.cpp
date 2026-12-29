@@ -73,7 +73,9 @@ class SpeechFollower::PcmInputStream : public ISpStreamFormat {
       constexpr size_t kMaxQueuedBytes = 64000;
       if (queue_.size() + size > kMaxQueuedBytes) {
         const size_t drop = (queue_.size() + size) - kMaxQueuedBytes;
-        const size_t actual_drop = std::min(drop, queue_.size());
+        // Keep drops 2-byte aligned so 16-bit mono PCM samples stay aligned.
+        const size_t aligned_drop = (drop + 1) & ~size_t{1};
+        const size_t actual_drop = std::min(aligned_drop, queue_.size() & ~size_t{1});
         queue_.erase(queue_.begin(),
                      queue_.begin() + static_cast<ptrdiff_t>(actual_drop));
       }
@@ -86,6 +88,8 @@ class SpeechFollower::PcmInputStream : public ISpStreamFormat {
     {
       std::lock_guard<std::mutex> lock(mu_);
       closed_ = true;
+      for (auto& b : queue_) b = 0;
+      queue_.clear();
     }
     cv_.notify_all();
   }
@@ -135,7 +139,8 @@ class SpeechFollower::PcmInputStream : public ISpStreamFormat {
     }
     bytes_read_ += to_read;
     if (pcbRead) *pcbRead = static_cast<ULONG>(to_read);
-    return to_read == cb ? S_OK : S_FALSE;
+    // Partial read while still open is NOT EOF; only signal S_FALSE once closed and drained.
+    return S_OK;
   }
 
   STDMETHODIMP Write(const void*, ULONG, ULONG*) override {
@@ -145,12 +150,12 @@ class SpeechFollower::PcmInputStream : public ISpStreamFormat {
   // IStream
   STDMETHODIMP Seek(LARGE_INTEGER dlibMove, DWORD dwOrigin,
                     ULARGE_INTEGER* plibNewPosition) override {
+    if (dwOrigin != STREAM_SEEK_CUR || dlibMove.QuadPart != 0) {
+      return STG_E_INVALIDFUNCTION;
+    }
     std::lock_guard<std::mutex> lock(mu_);
     if (plibNewPosition) {
-      plibNewPosition->QuadPart =
-          (dwOrigin == STREAM_SEEK_CUR && dlibMove.QuadPart == 0)
-              ? bytes_read_
-              : bytes_read_;
+      plibNewPosition->QuadPart = bytes_read_;
     }
     return S_OK;
   }
@@ -214,11 +219,13 @@ const wchar_t* SpeechFollower::PickLanguageAttr(const std::string& code) {
   if (code == "kn-IN") return L"Language=44b";
   if (code == "ml-IN") return L"Language=44c";
   if (code == "mr-IN") return L"Language=44e";
+  if (code == "od-IN") return L"Language=448";
   if (code == "pa-IN") return L"Language=446";
   if (code == "ta-IN") return L"Language=449";
   if (code == "te-IN") return L"Language=44a";
-  // Default English: prefer en-US (409) as commonly installed on Windows.
-  return L"Language=409";
+  if (code == "en-IN") return L"Language=4009";
+  if (code.empty() || code.rfind("en", 0) == 0) return L"Language=409";
+  return nullptr;
 }
 
 std::string SpeechFollower::WideToUtf8(const wchar_t* wide) {
@@ -250,7 +257,6 @@ bool SpeechFollower::Start(const std::string& language_code) {
     stop_event_ = stop_ev;
     ready_event_ = ready_ev;
     stream_ = pcm_stream;
-    stream_->AddRef();
     final_seq_ = 0;
     final_text_.clear();
     interim_text_.clear();
@@ -338,8 +344,16 @@ SpeechFollower::Snapshot SpeechFollower::Poll() {
 }
 
 void SpeechFollower::WorkerLoop(std::string language_code, HANDLE stop_event) {
+  struct CoUninitGuard {
+    bool active;
+    ~CoUninitGuard() {
+      if (active) CoUninitialize();
+    }
+  };
   const HRESULT com_hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-  const bool should_uninit = SUCCEEDED(com_hr);
+  // Must stay declared before all ComPtrs so Release() runs before CoUninitialize().
+  const CoUninitGuard co_uninit{SUCCEEDED(com_hr)};
+  (void)co_uninit;
 
   auto signal_ready = [this](bool ok, const char* err_msg) {
     {
@@ -354,6 +368,11 @@ void SpeechFollower::WorkerLoop(std::string language_code, HANDLE stop_event) {
   const wchar_t* req_attr = PickLanguageAttr(language_code);
   const bool is_english =
       language_code.rfind("en", 0) == 0 || language_code.empty();
+  if (!req_attr) {
+    signal_ready(false, "No matching Windows speech recognizer installed.");
+    active_.store(false);
+    return;
+  }
 
   ComPtr<ISpObjectTokenCategory> category;
   HRESULT hr = CoCreateInstance(CLSID_SpObjectTokenCategory, nullptr,
@@ -361,14 +380,12 @@ void SpeechFollower::WorkerLoop(std::string language_code, HANDLE stop_event) {
                                 reinterpret_cast<void**>(category.Put()));
   if (FAILED(hr) || !category) {
     signal_ready(false, "Speech token category unavailable.");
-    if (should_uninit) CoUninitialize();
     return;
   }
 
   hr = category->SetId(SPCAT_RECOGNIZERS, FALSE);
   if (FAILED(hr)) {
     signal_ready(false, "Speech recognizers category unavailable.");
-    if (should_uninit) CoUninitialize();
     return;
   }
 
@@ -391,7 +408,6 @@ void SpeechFollower::WorkerLoop(std::string language_code, HANDLE stop_event) {
   if (!rec_token) {
     signal_ready(false, "No matching Windows speech recognizer installed.");
     active_.store(false);
-    if (should_uninit) CoUninitialize();
     return;
   }
 
@@ -402,7 +418,6 @@ void SpeechFollower::WorkerLoop(std::string language_code, HANDLE stop_event) {
   if (FAILED(hr) || !recognizer) {
     signal_ready(false, "Could not create in-process recognizer.");
     active_.store(false);
-    if (should_uninit) CoUninitialize();
     return;
   }
 
@@ -410,7 +425,6 @@ void SpeechFollower::WorkerLoop(std::string language_code, HANDLE stop_event) {
   if (FAILED(hr)) {
     signal_ready(false, "Could not select recognizer.");
     active_.store(false);
-    if (should_uninit) CoUninitialize();
     return;
   }
 
@@ -425,7 +439,6 @@ void SpeechFollower::WorkerLoop(std::string language_code, HANDLE stop_event) {
   if (!input) {
     signal_ready(false, "Audio input stream missing.");
     active_.store(false);
-    if (should_uninit) CoUninitialize();
     return;
   }
 
@@ -434,7 +447,6 @@ void SpeechFollower::WorkerLoop(std::string language_code, HANDLE stop_event) {
   if (FAILED(hr)) {
     signal_ready(false, "Could not bind live PCM stream to recognizer.");
     active_.store(false);
-    if (should_uninit) CoUninitialize();
     return;
   }
 
@@ -443,7 +455,6 @@ void SpeechFollower::WorkerLoop(std::string language_code, HANDLE stop_event) {
   if (FAILED(hr) || !context) {
     signal_ready(false, "Could not create recognition context.");
     active_.store(false);
-    if (should_uninit) CoUninitialize();
     return;
   }
 
@@ -452,20 +463,23 @@ void SpeechFollower::WorkerLoop(std::string language_code, HANDLE stop_event) {
   if (FAILED(hr) || !notify_event || notify_event == INVALID_HANDLE_VALUE) {
     signal_ready(false, "Could not create recognizer event handle.");
     active_.store(false);
-    if (should_uninit) CoUninitialize();
     return;
   }
 
   const ULONGLONG interest =
       SPFEI(SPEI_HYPOTHESIS) | SPFEI(SPEI_RECOGNITION);
-  context->SetInterest(interest, interest);
+  hr = context->SetInterest(interest, interest);
+  if (FAILED(hr)) {
+    signal_ready(false, "Could not subscribe to recognizer events.");
+    active_.store(false);
+    return;
+  }
 
   ComPtr<ISpRecoGrammar> grammar;
   hr = context->CreateGrammar(1, grammar.Put());
   if (FAILED(hr) || !grammar) {
     signal_ready(false, "Could not create dictation grammar.");
     active_.store(false);
-    if (should_uninit) CoUninitialize();
     return;
   }
 
@@ -473,7 +487,6 @@ void SpeechFollower::WorkerLoop(std::string language_code, HANDLE stop_event) {
   if (FAILED(hr)) {
     signal_ready(false, "Could not load dictation grammar.");
     active_.store(false);
-    if (should_uninit) CoUninitialize();
     return;
   }
 
@@ -481,7 +494,6 @@ void SpeechFollower::WorkerLoop(std::string language_code, HANDLE stop_event) {
   if (FAILED(hr)) {
     signal_ready(false, "Could not activate dictation.");
     active_.store(false);
-    if (should_uninit) CoUninitialize();
     return;
   }
 
@@ -490,7 +502,7 @@ void SpeechFollower::WorkerLoop(std::string language_code, HANDLE stop_event) {
   HANDLE wait_handles[2] = {stop_event, notify_event};
   while (active_.load()) {
     const DWORD res = WaitForMultipleObjects(2, wait_handles, FALSE, 120);
-    if (res == WAIT_OBJECT_0 || !active_.load()) break;
+    if (res == WAIT_OBJECT_0 || res == WAIT_FAILED || !active_.load()) break;
 
     SPEVENT event{};
     ULONG fetched = 0;
@@ -533,5 +545,4 @@ void SpeechFollower::WorkerLoop(std::string language_code, HANDLE stop_event) {
 
   grammar->SetDictationState(SPRS_INACTIVE);
   active_.store(false);
-  if (should_uninit) CoUninitialize();
 }

@@ -142,6 +142,7 @@ bool FlutterWindow::OnCreate() {
         }
         if (call.method_name() == "stopRecording") {
           auto captured = audio_recorder_.StopRecording();
+          speech_follower_.Stop();
           if (!captured.has_value() || captured->wav_bytes.empty()) {
             result->Success(flutter::EncodableValue());
             return;
@@ -151,8 +152,7 @@ bool FlutterWindow::OnCreate() {
         }
         if (call.method_name() == "cancelRecording") {
           speech_follower_.Stop();
-  audio_recorder_.SetPcmChunkCallback(nullptr);
-  audio_recorder_.CancelRecording();
+          audio_recorder_.CancelRecording();
           result->Success(flutter::EncodableValue(true));
           return;
         }

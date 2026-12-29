@@ -356,6 +356,7 @@ void main() {
         voiceProfile: bulbulVoice,
         round: 2,
         typedExcuse: 'Checking OAuth RFC',
+        audioBytes: Uint8List.fromList([82, 73, 70, 70]),
         firstExcuse: 'Checking docs',
         probeQuestion: 'Which docs?',
         history: [
@@ -382,6 +383,7 @@ void main() {
       expect(capturedPayload, contains('Checking docs'));
       expect(capturedPayload, contains('name="probeQuestion"'));
       expect(capturedPayload, contains('Which docs?'));
+      expect(capturedPayload.toLowerCase(), contains('content-type: audio/wav'));
     });
 
     test('maps HTTP 429 and adapters fail open cleanly', () async {
@@ -494,7 +496,7 @@ void main() {
         () => client.classify(task: 'Study', activity: androidApp),
         throwsA(
           isA<EchoError>()
-              .having((e) => e.code, 'code', EchoErrorCode.forbidden)
+              .having((e) => e.code, 'code', EchoErrorCode.unauthenticated)
               .having((e) => e.message, 'message', 'Unauthorized'),
         ),
       );
