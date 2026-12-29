@@ -61,6 +61,7 @@ async function main() {
           popup: resolve(root, "popup.html"),
           setup: resolve(root, "setup.html"),
           call: resolve(root, "call.html"),
+          auth: resolve(root, "auth.html"),
         },
         output: {
           manualChunks(id) {

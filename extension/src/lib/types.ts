@@ -107,6 +107,57 @@ export type Excuse = {
   reply?: string;
 };
 
+export type AuthUser = {
+  id: string;
+  email: string;
+  displayName?: string;
+};
+
+export type SyncStatus = "local" | "syncing" | "synced" | "offline" | "authPaused";
+
+export type SyncAuthState = {
+  token: string;
+  refreshToken?: string;
+  user: AuthUser;
+  authPaused?: boolean;
+};
+
+export type SyncMeta = {
+  deviceId: string; // e.g. "ext-<16 hex chars>", generated once via crypto.getRandomValues
+  revision: number; // session revision (monotonic)
+  settingsRevision: number; // settings revision (monotonic)
+  serverHasActiveSession: boolean;
+  lastSyncMessage?: string;
+};
+
+export type HealthStatus = {
+  ok: boolean;
+  sarvamConfigured: boolean;
+  authConfigured: boolean;
+  syncConfigured: boolean;
+  capabilities: string[];
+};
+
+export type SyncSettings = {
+  defaultDurationMinutes?: number;
+  languageMode?: LanguageCode;
+  voiceProfile?: Record<string, unknown> | null;
+  retainHistory?: boolean;
+  protectedAppRequests?: unknown;
+};
+
+export type SyncStateSnapshot = {
+  unchanged?: boolean;
+  revision: number;
+  settingsRevision: number;
+  settings?: SyncSettings | null;
+  activeSession?: Session | null;
+  activeDeviceId?: string | null;
+  activeCallDeviceId?: string | null;
+  updatedAt?: string;
+  serverNow?: string;
+};
+
 export type Session = {
   task: string;
   startedAt?: number;
@@ -126,6 +177,8 @@ export type Session = {
   pauseEndsAt?: number;
   excuses: Excuse[];
   grace: Record<string, number>; // host -> expiry timestamp
+  syncEnabled?: boolean;
+  activeCallDeviceId?: string | null;
 };
 
 export type Profile = {
@@ -225,6 +278,7 @@ export type ClassifyCacheEntry = {
 };
 
 export type SessionSummary = {
+  sessionId?: string;
   task: string;
   startedAt?: number;
   durationMin?: number;
@@ -272,14 +326,23 @@ export type StorageShape = {
   lastSummary: SessionSummary | null;
   pendingCelebration: boolean;
   lastCheck: LastCheck | null;
+  auth: SyncAuthState | null;
+  syncMeta: SyncMeta;
+  syncStatus: SyncStatus;
+  recaps: SessionSummary[];
 };
 
-// Runtime messages between popup/call/setup and service worker
+// Runtime messages between popup/call/setup/auth and service worker
 export type RuntimeMessage =
   | { type: "START_SESSION"; task: string; durationMin: number; language: LanguageCode }
   | { type: "END_SESSION" }
   | { type: "TAKE_BREAK" }
   | { type: "GET_STATE" }
+  | { type: "AUTH_SIGNUP"; email: string; password: string; displayName?: string }
+  | { type: "AUTH_LOGIN"; email: string; password: string }
+  | { type: "AUTH_LOGOUT" }
+  | { type: "SYNC_NOW" }
+  | { type: "AUTH_CLEAR_MESSAGES" }
   | { type: "CALL_ANSWERED"; callId: string }
   | { type: "CALL_DECLINED"; callId: string }
   | { type: "CALL_BREAK"; callId: string }

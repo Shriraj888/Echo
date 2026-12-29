@@ -186,8 +186,10 @@ export const CONFIG = {
     classify: 6000,
     opening: 22_000,
     judge: 45_000,
-    voice: 30_000,
-    health: 2500,
+    voice: 45_000,
+    health: 55_000,
+    auth: 45_000,
+    sync: 15_000,
   },
 
   // Alarm names
@@ -200,5 +202,6 @@ export const CONFIG = {
     rejectClose: "echo:reject-close",
     graceEnd: "echo:grace-end",
     cooldownEnd: "echo:cooldown-end",
+    syncPoll: "echo:sync-poll",
   },
 } as const;

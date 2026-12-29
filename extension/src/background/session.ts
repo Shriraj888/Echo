@@ -13,6 +13,7 @@ export async function startSession(params: {
   durationMin: number;
   language: LanguageCode;
 }): Promise<Session> {
+  const { auth } = await getAllStorage();
   const now = Date.now();
   const parsed = Math.round(Number(params.durationMin));
   const durationMin = Number.isFinite(parsed)
@@ -32,6 +33,8 @@ export async function startSession(params: {
     breakUsed: false,
     excuses: [],
     grace: {},
+    syncEnabled: Boolean(auth && !auth.authPaused),
+    activeCallDeviceId: null,
   };
 
   await setStorage({

@@ -1,11 +1,16 @@
 import { CONFIG } from "./config";
+import { getAuth, saveAuth, setSyncStatus } from "./storage";
 import type {
   ActiveVoice,
+  AuthUser,
   BulbulVoiceOption,
   Excuse,
   ExcuseAnalysis,
+  HealthStatus,
   LanguageCode,
   SpokenLine,
+  SyncAuthState,
+  SyncStateSnapshot,
   TabContext,
   TabLabel,
   Verdict,
@@ -65,30 +70,405 @@ async function fetchWithTimeout(
 }
 
 async function parseError(res: Response, fallback: string): Promise<ApiError> {
+  const effectiveFallback =
+    res.status === 401 ? "Session expired — sign in again." : fallback;
   try {
     const json = (await res.json()) as {
       error?: string;
+      message?: string;
       code?: string;
       failureReasons?: unknown;
     };
-    return new ApiError(json.error || fallback, res.status, json.code, json.failureReasons);
+    return new ApiError(
+      json.error || json.message || effectiveFallback,
+      res.status,
+      json.code,
+      json.failureReasons
+    );
   } catch {
-    return new ApiError(fallback, res.status);
+    return new ApiError(effectiveFallback, res.status);
   }
 }
 
-export async function checkHealth(): Promise<{ ok: boolean; sarvamConfigured: boolean }> {
+export function formatAccountLabel(user: Pick<AuthUser, "email" | "displayName">): string {
+  const name = user.displayName?.trim();
+  return name ? `${name} · ${user.email}` : user.email;
+}
+
+export function parseHealthStatus(raw: unknown): HealthStatus {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return {
+      ok: false,
+      sarvamConfigured: false,
+      authConfigured: false,
+      syncConfigured: false,
+      capabilities: [],
+    };
+  }
+  const obj = raw as Record<string, unknown>;
+  const capabilities = Array.isArray(obj.capabilities)
+    ? obj.capabilities.filter((item): item is string => typeof item === "string")
+    : [];
+  return {
+    ok: Boolean(obj.ok),
+    sarvamConfigured: Boolean(obj.sarvamConfigured),
+    authConfigured: Boolean(obj.authConfigured ?? capabilities.includes("accounts")),
+    syncConfigured: Boolean(obj.syncConfigured ?? capabilities.includes("sync")),
+    capabilities,
+  };
+}
+
+function normalizeDeviceId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function parseSyncSnapshot(raw: unknown): SyncStateSnapshot {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new ApiError("Invalid sync snapshot payload.", 502, "INVALID_SYNC_SNAPSHOT");
+  }
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.revision !== "number" || !Number.isFinite(obj.revision)) {
+    throw new ApiError("Sync snapshot missing valid revision.", 502, "INVALID_SYNC_SNAPSHOT");
+  }
+  const settingsRevision =
+    typeof obj.settingsRevision === "number" && Number.isFinite(obj.settingsRevision)
+      ? obj.settingsRevision
+      : 0;
+  const snapshot: SyncStateSnapshot = {
+    revision: obj.revision,
+    settingsRevision,
+    unchanged: obj.unchanged === true,
+  };
+  if (obj.settings !== undefined) {
+    snapshot.settings =
+      obj.settings && typeof obj.settings === "object" && !Array.isArray(obj.settings)
+        ? (obj.settings as SyncStateSnapshot["settings"])
+        : null;
+  }
+  if ("activeSession" in obj) {
+    snapshot.activeSession =
+      obj.activeSession &&
+      typeof obj.activeSession === "object" &&
+      !Array.isArray(obj.activeSession)
+        ? (obj.activeSession as SyncStateSnapshot["activeSession"])
+        : null;
+  }
+  if ("activeDeviceId" in obj) {
+    snapshot.activeDeviceId = normalizeDeviceId(obj.activeDeviceId);
+  }
+  if ("activeCallDeviceId" in obj) {
+    snapshot.activeCallDeviceId = normalizeDeviceId(obj.activeCallDeviceId);
+  }
+  if (typeof obj.updatedAt === "string") snapshot.updatedAt = obj.updatedAt;
+  if (typeof obj.serverNow === "string") snapshot.serverNow = obj.serverNow;
+  return snapshot;
+}
+
+export async function checkHealth(): Promise<HealthStatus> {
   try {
     const res = await fetchWithTimeout(
       `${CONFIG.apiBaseUrl}/api/health`,
       { method: "GET" },
       CONFIG.timeouts.health
     );
-    if (!res.ok) return { ok: false, sarvamConfigured: false };
-    return (await res.json()) as { ok: boolean; sarvamConfigured: boolean };
+    if (!res.ok) return parseHealthStatus(null);
+    return parseHealthStatus(await res.json());
   } catch {
-    return { ok: false, sarvamConfigured: false };
+    return parseHealthStatus(null);
   }
+}
+
+export type AuthSessionPayload = {
+  token: string;
+  refreshToken?: string;
+  user: AuthUser;
+};
+
+export type SignupResult =
+  | ({ needsEmailConfirmation: false } & AuthSessionPayload)
+  | {
+      needsEmailConfirmation: true;
+      user: AuthUser;
+      message: string;
+    };
+
+function parseAuthUser(raw: unknown): AuthUser {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new ApiError("Invalid account response from server.", 502, "INVALID_AUTH_RESPONSE");
+  }
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.id !== "string" || typeof obj.email !== "string" || !obj.email.trim()) {
+    throw new ApiError("Account response missing user details.", 502, "INVALID_AUTH_RESPONSE");
+  }
+  const user: AuthUser = {
+    id: obj.id,
+    email: obj.email.trim(),
+  };
+  if (typeof obj.displayName === "string" && obj.displayName.trim()) {
+    user.displayName = obj.displayName.trim();
+  }
+  return user;
+}
+
+function parseAuthSession(raw: unknown): AuthSessionPayload {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new ApiError("Invalid sign-in response from server.", 502, "INVALID_AUTH_RESPONSE");
+  }
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.token !== "string" || !obj.token.trim()) {
+    throw new ApiError("Sign-in response missing access token.", 502, "INVALID_AUTH_RESPONSE");
+  }
+  const out: AuthSessionPayload = {
+    token: obj.token,
+    user: parseAuthUser(obj.user),
+  };
+  if (typeof obj.refreshToken === "string" && obj.refreshToken.trim()) {
+    out.refreshToken = obj.refreshToken;
+  }
+  return out;
+}
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function performSingleFlightRefresh(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    const current = await getAuth();
+    if (!current || !current.refreshToken) {
+      if (current && !current.authPaused) {
+        await saveAuth({ ...current, authPaused: true });
+        await setSyncStatus("authPaused");
+      }
+      return false;
+    }
+
+    try {
+      const res = await fetchWithTimeout(
+        `${CONFIG.apiBaseUrl}/api/auth/refresh`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refreshToken: current.refreshToken }),
+        },
+        CONFIG.timeouts.auth
+      );
+
+      if (res.status === 400 || res.status === 401) {
+        // Refresh token invalid/expired — pause auth without signing out active sessions.
+        const latest = await getAuth();
+        if (latest && latest.user.id === current.user.id) {
+          await saveAuth({ ...latest, authPaused: true });
+          await setSyncStatus("authPaused");
+        }
+        return false;
+      }
+
+      if (res.status === 429 || res.status === 502 || res.status === 503 || !res.ok) {
+        // Transient upstream error — keep session and tokens untouched.
+        await setSyncStatus("offline");
+        return false;
+      }
+
+      const payload = parseAuthSession(await res.json());
+      const latest = await getAuth();
+      if (!latest || latest.user.id !== current.user.id) {
+        return false;
+      }
+      const nextAuth: SyncAuthState = {
+        token: payload.token,
+        refreshToken: payload.refreshToken ?? latest.refreshToken,
+        user: payload.user,
+        authPaused: false,
+      };
+      await saveAuth(nextAuth);
+      return true;
+    } catch {
+      await setSyncStatus("offline");
+      return false;
+    }
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+
+  return refreshInFlight;
+}
+
+export async function apiFetch(
+  path: string,
+  init: RequestInit,
+  options: { timeoutMs?: number; includeAuth?: boolean; tokenOverride?: string } = {}
+): Promise<Response> {
+  const timeoutMs = options.timeoutMs ?? CONFIG.timeouts.sync;
+  const includeAuth = options.includeAuth === true;
+  const url = `${CONFIG.apiBaseUrl}${path}`;
+
+  const buildHeaders = (bearer?: string): Headers => {
+    const headers = new Headers(init.headers);
+    if (bearer) {
+      headers.set("Authorization", `Bearer ${bearer}`);
+    } else {
+      headers.delete("Authorization");
+    }
+    return headers;
+  };
+
+  if (!includeAuth) {
+    return fetchWithTimeout(url, { ...init, headers: buildHeaders(undefined) }, timeoutMs);
+  }
+
+  let bearer = options.tokenOverride;
+  if (!bearer) {
+    const auth = await getAuth();
+    if (!auth || auth.authPaused) {
+      throw new ApiError("Session expired — sign in again.", 401, "AUTH_PAUSED");
+    }
+    bearer = auth.token;
+  }
+
+  const first = await fetchWithTimeout(url, { ...init, headers: buildHeaders(bearer) }, timeoutMs);
+  if (first.status !== 401 || options.tokenOverride) {
+    return first;
+  }
+
+  const refreshed = await performSingleFlightRefresh();
+  if (!refreshed) {
+    return first;
+  }
+
+  const after = await getAuth();
+  if (!after || after.authPaused) {
+    return first;
+  }
+
+  return fetchWithTimeout(url, { ...init, headers: buildHeaders(after.token) }, timeoutMs);
+}
+
+export async function signupApi(params: {
+  email: string;
+  password: string;
+  displayName?: string;
+}): Promise<SignupResult> {
+  const body: { email: string; password: string; displayName?: string } = {
+    email: params.email.trim(),
+    password: params.password,
+  };
+  const displayName = params.displayName?.trim();
+  if (displayName) {
+    body.displayName = displayName.slice(0, 80);
+  }
+
+  // Never send Authorization header on /api/auth/signup.
+  const res = await apiFetch(
+    "/api/auth/signup",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+    { timeoutMs: CONFIG.timeouts.auth, includeAuth: false }
+  );
+
+  if (res.status === 202) {
+    const json = (await res.json()) as {
+      needsEmailConfirmation?: boolean;
+      user?: unknown;
+      message?: string;
+    };
+    return {
+      needsEmailConfirmation: true,
+      user: parseAuthUser(json.user),
+      message:
+        json.message?.trim() ||
+        "Check your email to confirm your account, then sign in here.",
+    };
+  }
+
+  if (!res.ok) {
+    throw await parseError(res, "Could not create account");
+  }
+
+  return {
+    needsEmailConfirmation: false,
+    ...parseAuthSession(await res.json()),
+  };
+}
+
+export async function loginApi(params: {
+  email: string;
+  password: string;
+}): Promise<AuthSessionPayload> {
+  // Never send Authorization header on /api/auth/login.
+  const res = await apiFetch(
+    "/api/auth/login",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: params.email.trim(),
+        password: params.password,
+      }),
+    },
+    { timeoutMs: CONFIG.timeouts.auth, includeAuth: false }
+  );
+
+  if (!res.ok) {
+    throw await parseError(res, "Could not sign in");
+  }
+  return parseAuthSession(await res.json());
+}
+
+export async function getMeApi(): Promise<AuthUser> {
+  const res = await apiFetch(
+    "/api/auth/me",
+    { method: "GET" },
+    { timeoutMs: CONFIG.timeouts.auth, includeAuth: true }
+  );
+  if (!res.ok) {
+    throw await parseError(res, "Could not verify account");
+  }
+  const json = (await res.json()) as { user?: unknown };
+  return parseAuthUser(json.user);
+}
+
+export async function logoutApi(token?: string): Promise<void> {
+  const res = await apiFetch(
+    "/api/auth/logout",
+    { method: "POST" },
+    {
+      timeoutMs: CONFIG.timeouts.auth,
+      includeAuth: Boolean(token),
+      tokenOverride: token,
+    }
+  );
+  if (!res.ok && res.status !== 204 && res.status !== 401) {
+    throw await parseError(res, "Could not sign out");
+  }
+}
+
+export async function pullSyncStateApi(params: {
+  sinceRev?: number;
+  sinceSettingsRev?: number;
+} = {}): Promise<SyncStateSnapshot> {
+  const query = new URLSearchParams();
+  if (typeof params.sinceRev === "number" && Number.isFinite(params.sinceRev)) {
+    query.set("sinceRev", String(params.sinceRev));
+  }
+  if (typeof params.sinceSettingsRev === "number" && Number.isFinite(params.sinceSettingsRev)) {
+    query.set("sinceSettingsRev", String(params.sinceSettingsRev));
+  }
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  const res = await apiFetch(
+    `/api/sync/state${suffix}`,
+    { method: "GET" },
+    { timeoutMs: CONFIG.timeouts.sync, includeAuth: true }
+  );
+  if (!res.ok) {
+    throw await parseError(res, "Could not sync account state");
+  }
+  return parseSyncSnapshot(await res.json());
 }
 
 export async function createVoiceApi(params: {

@@ -9,6 +9,8 @@ import { DriftReadout } from "../../components/DriftSparkline";
 import { AlertIcon, EchoMark, CoffeeIcon, ShieldIcon } from "../../components/Icons";
 import { LanguageSelect } from "../../components/LanguageSelect";
 import { ECHO_ORB_COLORS, SignalOrb } from "../../components/SignalOrb";
+import { SyncStatusPill } from "../../components/SyncStatusPill";
+import { AuthApp } from "../auth/AuthApp";
 import { checkHealth, deleteVoiceApi } from "../../lib/api";
 import { CONFIG } from "../../lib/config";
 import { computeSummaryMetrics, formatDurationShort } from "../../lib/summary";
@@ -219,6 +221,19 @@ export function PopupApp() {
     );
   }
 
+  // Require sign-up / sign-in before accessing the extension UI (never trap an active session).
+  if (!state.auth && !state.session) {
+    return (
+      <AuthApp
+        embedded
+        defaultMode="signup"
+        onAuthenticated={() => {
+          void refresh().catch(() => {});
+        }}
+      />
+    );
+  }
+
   const activeVoice = resolveVoice(state.profile);
   const hasVoice = activeVoice !== null;
   const hasClonedVoice = Boolean(state.profile?.voiceId);
@@ -336,6 +351,10 @@ export function PopupApp() {
 
   function openSetup() {
     void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
+  }
+
+  function openAccount() {
+    void chrome.tabs.create({ url: chrome.runtime.getURL("auth.html") });
   }
 
   async function attemptDeleteVoice(voiceId: string | undefined, onlyClone: boolean) {
@@ -485,12 +504,15 @@ export function PopupApp() {
           <span className="brand-word">Echo</span>
         </div>
 
-        <span className="pop2-status" data-tone={topStatusTone}>
-          {session && (
-            <span className={`live-dot${paused || inCall || sessionEnding ? "" : " live-dot-pulse"}`} aria-hidden="true" />
-          )}
-          {topStatusText}
-        </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          {state.auth && <SyncStatusPill status={state.syncStatus} />}
+          <span className="pop2-status" data-tone={topStatusTone}>
+            {session && (
+              <span className={`live-dot${paused || inCall || sessionEnding ? "" : " live-dot-pulse"}`} aria-hidden="true" />
+            )}
+            {topStatusText}
+          </span>
+        </div>
       </header>
 
       {!session ? (
@@ -818,12 +840,16 @@ export function PopupApp() {
         <div className="status-note small" role="alert">
           <AlertIcon size={14} />
           <span>
-            <code>SARVAM_API_KEY</code> missing in <code>server/.env</code>.
+            <code>SARVAM_API_KEY</code> missing on <code>backend-echo</code> (Render environment).
           </span>
         </div>
       )}
 
       <footer className="pop2-footer">
+        <button type="button" className="pop2-footer-btn" onClick={openAccount}>
+          {state.auth ? "Account" : "Sign in"}
+        </button>
+        <span className="pop2-footer-sep" aria-hidden="true" />
         <button type="button" className="pop2-footer-btn" onClick={openSetup}>
           {hasVoice ? "Change voice" : "Setup voice"}
         </button>

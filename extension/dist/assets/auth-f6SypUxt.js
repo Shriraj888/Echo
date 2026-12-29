@@ -1,0 +1,1 @@
+import{E as t}from"./api-C-MNvzYi.js";import{c as o,j as r,r as e}from"./react-vendor-CI6SGl1L.js";import{A as s}from"./AuthApp-B4SsBpTd.js";o.createRoot(document.getElementById("root")).render(r.jsx(e.StrictMode,{children:r.jsx(t,{label:"account",children:r.jsx(s,{})})}));

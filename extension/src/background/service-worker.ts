@@ -1,6 +1,14 @@
-import { classifyTabApi } from "../lib/api";
+import {
+  ApiError,
+  classifyTabApi,
+  loginApi,
+  logoutApi,
+  pullSyncStateApi,
+  signupApi,
+} from "../lib/api";
 import { CONFIG } from "../lib/config";
 import {
+  ensureDeviceId,
   getAllStorage,
   getUiStorage,
   saveCache,
@@ -8,7 +16,16 @@ import {
   saveSuspect,
   setStorage,
 } from "../lib/storage";
-import { hasConfiguredVoice, type Profile, type RuntimeMessage, type SuspectState, type TabContext, type TabDomSnippet } from "../lib/types";
+import {
+  hasConfiguredVoice,
+  isLanguageCode,
+  type Profile,
+  type RuntimeMessage,
+  type SuspectState,
+  type SyncAuthState,
+  type TabContext,
+  type TabDomSnippet,
+} from "../lib/types";
 import {
   canTransitionCallPhase,
   clearOrphanedCall,
@@ -55,6 +72,97 @@ function sanitizeFavIconUrl(raw?: unknown): string | undefined {
 
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 let dwellTimer: ReturnType<typeof setTimeout> | undefined;
+let authEpoch = 0;
+
+async function pullSyncState(options: { forceFull?: boolean } = {}): Promise<{
+  ok: boolean;
+  reason?: string;
+}> {
+  const epoch = authEpoch;
+  const initial = await getAllStorage();
+  const auth = initial.auth;
+  if (!auth) {
+    await setStorage({ syncStatus: "local" });
+    return { ok: false, reason: "Not signed in." };
+  }
+  if (auth.authPaused) {
+    await setStorage({ syncStatus: "authPaused" });
+    return { ok: false, reason: "Session expired — sign in again." };
+  }
+
+  const deviceId = await ensureDeviceId();
+  if (epoch !== authEpoch) return { ok: false, reason: "Account changed." };
+
+  await setStorage({ syncStatus: "syncing" });
+  try {
+    const snapshot = await pullSyncStateApi(
+      options.forceFull
+        ? {}
+        : {
+            sinceRev: initial.syncMeta.revision,
+            sinceSettingsRev: initial.syncMeta.settingsRevision,
+          }
+    );
+    if (epoch !== authEpoch) return { ok: false, reason: "Account changed." };
+
+    const fresh = await getAllStorage();
+    if (!fresh.auth || fresh.auth.user.id !== auth.user.id) {
+      return { ok: false, reason: "Account changed." };
+    }
+
+    const nextSyncMeta = {
+      ...fresh.syncMeta,
+      deviceId,
+      revision: Math.max(fresh.syncMeta.revision, snapshot.revision),
+      settingsRevision: Math.max(fresh.syncMeta.settingsRevision, snapshot.settingsRevision),
+      serverHasActiveSession:
+        snapshot.unchanged === true
+          ? fresh.syncMeta.serverHasActiveSession
+          : Boolean(snapshot.activeSession),
+    };
+    delete nextSyncMeta.lastSyncMessage;
+
+    const patch: Partial<typeof fresh> = {
+      syncMeta: nextSyncMeta,
+      syncStatus: "synced",
+    };
+
+    // Only apply allowlisted languageMode when server provides settings.
+    if (snapshot.unchanged !== true && snapshot.settings) {
+      const lang = snapshot.settings.languageMode;
+      if (isLanguageCode(lang) && fresh.profile.language !== lang) {
+        patch.profile = { ...fresh.profile, language: lang };
+      }
+    }
+
+    await setStorage(patch);
+    return { ok: true };
+  } catch (err) {
+    if (epoch !== authEpoch) return { ok: false, reason: "Account changed." };
+    const fresh = await getAllStorage();
+    if (!fresh.auth || fresh.auth.user.id !== auth.user.id) {
+      return { ok: false, reason: "Account changed." };
+    }
+    const isAuthError = err instanceof ApiError && err.status === 401;
+    const message =
+      err instanceof Error
+        ? err.message
+        : isAuthError
+          ? "Session expired — sign in again."
+          : "Offline — changes stay local.";
+    const nextAuth: SyncAuthState = isAuthError ? { ...fresh.auth, authPaused: true } : fresh.auth;
+    await setStorage({
+      auth: nextAuth,
+      syncStatus: isAuthError ? "authPaused" : "offline",
+      syncMeta: {
+        ...fresh.syncMeta,
+        deviceId,
+        lastSyncMessage: message,
+      },
+    });
+    return { ok: false, reason: message };
+  }
+}
 
 function clearPendingTimers(): void {
   if (debounceTimer) {
@@ -443,7 +551,17 @@ function configureSidePanel(): void {
 }
 
 configureSidePanel();
-chrome.runtime.onInstalled.addListener(configureSidePanel);
+chrome.runtime.onInstalled.addListener((details) => {
+  configureSidePanel();
+  if (details.reason === "install") {
+    void (async () => {
+      const { auth } = await getAllStorage();
+      if (!auth) {
+        await chrome.tabs.create({ url: chrome.runtime.getURL("auth.html?mode=signup") });
+      }
+    })();
+  }
+});
 chrome.runtime.onStartup.addListener(() => {
   configureSidePanel();
   void reconcileState();
@@ -511,7 +629,153 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
         sendResponse(await getUiStorage());
         return;
       }
+      case "AUTH_SIGNUP": {
+        const current = await getAllStorage();
+        if (current.session) {
+          sendResponse({
+            ok: false,
+            reason: "End the active session before creating or switching accounts.",
+          });
+          return;
+        }
+        try {
+          const result = await signupApi({
+            email: message.email,
+            password: message.password,
+            displayName: message.displayName,
+          });
+          if (result.needsEmailConfirmation) {
+            sendResponse({
+              ok: true,
+              needsEmailConfirmation: true,
+              user: result.user,
+              message: result.message,
+            });
+            return;
+          }
+          authEpoch += 1;
+          const deviceId = await ensureDeviceId();
+          const nextAuth: SyncAuthState = {
+            token: result.token,
+            ...(result.refreshToken ? { refreshToken: result.refreshToken } : {}),
+            user: result.user,
+            authPaused: false,
+          };
+          await setStorage({
+            auth: nextAuth,
+            syncStatus: "syncing",
+            syncMeta: {
+              deviceId,
+              revision: 0,
+              settingsRevision: 0,
+              serverHasActiveSession: false,
+            },
+          });
+          await pullSyncState({ forceFull: true });
+          sendResponse({ ok: true, needsEmailConfirmation: false, user: result.user });
+        } catch (err) {
+          const status = err instanceof ApiError ? err.status : 0;
+          const code = err instanceof ApiError ? err.code : undefined;
+          const reason = err instanceof Error ? err.message : "Could not create account.";
+          sendResponse({ ok: false, status, code, reason });
+        }
+        return;
+      }
+      case "AUTH_LOGIN": {
+        const current = await getAllStorage();
+        if (current.session) {
+          sendResponse({
+            ok: false,
+            reason: "End the active session before signing in or switching accounts.",
+          });
+          return;
+        }
+        try {
+          const payload = await loginApi({
+            email: message.email,
+            password: message.password,
+          });
+          authEpoch += 1;
+          const deviceId = await ensureDeviceId();
+          const nextAuth: SyncAuthState = {
+            token: payload.token,
+            ...(payload.refreshToken ? { refreshToken: payload.refreshToken } : {}),
+            user: payload.user,
+            authPaused: false,
+          };
+          const sameUser = current.auth?.user.id === payload.user.id;
+          await setStorage({
+            auth: nextAuth,
+            syncStatus: "syncing",
+            syncMeta: {
+              deviceId,
+              revision: sameUser ? current.syncMeta.revision : 0,
+              settingsRevision: sameUser ? current.syncMeta.settingsRevision : 0,
+              serverHasActiveSession: false,
+            },
+          });
+          await pullSyncState({ forceFull: true });
+          sendResponse({ ok: true, user: payload.user });
+        } catch (err) {
+          const status = err instanceof ApiError ? err.status : 0;
+          const code = err instanceof ApiError ? err.code : undefined;
+          const reason = err instanceof Error ? err.message : "Could not sign in.";
+          sendResponse({ ok: false, status, code, reason });
+        }
+        return;
+      }
+      case "AUTH_LOGOUT": {
+        const current = await getAllStorage();
+        if (current.session) {
+          sendResponse({
+            ok: false,
+            reason: "End the active session before signing out.",
+          });
+          return;
+        }
+        const token = current.auth?.token;
+        authEpoch += 1;
+        const deviceId = await ensureDeviceId();
+        await setStorage({
+          auth: null,
+          syncStatus: "local",
+          syncMeta: {
+            deviceId,
+            revision: 0,
+            settingsRevision: 0,
+            serverHasActiveSession: false,
+          },
+        });
+        if (token) {
+          await logoutApi(token).catch(() => {});
+        }
+        sendResponse({ ok: true });
+        return;
+      }
+      case "SYNC_NOW": {
+        const res = await pullSyncState({ forceFull: true });
+        sendResponse(res);
+        return;
+      }
+      case "AUTH_CLEAR_MESSAGES": {
+        const current = await getAllStorage();
+        if (current.syncMeta.lastSyncMessage) {
+          const nextSyncMeta = { ...current.syncMeta };
+          delete nextSyncMeta.lastSyncMessage;
+          await setStorage({ syncMeta: nextSyncMeta });
+        }
+        sendResponse({ ok: true });
+        return;
+      }
       case "START_SESSION": {
+        const current = await getAllStorage();
+        if (!current.auth) {
+          sendResponse({
+            ok: false,
+            reason: "Please sign up or sign in to use Echo.",
+          });
+          return;
+        }
         clearPendingTimers();
         const session = await startSession({
           task: message.task,

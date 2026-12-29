@@ -1,10 +1,10 @@
-const he = {}, we = "https://backend-echo-2z00.onrender.com";
-function be() {
-  const e = typeof import.meta < "u" && he ? "https://backend-echo-2z00.onrender.com" : void 0;
-  return (typeof e == "string" && e.trim() ? e.trim() : we).replace(/\/+$/, "");
+const Te = {}, Me = "https://backend-echo-2z00.onrender.com";
+function Le() {
+  const e = typeof import.meta < "u" && Te ? "https://backend-echo-2z00.onrender.com" : void 0;
+  return (typeof e == "string" && e.trim() ? e.trim() : Me).replace(/\/+$/, "");
 }
-const s = {
-  apiBaseUrl: be(),
+const i = {
+  apiBaseUrl: Le(),
   // Timing rules (ms)
   debounceMs: 1500,
   dwellMs: 2e4,
@@ -181,8 +181,10 @@ const s = {
     classify: 6e3,
     opening: 22e3,
     judge: 45e3,
-    voice: 3e4,
-    health: 2500
+    voice: 45e3,
+    health: 55e3,
+    auth: 45e3,
+    sync: 15e3
   },
   // Alarm names
   alarms: {
@@ -193,48 +195,349 @@ const s = {
     answerTimeout: "echo:answer-timeout",
     rejectClose: "echo:reject-close",
     graceEnd: "echo:grace-end",
-    cooldownEnd: "echo:cooldown-end"
+    cooldownEnd: "echo:cooldown-end",
+    syncPoll: "echo:sync-poll"
   }
+}, He = {
+  deviceId: "",
+  revision: 0,
+  settingsRevision: 0,
+  serverHasActiveSession: !1
+}, xe = {
+  profile: {},
+  session: null,
+  appState: "IDLE",
+  suspect: null,
+  activeCall: null,
+  classifyCache: {},
+  backoffUntil: 0,
+  lastSummary: null,
+  pendingCelebration: !1,
+  lastCheck: null,
+  auth: null,
+  syncMeta: He,
+  syncStatus: "local",
+  recaps: []
 };
-function pe(e, a) {
-  const t = /* @__PURE__ */ new Set(), i = [], n = (l) => {
-    const o = l?.trim();
-    if (!o) return;
-    const c = o.toLowerCase();
-    t.has(c) || (t.add(c), i.push(o.slice(0, 300)));
-  };
-  for (const l of e)
-    n(l.reply);
-  if (a)
-    for (const l of a)
-      n(l);
-  return i.slice(-12);
+function Be() {
+  const e = new Uint8Array(8);
+  return crypto.getRandomValues(e), `ext-${Array.from(e, (a) => a.toString(16).padStart(2, "0")).join("")}`;
 }
-async function oe(e, a, t) {
-  const i = new AbortController(), n = setTimeout(() => i.abort(), t);
+async function Y(e) {
+  const t = await chrome.storage.local.get(e), a = {};
+  for (const s of e)
+    a[s] = t[s] !== void 0 ? t[s] : xe[s];
+  return a;
+}
+async function d() {
+  return Y([
+    "profile",
+    "session",
+    "appState",
+    "suspect",
+    "activeCall",
+    "classifyCache",
+    "backoffUntil",
+    "lastSummary",
+    "pendingCelebration",
+    "lastCheck",
+    "auth",
+    "syncMeta",
+    "syncStatus",
+    "recaps"
+  ]);
+}
+const De = 200;
+function Pe(e, t = De) {
+  if (t <= 0) return {};
+  const a = Object.entries(e);
+  return a.length <= t ? e : (a.sort((s, n) => n[1].at - s[1].at), Object.fromEntries(a.slice(0, t)));
+}
+async function _e() {
+  return Y([
+    "profile",
+    "session",
+    "appState",
+    "suspect",
+    "activeCall",
+    "backoffUntil",
+    "lastSummary",
+    "pendingCelebration",
+    "lastCheck",
+    "auth",
+    "syncMeta",
+    "syncStatus",
+    "recaps"
+  ]);
+}
+async function K() {
+  const { syncMeta: e } = await Y(["syncMeta"]);
+  if (e.deviceId && e.deviceId.trim())
+    return e.deviceId;
+  const t = Be();
+  return await c({ syncMeta: { ...e, deviceId: t } }), t;
+}
+async function W() {
+  return (await Y(["auth"])).auth;
+}
+async function ee(e) {
+  await c({ auth: e });
+}
+async function z(e) {
+  await c({ syncStatus: e });
+}
+async function c(e) {
+  await chrome.storage.local.set(e);
+}
+async function te(e) {
+  await c({ profile: e });
+}
+async function Re(e) {
+  await c({ appState: e });
+}
+async function Ge(e) {
+  await c({ suspect: e });
+}
+async function V(e) {
+  await c({ activeCall: e });
+}
+async function Ue(e) {
+  await c({ classifyCache: Pe(e) });
+}
+function Oe(e, t) {
+  const a = /* @__PURE__ */ new Set(), s = [], n = (o) => {
+    const l = o?.trim();
+    if (!l) return;
+    const r = l.toLowerCase();
+    a.has(r) || (a.add(r), s.push(l.slice(0, 300)));
+  };
+  for (const o of e)
+    n(o.reply);
+  if (t)
+    for (const o of t)
+      n(o);
+  return s.slice(-12);
+}
+class b extends Error {
+  status;
+  code;
+  failureReasons;
+  constructor(t, a, s, n) {
+    super(t), this.name = "ApiError", this.status = a, this.code = s, this.failureReasons = n;
+  }
+}
+async function P(e, t, a) {
+  const s = new AbortController(), n = setTimeout(() => s.abort(), a);
   try {
-    return await fetch(e, { ...a, signal: i.signal });
+    return await fetch(e, { ...t, signal: s.signal });
   } finally {
     clearTimeout(n);
   }
 }
-async function ye(e) {
+async function X(e, t) {
+  const a = e.status === 401 ? "Session expired — sign in again." : t;
   try {
-    const a = await oe(
-      `${s.apiBaseUrl}/api/classify`,
+    const s = await e.json();
+    return new b(
+      s.error || s.message || a,
+      e.status,
+      s.code,
+      s.failureReasons
+    );
+  } catch {
+    return new b(a, e.status);
+  }
+}
+function fe(e) {
+  if (typeof e != "string") return null;
+  const t = e.trim();
+  return t.length > 0 ? t : null;
+}
+function je(e) {
+  if (!e || typeof e != "object" || Array.isArray(e))
+    throw new b("Invalid sync snapshot payload.", 502, "INVALID_SYNC_SNAPSHOT");
+  const t = e;
+  if (typeof t.revision != "number" || !Number.isFinite(t.revision))
+    throw new b("Sync snapshot missing valid revision.", 502, "INVALID_SYNC_SNAPSHOT");
+  const a = typeof t.settingsRevision == "number" && Number.isFinite(t.settingsRevision) ? t.settingsRevision : 0, s = {
+    revision: t.revision,
+    settingsRevision: a,
+    unchanged: t.unchanged === !0
+  };
+  return t.settings !== void 0 && (s.settings = t.settings && typeof t.settings == "object" && !Array.isArray(t.settings) ? t.settings : null), "activeSession" in t && (s.activeSession = t.activeSession && typeof t.activeSession == "object" && !Array.isArray(t.activeSession) ? t.activeSession : null), "activeDeviceId" in t && (s.activeDeviceId = fe(t.activeDeviceId)), "activeCallDeviceId" in t && (s.activeCallDeviceId = fe(t.activeCallDeviceId)), typeof t.updatedAt == "string" && (s.updatedAt = t.updatedAt), typeof t.serverNow == "string" && (s.serverNow = t.serverNow), s;
+}
+function ke(e) {
+  if (!e || typeof e != "object" || Array.isArray(e))
+    throw new b("Invalid account response from server.", 502, "INVALID_AUTH_RESPONSE");
+  const t = e;
+  if (typeof t.id != "string" || typeof t.email != "string" || !t.email.trim())
+    throw new b("Account response missing user details.", 502, "INVALID_AUTH_RESPONSE");
+  const a = {
+    id: t.id,
+    email: t.email.trim()
+  };
+  return typeof t.displayName == "string" && t.displayName.trim() && (a.displayName = t.displayName.trim()), a;
+}
+function ie(e) {
+  if (!e || typeof e != "object" || Array.isArray(e))
+    throw new b("Invalid sign-in response from server.", 502, "INVALID_AUTH_RESPONSE");
+  const t = e;
+  if (typeof t.token != "string" || !t.token.trim())
+    throw new b("Sign-in response missing access token.", 502, "INVALID_AUTH_RESPONSE");
+  const a = {
+    token: t.token,
+    user: ke(t.user)
+  };
+  return typeof t.refreshToken == "string" && t.refreshToken.trim() && (a.refreshToken = t.refreshToken), a;
+}
+let O = null;
+async function $e() {
+  return O || (O = (async () => {
+    const e = await W();
+    if (!e || !e.refreshToken)
+      return e && !e.authPaused && (await ee({ ...e, authPaused: !0 }), await z("authPaused")), !1;
+    try {
+      const t = await P(
+        `${i.apiBaseUrl}/api/auth/refresh`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refreshToken: e.refreshToken })
+        },
+        i.timeouts.auth
+      );
+      if (t.status === 400 || t.status === 401) {
+        const o = await W();
+        return o && o.user.id === e.user.id && (await ee({ ...o, authPaused: !0 }), await z("authPaused")), !1;
+      }
+      if (t.status === 429 || t.status === 502 || t.status === 503 || !t.ok)
+        return await z("offline"), !1;
+      const a = ie(await t.json()), s = await W();
+      if (!s || s.user.id !== e.user.id)
+        return !1;
+      const n = {
+        token: a.token,
+        refreshToken: a.refreshToken ?? s.refreshToken,
+        user: a.user,
+        authPaused: !1
+      };
+      return await ee(n), !0;
+    } catch {
+      return await z("offline"), !1;
+    }
+  })().finally(() => {
+    O = null;
+  }), O);
+}
+async function q(e, t, a = {}) {
+  const s = a.timeoutMs ?? i.timeouts.sync, n = a.includeAuth === !0, o = `${i.apiBaseUrl}${e}`, l = (g) => {
+    const S = new Headers(t.headers);
+    return g ? S.set("Authorization", `Bearer ${g}`) : S.delete("Authorization"), S;
+  };
+  if (!n)
+    return P(o, { ...t, headers: l(void 0) }, s);
+  let r = a.tokenOverride;
+  if (!r) {
+    const g = await W();
+    if (!g || g.authPaused)
+      throw new b("Session expired — sign in again.", 401, "AUTH_PAUSED");
+    r = g.token;
+  }
+  const u = await P(o, { ...t, headers: l(r) }, s);
+  if (u.status !== 401 || a.tokenOverride || !await $e())
+    return u;
+  const m = await W();
+  return !m || m.authPaused ? u : P(o, { ...t, headers: l(m.token) }, s);
+}
+async function Fe(e) {
+  const t = {
+    email: e.email.trim(),
+    password: e.password
+  }, a = e.displayName?.trim();
+  a && (t.displayName = a.slice(0, 80));
+  const s = await q(
+    "/api/auth/signup",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(t)
+    },
+    { timeoutMs: i.timeouts.auth, includeAuth: !1 }
+  );
+  if (s.status === 202) {
+    const n = await s.json();
+    return {
+      needsEmailConfirmation: !0,
+      user: ke(n.user),
+      message: n.message?.trim() || "Check your email to confirm your account, then sign in here."
+    };
+  }
+  if (!s.ok)
+    throw await X(s, "Could not create account");
+  return {
+    needsEmailConfirmation: !1,
+    ...ie(await s.json())
+  };
+}
+async function We(e) {
+  const t = await q(
+    "/api/auth/login",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: e.email.trim(),
+        password: e.password
+      })
+    },
+    { timeoutMs: i.timeouts.auth, includeAuth: !1 }
+  );
+  if (!t.ok)
+    throw await X(t, "Could not sign in");
+  return ie(await t.json());
+}
+async function Je(e) {
+  const t = await q(
+    "/api/auth/logout",
+    { method: "POST" },
+    {
+      timeoutMs: i.timeouts.auth,
+      includeAuth: !!e,
+      tokenOverride: e
+    }
+  );
+  if (!t.ok && t.status !== 204 && t.status !== 401)
+    throw await X(t, "Could not sign out");
+}
+async function ze(e = {}) {
+  const t = new URLSearchParams();
+  typeof e.sinceRev == "number" && Number.isFinite(e.sinceRev) && t.set("sinceRev", String(e.sinceRev)), typeof e.sinceSettingsRev == "number" && Number.isFinite(e.sinceSettingsRev) && t.set("sinceSettingsRev", String(e.sinceSettingsRev));
+  const a = t.toString() ? `?${t.toString()}` : "", s = await q(
+    `/api/sync/state${a}`,
+    { method: "GET" },
+    { timeoutMs: i.timeouts.sync, includeAuth: !0 }
+  );
+  if (!s.ok)
+    throw await X(s, "Could not sync account state");
+  return je(await s.json());
+}
+async function Ke(e) {
+  try {
+    const t = await P(
+      `${i.apiBaseUrl}/api/classify`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(e)
       },
-      s.timeouts.classify
+      i.timeouts.classify
     );
-    return a.status === 429 ? { label: "on_task", pDrift: 0, rateLimited: !0, fallback: !0 } : a.ok ? await a.json() : { label: "on_task", pDrift: 0, fallback: !0 };
+    return t.status === 429 ? { label: "on_task", pDrift: 0, rateLimited: !0, fallback: !0 } : t.ok ? await t.json() : { label: "on_task", pDrift: 0, fallback: !0 };
   } catch {
     return { label: "on_task", pDrift: 0, fallback: !0 };
   }
 }
-const Z = {
+const he = {
   "en-IN": [
     "Hey... it's you, three hours from now. Wait, is {task} actually done yet?",
     "Okay, me again... honestly, what does this have to do with {task}?"
@@ -284,8 +587,8 @@ const Z = {
     "మళ్ళీ నేనే... నిజం చెప్పు, దీనికి {task} కి ఏంటి సంబంధం?"
   ]
 };
-async function ge(e) {
-  const a = Z[e.language] ?? Z["en-IN"], t = (e.callNumber <= 1 ? a[0] : a[1]).replace("{task}", () => e.task), i = pe(e.history ?? [], e.recentReplies), n = {
+async function Ve(e) {
+  const t = he[e.language] ?? he["en-IN"], a = (e.callNumber <= 1 ? t[0] : t[1]).replace("{task}", () => e.task), s = Oe(e.history ?? [], e.recentReplies), n = {
     voiceSource: e.voice.source,
     ...e.voice.source === "bulbul" ? { speaker: e.voice.speaker } : { voiceId: e.voice.voiceId },
     language: e.language,
@@ -293,93 +596,24 @@ async function ge(e) {
     task: e.task,
     callNumber: e.callNumber,
     history: e.history,
-    recentReplies: i
+    recentReplies: s
   };
   try {
-    const l = await oe(
-      `${s.apiBaseUrl}/api/opening`,
+    const o = await P(
+      `${i.apiBaseUrl}/api/opening`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(n)
       },
-      s.timeouts.opening
+      i.timeouts.opening
     );
-    return l.status === 429 ? { text: t, audioB64: "", fallback: !0, rateLimited: !0 } : l.ok ? await l.json() : { text: t, audioB64: "", fallback: !0 };
+    return o.status === 429 ? { text: a, audioB64: "", fallback: !0, rateLimited: !0 } : o.ok ? await o.json() : { text: a, audioB64: "", fallback: !0 };
   } catch {
-    return { text: t, audioB64: "", fallback: !0 };
+    return { text: a, audioB64: "", fallback: !0 };
   }
 }
-const Se = {
-  profile: {},
-  session: null,
-  appState: "IDLE",
-  suspect: null,
-  activeCall: null,
-  classifyCache: {},
-  backoffUntil: 0,
-  lastSummary: null,
-  pendingCelebration: !1,
-  lastCheck: null
-};
-async function ce(e) {
-  const a = await chrome.storage.local.get(e), t = {};
-  for (const i of e)
-    t[i] = a[i] !== void 0 ? a[i] : Se[i];
-  return t;
-}
-async function u() {
-  return ce([
-    "profile",
-    "session",
-    "appState",
-    "suspect",
-    "activeCall",
-    "classifyCache",
-    "backoffUntil",
-    "lastSummary",
-    "pendingCelebration",
-    "lastCheck"
-  ]);
-}
-const Ce = 200;
-function Ie(e, a = Ce) {
-  if (a <= 0) return {};
-  const t = Object.entries(e);
-  return t.length <= a ? e : (t.sort((i, n) => n[1].at - i[1].at), Object.fromEntries(t.slice(0, a)));
-}
-async function ke() {
-  return ce([
-    "profile",
-    "session",
-    "appState",
-    "suspect",
-    "activeCall",
-    "backoffUntil",
-    "lastSummary",
-    "pendingCelebration",
-    "lastCheck"
-  ]);
-}
-async function r(e) {
-  await chrome.storage.local.set(e);
-}
-async function F(e) {
-  await r({ profile: e });
-}
-async function ve(e) {
-  await r({ appState: e });
-}
-async function Ae(e) {
-  await r({ suspect: e });
-}
-async function O(e) {
-  await r({ activeCall: e });
-}
-async function Ee(e) {
-  await r({ classifyCache: Ie(e) });
-}
-const Ne = [
+const Ye = [
   { code: "en-IN", label: "English", nativeLabel: "English", shortLabel: "EN" },
   { code: "hi-IN", label: "Hindi", nativeLabel: "हिन्दी", shortLabel: "HI" },
   { code: "hinglish", label: "Hinglish", nativeLabel: "Hinglish", shortLabel: "HG" },
@@ -393,10 +627,10 @@ const Ne = [
   { code: "ta-IN", label: "Tamil", nativeLabel: "தமிழ்", shortLabel: "TA" },
   { code: "te-IN", label: "Telugu", nativeLabel: "తెలుగు", shortLabel: "TE" }
 ];
-function Te(e) {
-  return !!(e && Ne.some((a) => a.code === e));
+function Ie(e) {
+  return !!(e && Ye.some((t) => t.code === e));
 }
-function re(e) {
+function Ce(e) {
   return e ? e.voiceSource === "bulbul" && e.speaker ? {
     source: "bulbul",
     speaker: e.speaker,
@@ -407,10 +641,10 @@ function re(e) {
     speakerName: e.speakerName
   } : null : null;
 }
-function K(e) {
-  return re(e) !== null;
+function oe(e) {
+  return Ce(e) !== null;
 }
-const Me = [
+const Xe = [
   "chrome://",
   "chrome-extension://",
   "edge://",
@@ -419,19 +653,19 @@ const Me = [
   "view-source:",
   "chrome-search://"
 ];
-function Y(e) {
+function le(e) {
   if (!e) return null;
-  const a = e.toLowerCase();
-  if (Me.some((t) => a.startsWith(t)))
+  const t = e.toLowerCase();
+  if (Xe.some((a) => t.startsWith(a)))
     return null;
   try {
-    const t = new URL(e);
-    return t.protocol !== "http:" && t.protocol !== "https:" ? null : t.hostname.replace(/^www\./, "").replace(/\.+$/, "").toLowerCase();
+    const a = new URL(e);
+    return a.protocol !== "http:" && a.protocol !== "https:" ? null : a.hostname.replace(/^www\./, "").replace(/\.+$/, "").toLowerCase();
   } catch {
     return null;
   }
 }
-const Le = /\.(gov|mil)$|(^|\.)(gov|gouv|gob|govt|go|gv|mil|nic|gc)\.[a-z]{2}$/, Be = /\.(bank|insurance)$|(^|\.)(bank|fin)\.[a-z]{2}$/, He = /(^|\.)nhs\.[a-z]{2}$/, xe = /* @__PURE__ */ new Set(["europa.eu", "who.int", "un.org"]), De = /* @__PURE__ */ new Set(["nhs.uk", "mychart.com"]), _e = /* @__PURE__ */ new Set([
+const qe = /\.(gov|mil)$|(^|\.)(gov|gouv|gob|govt|go|gv|mil|nic|gc)\.[a-z]{2}$/, Qe = /\.(bank|insurance)$|(^|\.)(bank|fin)\.[a-z]{2}$/, Ze = /(^|\.)nhs\.[a-z]{2}$/, et = /* @__PURE__ */ new Set(["europa.eu", "who.int", "un.org"]), tt = /* @__PURE__ */ new Set(["nhs.uk", "mychart.com"]), at = /* @__PURE__ */ new Set([
   "mail.google.com",
   "outlook.live.com",
   "outlook.office.com",
@@ -443,7 +677,7 @@ const Le = /\.(gov|mil)$|(^|\.)(gov|gouv|gob|govt|go|gv|mil|nic|gc)\.[a-z]{2}$/,
   "fastmail.com",
   "tuta.com",
   "tutanota.com"
-]), Pe = /* @__PURE__ */ new Set([
+]), nt = /* @__PURE__ */ new Set([
   "accounts.google.com",
   "myaccount.google.com",
   "login.microsoftonline.com",
@@ -461,73 +695,73 @@ const Le = /\.(gov|mil)$|(^|\.)(gov|gouv|gob|govt|go|gv|mil|nic|gc)\.[a-z]{2}$/,
   "okta.com",
   "auth0.com",
   "duosecurity.com"
-]), Re = /* @__PURE__ */ new Set([
+]), st = /* @__PURE__ */ new Set([
   "github.com",
   "stackoverflow.com",
   "developer.mozilla.org",
   "localhost",
   "127.0.0.1"
-]), Ge = /^(netbanking|onlinebanking|ebanking|ibank|ibanking|mybank|banking|checkout|payments|billing)\./, Ue = /^(sso|oauth|signin|login|auth|2fa|mfa|vault)\./, je = /^webmail\./;
-function R(e, a) {
-  for (const t of a)
-    if (e === t || e.endsWith(`.${t}`)) return !0;
+]), it = /^(netbanking|onlinebanking|ebanking|ibank|ibanking|mybank|banking|checkout|payments|billing)\./, ot = /^(sso|oauth|signin|login|auth|2fa|mfa|vault)\./, lt = /^webmail\./;
+function j(e, t) {
+  for (const a of t)
+    if (e === a || e.endsWith(`.${a}`)) return !0;
   return !1;
 }
-function Oe(e) {
-  const a = e.replace(/^www\./, "").replace(/\.+$/, "").toLowerCase();
-  return a ? Le.test(a) || R(a, xe) ? "government" : He.test(a) || R(a, De) ? "health" : Be.test(a) || Ge.test(a) ? "banking" : Ue.test(a) || R(a, Pe) ? "security" : je.test(a) || R(a, _e) ? "email" : !R(a, Re) && s.defaultAllowlist.some((t) => a === t || a.endsWith(`.${t}`)) ? "banking" : null : null;
+function rt(e) {
+  const t = e.replace(/^www\./, "").replace(/\.+$/, "").toLowerCase();
+  return t ? qe.test(t) || j(t, et) ? "government" : Ze.test(t) || j(t, tt) ? "health" : Qe.test(t) || it.test(t) ? "banking" : ot.test(t) || j(t, nt) ? "security" : lt.test(t) || j(t, at) ? "email" : !j(t, st) && i.defaultAllowlist.some((a) => t === a || t.endsWith(`.${a}`)) ? "banking" : null : null;
 }
-function $e(e) {
-  return Oe(e) !== null;
+function ct(e) {
+  return rt(e) !== null;
 }
-function $(e) {
-  const a = e.replace(/^www\./, "").replace(/\.+$/, "").toLowerCase();
-  return a === "[::1]" || a === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(a) || $e(a) ? !0 : s.defaultAllowlist.some(
-    (t) => a === t || a.endsWith(`.${t}`)
+function Q(e) {
+  const t = e.replace(/^www\./, "").replace(/\.+$/, "").toLowerCase();
+  return t === "[::1]" || t === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(t) || ct(t) ? !0 : i.defaultAllowlist.some(
+    (a) => t === a || t.endsWith(`.${a}`)
   );
 }
-function V(e) {
+function re(e) {
   if (!e || e.id === void 0 || !e.url || e.incognito) return !1;
-  const a = Y(e.url);
-  return !(!a || $(a));
+  const t = le(e.url);
+  return !(!t || Q(t));
 }
-function We(e) {
-  let a = 2166136261;
-  for (let t = 0; t < e.length; t++)
-    a ^= e.charCodeAt(t), a = Math.imul(a, 16777619);
-  return (a >>> 0).toString(36);
+function ut(e) {
+  let t = 2166136261;
+  for (let a = 0; a < e.length; a++)
+    t ^= e.charCodeAt(a), t = Math.imul(t, 16777619);
+  return (t >>> 0).toString(36);
 }
-function Fe(e, a) {
-  const t = `${a.host}::${a.title}::${e}`.toLowerCase();
-  if (!a.dom) return t;
+function dt(e, t) {
+  const a = `${t.host}::${t.title}::${e}`.toLowerCase();
+  if (!t.dom) return a;
   const n = [
-    a.dom.heading ?? "",
-    a.dom.description ?? "",
-    a.dom.contentType ?? "",
-    a.dom.excerpt ?? ""
+    t.dom.heading ?? "",
+    t.dom.description ?? "",
+    t.dom.contentType ?? "",
+    t.dom.excerpt ?? ""
   ].join("").trim().toLowerCase();
-  return n ? `${t}::d:${We(n)}` : t;
+  return n ? `${a}::d:${ut(n)}` : a;
 }
-function de(e, a, t = Date.now()) {
-  const i = e.grace[a.toLowerCase()];
-  return typeof i == "number" && i > t;
+function ve(e, t, a = Date.now()) {
+  const s = e.grace[t.toLowerCase()];
+  return typeof s == "number" && s > a;
 }
-function ue(e, a = Date.now()) {
-  return !(e.callsMade >= s.maxCallsPerSession || e.lastCallAt && a - e.lastCallAt < s.cooldownMs);
+function Ae(e, t = Date.now()) {
+  return !(e.callsMade >= i.maxCallsPerSession || e.lastCallAt && t - e.lastCallAt < i.cooldownMs);
 }
-function H(e, a = Date.now()) {
-  return e ? typeof e.callPausedAt == "number" ? !0 : e.endsAt > a : !1;
+function D(e, t = Date.now()) {
+  return e ? typeof e.callPausedAt == "number" ? !0 : e.endsAt > t : !1;
 }
-function U(e, a = Date.now()) {
-  return typeof e.pauseEndsAt == "number" && e.pauseEndsAt > a;
+function F(e, t = Date.now()) {
+  return typeof e.pauseEndsAt == "number" && e.pauseEndsAt > t;
 }
-function Je(e) {
-  const a = Math.max(0, Math.round(e / 1e3));
-  if (a < 60) return `${a}s`;
-  const t = Math.floor(a / 3600), i = Math.floor(a % 3600 / 60), n = a % 60;
-  return t > 0 ? i > 0 ? `${t}h ${i}m` : `${t}h` : n > 0 && i < 5 ? `${i}m ${n}s` : `${i}m`;
+function ft(e) {
+  const t = Math.max(0, Math.round(e / 1e3));
+  if (t < 60) return `${t}s`;
+  const a = Math.floor(t / 3600), s = Math.floor(t % 3600 / 60), n = t % 60;
+  return a > 0 ? s > 0 ? `${a}h ${s}m` : `${a}h` : n > 0 && s < 5 ? `${s}m ${n}s` : `${s}m`;
 }
-const ze = {
+const ht = {
   "en-IN": {
     earlyBadge: "Ended early",
     earlyHeadline: "Wrapped early.",
@@ -769,37 +1003,37 @@ const ze = {
     turbulentSubtitle: "కష్టమైన ప్రయాణం, కానీ టైమర్ సున్నాకి చేరింది. తదుపరి రౌండ్ మీదే!"
   }
 };
-function Ke(e) {
-  const a = Te(e.language) ? e.language : "en-IN", t = ze[a], i = e.completed !== !1, n = Math.max(0, e.callsMade || 0), l = Math.max(e.driftCount ?? 0, n), o = e.driftedHosts ?? [], c = Array.isArray(e.excuses) ? e.excuses : [], d = c.filter((P) => P.verdict === "accept").length, f = c.filter((P) => P.verdict === "reject").length, p = !!e.breakUsed, M = Math.max(6e4, (e.durationMin ?? 25) * 6e4), S = e.startedAt !== void 0 && e.endedAt >= e.startedAt ? Math.max(1e3, e.endedAt - e.startedAt) : M, h = Math.max(1e3, S - Math.max(0, e.callPausedMs ?? 0)), w = Math.min(h, Math.max(0, e.driftMs ?? 0)), C = h > 0 ? w / h : 0, L = Math.round(Math.max(0, Math.min(100, (1 - C) * 100)));
-  let b;
-  n === 0 && l === 0 ? b = "locked_in" : n >= 3 || f >= 2 || C >= 0.25 ? b = "turbulent" : n === 0 || n === 1 && f === 0 ? b = "steady" : b = "tested";
-  let I = "", k = "", m = "", v = "sky";
-  return i ? b === "locked_in" ? (v = "sea", I = t.lockedInBadge, k = t.lockedInHeadline, m = t.lockedInSubtitle) : b === "steady" ? (v = "sky", n === 0 ? (I = t.steadySelfBadge, k = t.steadySelfHeadline, m = t.steadySelfSubtitle) : (I = t.steadyCallBadge, k = t.steadyCallHeadline, m = t.steadyCallSubtitle)) : b === "tested" ? (v = "sky", I = t.testedBadge, k = t.testedHeadline, m = t.testedSubtitle) : (v = "coral", I = t.turbulentBadge, k = t.turbulentHeadline, m = t.turbulentSubtitle) : (v = b === "turbulent" ? "coral" : b === "locked_in" ? "sea" : "sky", I = t.earlyBadge, k = t.earlyHeadline, m = t.earlySubtitle(Je(h))), {
-    tier: b,
-    completed: i,
-    language: a,
-    focusPct: L,
-    elapsedMs: h,
-    plannedMs: M,
-    driftMs: w,
-    driftCount: l,
+function mt(e) {
+  const t = Ie(e.language) ? e.language : "en-IN", a = ht[t], s = e.completed !== !1, n = Math.max(0, e.callsMade || 0), o = Math.max(e.driftCount ?? 0, n), l = e.driftedHosts ?? [], r = Array.isArray(e.excuses) ? e.excuses : [], u = r.filter((U) => U.verdict === "accept").length, f = r.filter((U) => U.verdict === "reject").length, m = !!e.breakUsed, g = Math.max(6e4, (e.durationMin ?? 25) * 6e4), S = e.startedAt !== void 0 && e.endedAt >= e.startedAt ? Math.max(1e3, e.endedAt - e.startedAt) : g, w = Math.max(1e3, S - Math.max(0, e.callPausedMs ?? 0)), y = Math.min(w, Math.max(0, e.driftMs ?? 0)), C = w > 0 ? y / w : 0, x = Math.round(Math.max(0, Math.min(100, (1 - C) * 100)));
+  let p;
+  n === 0 && o === 0 ? p = "locked_in" : n >= 3 || f >= 2 || C >= 0.25 ? p = "turbulent" : n === 0 || n === 1 && f === 0 ? p = "steady" : p = "tested";
+  let v = "", A = "", h = "", N = "sky";
+  return s ? p === "locked_in" ? (N = "sea", v = a.lockedInBadge, A = a.lockedInHeadline, h = a.lockedInSubtitle) : p === "steady" ? (N = "sky", n === 0 ? (v = a.steadySelfBadge, A = a.steadySelfHeadline, h = a.steadySelfSubtitle) : (v = a.steadyCallBadge, A = a.steadyCallHeadline, h = a.steadyCallSubtitle)) : p === "tested" ? (N = "sky", v = a.testedBadge, A = a.testedHeadline, h = a.testedSubtitle) : (N = "coral", v = a.turbulentBadge, A = a.turbulentHeadline, h = a.turbulentSubtitle) : (N = p === "turbulent" ? "coral" : p === "locked_in" ? "sea" : "sky", v = a.earlyBadge, A = a.earlyHeadline, h = a.earlySubtitle(ft(w))), {
+    tier: p,
+    completed: s,
+    language: t,
+    focusPct: x,
+    elapsedMs: w,
+    plannedMs: g,
+    driftMs: y,
+    driftCount: o,
     callsMade: n,
-    acceptedCount: d,
+    acceptedCount: u,
     rejectedCount: f,
-    breakUsed: p,
-    driftedHosts: o,
-    badge: I,
-    headline: k,
-    subtitle: m,
-    theme: v
+    breakUsed: m,
+    driftedHosts: l,
+    badge: v,
+    headline: A,
+    subtitle: h,
+    theme: N
   };
 }
-async function Ye(e) {
-  const a = Date.now(), t = Math.round(Number(e.durationMin)), i = Number.isFinite(t) ? Math.min(s.sessionMaxMinutes, Math.max(s.sessionMinMinutes, t)) : s.sessionPresetMinutes[0], n = a + i * 6e4, l = {
+async function wt(e) {
+  const { auth: t } = await d(), a = Date.now(), s = Math.round(Number(e.durationMin)), n = Number.isFinite(s) ? Math.min(i.sessionMaxMinutes, Math.max(i.sessionMinMinutes, s)) : i.sessionPresetMinutes[0], o = a + n * 6e4, l = {
     task: e.task.trim(),
     startedAt: a,
-    durationMin: i,
-    endsAt: n,
+    durationMin: n,
+    endsAt: o,
     language: e.language,
     callsMade: 0,
     driftCount: 0,
@@ -807,9 +1041,11 @@ async function Ye(e) {
     driftedHosts: [],
     breakUsed: !1,
     excuses: [],
-    grace: {}
+    grace: {},
+    syncEnabled: !!(t && !t.authPaused),
+    activeCallDeviceId: null
   };
-  return await r({
+  return await c({
     session: l,
     classifyCache: {},
     suspect: null,
@@ -817,180 +1053,180 @@ async function Ye(e) {
     lastCheck: null,
     pendingCelebration: !1,
     appState: "WATCHING"
-  }), await X(), await chrome.alarms.clear(s.alarms.breakEnd), await chrome.alarms.clear(s.alarms.dwellRecheck), await chrome.alarms.clear(s.alarms.ringTimeout), await chrome.alarms.clear(s.alarms.answerTimeout), await chrome.alarms.clear(s.alarms.rejectClose), await chrome.alarms.clear(s.alarms.graceEnd), await chrome.alarms.clear(s.alarms.cooldownEnd), await chrome.alarms.create(s.alarms.sessionEnd, { when: n }), l;
+  }), await ce(), await chrome.alarms.clear(i.alarms.breakEnd), await chrome.alarms.clear(i.alarms.dwellRecheck), await chrome.alarms.clear(i.alarms.ringTimeout), await chrome.alarms.clear(i.alarms.answerTimeout), await chrome.alarms.clear(i.alarms.rejectClose), await chrome.alarms.clear(i.alarms.graceEnd), await chrome.alarms.clear(i.alarms.cooldownEnd), await chrome.alarms.create(i.alarms.sessionEnd, { when: o }), l;
 }
-let J = !1;
-function W(e, a) {
-  const t = e.driftMs ?? 0;
-  if (typeof e.driftStartedAt != "number") return t;
-  const i = Math.max(0, a - e.driftStartedAt);
-  return t + i;
+let ae = !1;
+function Z(e, t) {
+  const a = e.driftMs ?? 0;
+  if (typeof e.driftStartedAt != "number") return a;
+  const s = Math.max(0, t - e.driftStartedAt);
+  return a + s;
 }
-function Ve(e, a, t = Date.now()) {
-  const i = a.trim().toLowerCase(), n = e.driftedHosts ?? [], l = i && !n.includes(i) && n.length < 10 ? [...n, i] : n;
+function yt(e, t, a = Date.now()) {
+  const s = t.trim().toLowerCase(), n = e.driftedHosts ?? [], o = s && !n.includes(s) && n.length < 10 ? [...n, s] : n;
   return {
     ...e,
     driftCount: (e.driftCount ?? 0) + 1,
-    driftMs: W(e, t),
-    driftStartedAt: t,
-    driftedHosts: l
+    driftMs: Z(e, a),
+    driftStartedAt: a,
+    driftedHosts: o
   };
 }
-function T(e, a = Date.now()) {
+function H(e, t = Date.now()) {
   if (typeof e.driftStartedAt != "number") return e;
-  const t = {
+  const a = {
     ...e,
-    driftMs: W(e, a)
+    driftMs: Z(e, t)
   };
-  return delete t.driftStartedAt, t;
+  return delete a.driftStartedAt, a;
 }
-function Xe(e, a = Date.now()) {
+function pt(e, t = Date.now()) {
   if (typeof e.callPausedAt == "number")
     return { session: e, didPause: !1 };
-  const t = Math.max(0, e.endsAt - a);
+  const a = Math.max(0, e.endsAt - t);
   return {
     session: {
       ...e,
-      callPausedAt: a,
-      callRemainingMs: t
+      callPausedAt: t,
+      callRemainingMs: a
     },
     didPause: !0
   };
 }
-function D(e, a = Date.now()) {
+function R(e, t = Date.now()) {
   if (typeof e.callPausedAt != "number")
     return { session: e, nextEndsAt: null };
-  const t = Math.max(0, a - e.callPausedAt), i = Math.max(
+  const a = Math.max(0, t - e.callPausedAt), s = Math.max(
     1e3,
     typeof e.callRemainingMs == "number" ? e.callRemainingMs : Math.max(0, e.endsAt - e.callPausedAt)
-  ), n = a + i, l = {
+  ), n = t + s, o = {
     ...e,
     endsAt: n,
-    callPausedTotalMs: (e.callPausedTotalMs ?? 0) + t
+    callPausedTotalMs: (e.callPausedTotalMs ?? 0) + a
   };
-  return delete l.callPausedAt, delete l.callRemainingMs, { session: l, nextEndsAt: n };
+  return delete o.callPausedAt, delete o.callRemainingMs, { session: o, nextEndsAt: n };
 }
-function qe(e, a, t = Date.now()) {
-  const i = t + s.graceMs;
+function bt(e, t, a = Date.now()) {
+  const s = a + i.graceMs;
   return {
     session: {
       ...e,
       grace: {
         ...e.grace,
-        [a.toLowerCase()]: i
+        [t.toLowerCase()]: s
       }
     },
-    expiry: i
+    expiry: s
   };
 }
-function j(e, a, t = Date.now()) {
-  const i = {
-    at: t,
-    text: a.text,
-    host: a.host,
-    verdict: a.verdict,
-    ...a.reply ? { reply: a.reply.slice(0, 300) } : {}
+function J(e, t, a = Date.now()) {
+  const s = {
+    at: a,
+    text: t.text,
+    host: t.host,
+    verdict: t.verdict,
+    ...t.reply ? { reply: t.reply.slice(0, 300) } : {}
   };
   return {
     ...e,
-    excuses: [...e.excuses, i]
+    excuses: [...e.excuses, s]
   };
 }
-async function Qe(e) {
-  const { theme: a } = Ke(e), t = a === "sea" ? "#2d8f8b" : a === "coral" ? "#c94a34" : "#0075de";
-  await chrome.action.setBadgeBackgroundColor({ color: t }).catch(() => {
+async function gt(e) {
+  const { theme: t } = mt(e), a = t === "sea" ? "#2d8f8b" : t === "coral" ? "#c94a34" : "#0075de";
+  await chrome.action.setBadgeBackgroundColor({ color: a }).catch(() => {
   }), await chrome.action.setBadgeText({ text: "✓" }).catch(() => {
   });
 }
-async function X() {
+async function ce() {
   await chrome.action.setBadgeText({ text: "" }).catch(() => {
   });
 }
-async function Ze() {
-  await r({ pendingCelebration: !1 }), await X();
+async function St() {
+  await c({ pendingCelebration: !1 }), await ce();
 }
-async function N(e) {
-  if (!J) {
-    J = !0;
+async function L(e) {
+  if (!ae) {
+    ae = !0;
     try {
-      const a = await u(), t = a.session, i = !!e?.completed;
+      const t = await d(), a = t.session, s = !!e?.completed;
       let n = null;
-      if (t) {
-        const o = Date.now(), c = typeof t.callPausedAt == "number" ? Math.max(0, o - t.callPausedAt) : 0, d = (t.callPausedTotalMs ?? 0) + c, f = i ? Math.min(o, t.endsAt) : o, p = W(t, f);
+      if (a) {
+        const l = Date.now(), r = typeof a.callPausedAt == "number" ? Math.max(0, l - a.callPausedAt) : 0, u = (a.callPausedTotalMs ?? 0) + r, f = s ? Math.min(l, a.endsAt) : l, m = Z(a, f);
         n = {
-          task: t.task,
-          startedAt: t.startedAt,
-          durationMin: t.durationMin,
+          task: a.task,
+          startedAt: a.startedAt,
+          durationMin: a.durationMin,
           endedAt: f,
-          language: t.language,
-          completed: i,
-          callsMade: t.callsMade,
-          driftCount: t.driftCount ?? 0,
-          driftMs: p,
-          driftedHosts: t.driftedHosts ?? [],
-          callPausedMs: d,
-          breakUsed: t.breakUsed,
-          excuses: t.excuses
+          language: a.language,
+          completed: s,
+          callsMade: a.callsMade,
+          driftCount: a.driftCount ?? 0,
+          driftMs: m,
+          driftedHosts: a.driftedHosts ?? [],
+          callPausedMs: u,
+          breakUsed: a.breakUsed,
+          excuses: a.excuses
         };
       }
-      const l = a.activeCall?.callWindowId;
-      await r({
+      const o = t.activeCall?.callWindowId;
+      await c({
         ...n ? { lastSummary: n } : {},
         session: null,
         suspect: null,
         activeCall: null,
         classifyCache: {},
         lastCheck: null,
-        pendingCelebration: !!(n && i),
+        pendingCelebration: !!(n && s),
         appState: "IDLE"
-      }), await chrome.alarms.clearAll(), l !== void 0 && await chrome.windows.remove(l).catch(() => {
-      }), n && i ? await Qe(n) : await X();
+      }), await chrome.alarms.clearAll(), o !== void 0 && await chrome.windows.remove(o).catch(() => {
+      }), n && s ? await gt(n) : await ce();
     } finally {
-      J = !1;
+      ae = !1;
     }
   }
 }
-async function ee() {
-  const e = await u();
+async function me() {
+  const e = await d();
   if (!e.session)
     return { ok: !1, reason: "No active session" };
   if (e.session.breakUsed)
     return { ok: !1, reason: "Break already used this session" };
-  const a = Date.now(), t = a + s.breakMs, i = typeof e.session.callPausedAt == "number", n = i ? Math.max(
+  const t = Date.now(), a = t + i.breakMs, s = typeof e.session.callPausedAt == "number", n = s ? Math.max(
     1e3,
     typeof e.session.callRemainingMs == "number" ? e.session.callRemainingMs : Math.max(0, e.session.endsAt - e.session.callPausedAt)
-  ) : null, l = n !== null ? a + n : e.session.endsAt, o = i ? Math.max(0, a - e.session.callPausedAt) : 0, c = {
+  ) : null, o = n !== null ? t + n : e.session.endsAt, l = s ? Math.max(0, t - e.session.callPausedAt) : 0, r = {
     ...e.session,
-    endsAt: l,
-    callPausedTotalMs: (e.session.callPausedTotalMs ?? 0) + o,
-    driftMs: W(e.session, a),
+    endsAt: o,
+    callPausedTotalMs: (e.session.callPausedTotalMs ?? 0) + l,
+    driftMs: Z(e.session, t),
     breakUsed: !0,
-    pauseEndsAt: t
+    pauseEndsAt: a
   };
-  delete c.driftStartedAt, delete c.callPausedAt, delete c.callRemainingMs;
-  const d = e.activeCall?.callWindowId;
-  return await r({
-    session: c,
+  delete r.driftStartedAt, delete r.callPausedAt, delete r.callRemainingMs;
+  const u = e.activeCall?.callWindowId;
+  return await c({
+    session: r,
     suspect: null,
     activeCall: null,
     appState: "PAUSED"
-  }), await chrome.alarms.clear(s.alarms.dwellRecheck), await chrome.alarms.clear(s.alarms.ringTimeout), await chrome.alarms.clear(s.alarms.answerTimeout), await chrome.alarms.clear(s.alarms.rejectClose), await chrome.alarms.create(s.alarms.breakEnd, { when: t }), i && await chrome.alarms.create(s.alarms.sessionEnd, { when: l }), d !== void 0 && await chrome.windows.remove(d).catch(() => {
-  }), { ok: !0, pauseEndsAt: t };
+  }), await chrome.alarms.clear(i.alarms.dwellRecheck), await chrome.alarms.clear(i.alarms.ringTimeout), await chrome.alarms.clear(i.alarms.answerTimeout), await chrome.alarms.clear(i.alarms.rejectClose), await chrome.alarms.create(i.alarms.breakEnd, { when: a }), s && await chrome.alarms.create(i.alarms.sessionEnd, { when: o }), u !== void 0 && await chrome.windows.remove(u).catch(() => {
+  }), { ok: !0, pauseEndsAt: a };
 }
-async function fe() {
-  const e = await u();
+async function Ne() {
+  const e = await d();
   if (!e.session) {
-    await ve("IDLE");
+    await Re("IDLE");
     return;
   }
   if (typeof e.session.callPausedAt != "number" && Date.now() >= e.session.endsAt) {
-    await N({ completed: !0 });
+    await L({ completed: !0 });
     return;
   }
-  const a = { ...e.session };
-  delete a.pauseEndsAt, await r({ session: a, appState: "WATCHING" });
+  const t = { ...e.session };
+  delete t.pauseEndsAt, await c({ session: t, appState: "WATCHING" });
 }
-const et = {
+const kt = {
   RINGING: ["SPEAKING", "LISTENING", "ACCEPT", "REJECT"],
   SPEAKING: ["SPEAKING", "LISTENING", "JUDGING", "REJECT"],
   LISTENING: ["LISTENING", "JUDGING", "REJECT"],
@@ -998,13 +1234,13 @@ const et = {
   ACCEPT: [],
   REJECT: []
 };
-function tt(e, a) {
-  return et[e].includes(a);
+function It(e, t) {
+  return kt[e].includes(t);
 }
-async function _() {
-  await chrome.alarms.create(s.alarms.rejectClose, { delayInMinutes: 0.5 });
+async function G() {
+  await chrome.alarms.create(i.alarms.rejectClose, { delayInMinutes: 0.5 });
 }
-const te = {
+const we = {
   "en-IN": "No answer. Closing it.",
   "hi-IN": "कोई जवाब नहीं मिला। टैब बंद कर रहा हूँ।",
   hinglish: "कोई answer नहीं मिला। ये tab close कर रहा हूँ।",
@@ -1017,7 +1253,7 @@ const te = {
   "pa-IN": "ਕੋਈ ਜਵਾਬ ਨਹੀਂ। ਟੈਬ ਬੰਦ ਕਰ ਰਿਹਾ ਹਾਂ।",
   "ta-IN": "பதில் இல்ல. டேபை மூடுறேன்.",
   "te-IN": "సమాధానం లేదు. ట్యాబ్ క్లోజ్ చేస్తున్నా."
-}, ae = {
+}, ye = {
   "en-IN": "Time's up. Closing it.",
   "hi-IN": "जवाब देने का समय खत्म हो गया। टैब बंद कर रहा हूँ।",
   hinglish: "Answer करने का time खत्म हो गया। ये tab close कर रहा हूँ।",
@@ -1030,7 +1266,7 @@ const te = {
   "pa-IN": "ਸਮਾਂ ਖਤਮ। ਟੈਬ ਬੰਦ ਕਰ ਰਿਹਾ ਹਾਂ।",
   "ta-IN": "நேரம் முடிஞ்சது. டேபை மூடுறேன்.",
   "te-IN": "సమయం అయిపోయింది. ట్యాబ్ క్లోజ్ చేస్తున్నా."
-}, ne = {
+}, pe = {
   "en-IN": "Call closed. Closing it.",
   "hi-IN": "कॉल बंद कर दिया। टैब बंद कर रहा हूँ।",
   hinglish: "Call close कर दिया। ये tab close कर रहा हूँ।",
@@ -1043,7 +1279,7 @@ const te = {
   "pa-IN": "ਕਾਲ ਬੰਦ ਕੀਤੀ। ਟੈਬ ਬੰਦ ਕਰ ਰਿਹਾ ਹਾਂ।",
   "ta-IN": "அழைப்பு மூடப்பட்டது. டேபை மூடுறேன்.",
   "te-IN": "కాల్ క్లోజ్ చేశారు. ట్యాబ్ క్లోజ్ చేస్తున్నా."
-}, ie = {
+}, be = {
   "en-IN": "Call declined. Closing it.",
   "hi-IN": "कॉल काट दिया। टैब बंद कर रहा हूँ।",
   hinglish: "Call cut कर दिया। ये tab close कर रहा हूँ।",
@@ -1057,270 +1293,270 @@ const te = {
   "ta-IN": "அழைப்பு நிராகரிக்கப்பட்டது. டேபை மூடுறேன்.",
   "te-IN": "కాల్ కట్ చేశారు. ట్యాబ్ క్లోజ్ చేస్తున్నా."
 };
-function at() {
+function Ct() {
   return `call-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
-async function nt(e) {
-  if ($(e.tab.host)) return null;
-  const a = await u(), t = re(a.profile);
-  if (!a.session || !t || a.activeCall) return null;
-  const i = Date.now(), n = a.session.callsMade + 1, { dom: l, ...o } = e.tab, c = {
-    id: at(),
+async function vt(e) {
+  if (Q(e.tab.host)) return null;
+  const t = await d(), a = Ce(t.profile);
+  if (!t.session || !a || t.activeCall) return null;
+  const s = Date.now(), n = t.session.callsMade + 1, { dom: o, ...l } = e.tab, r = {
+    id: Ct(),
     tabId: e.tabId,
     windowId: e.windowId,
-    tab: o,
-    task: a.session.task,
-    language: a.session.language,
+    tab: l,
+    task: t.session.task,
+    language: t.session.language,
     callNumber: n,
     round: 1,
-    ringDeadlineAt: i + s.ringTimeoutMs,
+    ringDeadlineAt: s + i.ringTimeoutMs,
     phase: "RINGING"
-  }, d = a.session.callsMade, f = a.session.lastCallAt, p = T(a.session, i), { session: M, didPause: S } = Xe(
+  }, u = t.session.callsMade, f = t.session.lastCallAt, m = H(t.session, s), { session: g, didPause: S } = pt(
     {
-      ...p,
+      ...m,
       callsMade: n,
-      lastCallAt: i
+      lastCallAt: s
     },
-    i
+    s
   );
-  await r({
-    session: M,
+  await c({
+    session: g,
     suspect: null,
-    activeCall: c,
+    activeCall: r,
     appState: "RINGING"
-  }), S && await chrome.alarms.clear(s.alarms.sessionEnd), await chrome.alarms.create(s.alarms.ringTimeout, { when: c.ringDeadlineAt }), await chrome.alarms.create(s.alarms.cooldownEnd, { when: i + s.cooldownMs });
+  }), S && await chrome.alarms.clear(i.alarms.sessionEnd), await chrome.alarms.create(i.alarms.ringTimeout, { when: r.ringDeadlineAt }), await chrome.alarms.create(i.alarms.cooldownEnd, { when: s + i.cooldownMs });
   try {
-    const h = await chrome.windows.create({
+    const w = await chrome.windows.create({
       url: chrome.runtime.getURL("call.html"),
       type: "popup",
       width: 390,
       height: 680,
       focused: !0
     });
-    if (h?.id !== void 0) {
-      const w = (await u()).activeCall;
-      w && w.id === c.id && await O({ ...w, callWindowId: h.id });
+    if (w?.id !== void 0) {
+      const y = (await d()).activeCall;
+      y && y.id === r.id && await V({ ...y, callWindowId: w.id });
     }
   } catch {
-    await chrome.alarms.clear(s.alarms.ringTimeout), await chrome.alarms.clear(s.alarms.cooldownEnd);
-    const h = (await u()).session;
-    if (h) {
-      const { session: w, nextEndsAt: C } = D({
-        ...h,
-        callsMade: d,
+    await chrome.alarms.clear(i.alarms.ringTimeout), await chrome.alarms.clear(i.alarms.cooldownEnd);
+    const w = (await d()).session;
+    if (w) {
+      const { session: y, nextEndsAt: C } = R({
+        ...w,
+        callsMade: u,
         lastCallAt: f
       });
-      await r({
+      await c({
         activeCall: null,
-        session: w,
+        session: y,
         appState: "WATCHING"
-      }), C !== null && await chrome.alarms.create(s.alarms.sessionEnd, { when: C });
+      }), C !== null && await chrome.alarms.create(i.alarms.sessionEnd, { when: C });
     } else
-      await r({
+      await c({
         activeCall: null,
         appState: "WATCHING"
       });
     return null;
   }
   return (async () => {
-    const h = await ge({
-      voice: t,
-      language: a.session.language,
-      tab: o,
-      task: a.session.task,
+    const w = await Ve({
+      voice: a,
+      language: t.session.language,
+      tab: l,
+      task: t.session.task,
       callNumber: n,
-      history: a.session.excuses
+      history: t.session.excuses
     });
-    h.rateLimited && await r({ backoffUntil: Date.now() + s.backoffOn429Ms });
-    const w = (await u()).activeCall;
-    w && w.id === c.id && await O({ ...w, opening: h });
-  })(), c;
+    w.rateLimited && await c({ backoffUntil: Date.now() + i.backoffOn429Ms });
+    const y = (await d()).activeCall;
+    y && y.id === r.id && await V({ ...y, opening: w });
+  })(), r;
 }
-async function it() {
-  const e = await u(), a = e.activeCall;
-  if (!a || a.phase !== "RINGING") return;
-  const t = te[a.language] ?? te["en-IN"], i = Date.now() + s.rejectCountdownSec * 1e3, n = e.session ? j(e.session, {
+async function At() {
+  const e = await d(), t = e.activeCall;
+  if (!t || t.phase !== "RINGING") return;
+  const a = we[t.language] ?? we["en-IN"], s = Date.now() + i.rejectCountdownSec * 1e3, n = e.session ? J(e.session, {
     text: "(no answer)",
-    host: a.tab.host,
+    host: t.tab.host,
     verdict: "reject"
   }) : void 0;
-  await r({
+  await c({
     ...n ? { session: n } : {},
     activeCall: {
-      ...a,
+      ...t,
       phase: "REJECT",
       verdict: "reject",
-      reply: { text: t, audioB64: "", fallback: !0 },
-      closeAt: i
+      reply: { text: a, audioB64: "", fallback: !0 },
+      closeAt: s
     },
     appState: "CLOSING"
-  }), await _();
+  }), await G();
 }
-async function se(e) {
-  const a = await u();
-  if (!a.activeCall || e && a.activeCall.id !== e) return;
-  await chrome.alarms.clear(s.alarms.ringTimeout), await chrome.alarms.clear(s.alarms.answerTimeout), await chrome.alarms.clear(s.alarms.rejectClose);
-  let t = a.session, i = null;
-  if (t) {
-    const n = D(T(t));
-    t = n.session, i = n.nextEndsAt;
+async function ge(e) {
+  const t = await d();
+  if (!t.activeCall || e && t.activeCall.id !== e) return;
+  await chrome.alarms.clear(i.alarms.ringTimeout), await chrome.alarms.clear(i.alarms.answerTimeout), await chrome.alarms.clear(i.alarms.rejectClose);
+  let a = t.session, s = null;
+  if (a) {
+    const n = R(H(a));
+    a = n.session, s = n.nextEndsAt;
   }
-  await r({
+  await c({
     activeCall: null,
-    ...t ? { session: t } : {},
-    appState: a.session ? "WATCHING" : "IDLE"
-  }), i !== null && await chrome.alarms.create(s.alarms.sessionEnd, { when: i });
+    ...a ? { session: a } : {},
+    appState: t.session ? "WATCHING" : "IDLE"
+  }), s !== null && await chrome.alarms.create(i.alarms.sessionEnd, { when: s });
 }
-async function st() {
-  const e = await u(), a = e.activeCall;
-  if (!a || a.phase !== "LISTENING") return;
-  const t = ae[a.language] ?? ae["en-IN"], i = Date.now() + s.rejectCountdownSec * 1e3, n = e.session ? j(e.session, {
+async function Nt() {
+  const e = await d(), t = e.activeCall;
+  if (!t || t.phase !== "LISTENING") return;
+  const a = ye[t.language] ?? ye["en-IN"], s = Date.now() + i.rejectCountdownSec * 1e3, n = e.session ? J(e.session, {
     text: "(no answer)",
-    host: a.tab.host,
+    host: t.tab.host,
     verdict: "reject"
   }) : void 0;
-  await r({
+  await c({
     ...n ? { session: n } : {},
     activeCall: {
-      ...a,
+      ...t,
       phase: "REJECT",
       verdict: "reject",
-      reply: { text: t, audioB64: "", fallback: !0 },
-      closeAt: i,
+      reply: { text: a, audioB64: "", fallback: !0 },
+      closeAt: s,
       answerDeadlineAt: void 0
     },
     appState: "CLOSING"
-  }), await _();
+  }), await G();
 }
-function lt(e) {
-  return ne[e] ?? ne["en-IN"];
+function Et(e) {
+  return pe[e] ?? pe["en-IN"];
 }
-async function ot(e) {
-  const a = await u(), t = a.activeCall;
-  if (!t || t.callWindowId !== e) return;
-  if (await chrome.alarms.clear(s.alarms.ringTimeout), await chrome.alarms.clear(s.alarms.answerTimeout), t.phase === "ACCEPT" || !a.session) {
-    await chrome.alarms.clear(s.alarms.rejectClose);
-    let d = a.session, f = null;
-    if (d) {
-      const p = D(T(d));
-      d = p.session, f = p.nextEndsAt;
+async function Tt(e) {
+  const t = await d(), a = t.activeCall;
+  if (!a || a.callWindowId !== e) return;
+  if (await chrome.alarms.clear(i.alarms.ringTimeout), await chrome.alarms.clear(i.alarms.answerTimeout), a.phase === "ACCEPT" || !t.session) {
+    await chrome.alarms.clear(i.alarms.rejectClose);
+    let u = t.session, f = null;
+    if (u) {
+      const m = R(H(u));
+      u = m.session, f = m.nextEndsAt;
     }
-    await r({
+    await c({
       activeCall: null,
-      ...d ? { session: d } : {},
-      appState: a.session ? "WATCHING" : "IDLE"
-    }), f !== null && await chrome.alarms.create(s.alarms.sessionEnd, { when: f });
+      ...u ? { session: u } : {},
+      appState: t.session ? "WATCHING" : "IDLE"
+    }), f !== null && await chrome.alarms.create(i.alarms.sessionEnd, { when: f });
     return;
   }
-  const i = t.phase === "REJECT", n = i ? void 0 : j(a.session, {
+  const s = a.phase === "REJECT", n = s ? void 0 : J(t.session, {
     text: "(call closed)",
-    host: t.tab.host,
+    host: a.tab.host,
     verdict: "reject"
-  }), l = i && t.reply ? { ...t.reply, audioB64: "" } : { text: lt(t.language), audioB64: "", fallback: !0 }, o = {
-    ...t,
+  }), o = s && a.reply ? { ...a.reply, audioB64: "" } : { text: Et(a.language), audioB64: "", fallback: !0 }, l = {
+    ...a,
     phase: "REJECT",
     verdict: "reject",
-    reply: l,
-    closeAt: Date.now() + s.rejectCountdownSec * 1e3,
+    reply: o,
+    closeAt: Date.now() + i.rejectCountdownSec * 1e3,
     answerDeadlineAt: void 0,
     callWindowId: void 0
   };
-  await r({
+  await c({
     ...n ? { session: n } : {},
-    activeCall: o,
+    activeCall: l,
     appState: "CLOSING"
-  }), await _();
+  }), await G();
   try {
-    const d = await chrome.windows.create({
+    const u = await chrome.windows.create({
       url: chrome.runtime.getURL("call.html"),
       type: "popup",
       width: 390,
       height: 680,
       focused: !0
     });
-    if (d?.id !== void 0) {
-      const f = (await u()).activeCall;
-      f && f.id === t.id && await O({ ...f, callWindowId: d.id });
+    if (u?.id !== void 0) {
+      const f = (await d()).activeCall;
+      f && f.id === a.id && await V({ ...f, callWindowId: u.id });
       return;
     }
   } catch {
   }
-  const c = await u();
-  if (c.activeCall && c.activeCall.id === t.id) {
-    await chrome.alarms.clear(s.alarms.rejectClose);
-    let d = c.session, f = null;
-    if (d) {
-      const p = D(T(d));
-      d = p.session, f = p.nextEndsAt;
+  const r = await d();
+  if (r.activeCall && r.activeCall.id === a.id) {
+    await chrome.alarms.clear(i.alarms.rejectClose);
+    let u = r.session, f = null;
+    if (u) {
+      const m = R(H(u));
+      u = m.session, f = m.nextEndsAt;
     }
-    await r({
+    await c({
       activeCall: null,
-      ...d ? { session: d } : {},
-      appState: c.session ? "WATCHING" : "IDLE"
-    }), f !== null && await chrome.alarms.create(s.alarms.sessionEnd, { when: f });
+      ...u ? { session: u } : {},
+      appState: r.session ? "WATCHING" : "IDLE"
+    }), f !== null && await chrome.alarms.create(i.alarms.sessionEnd, { when: f });
   }
 }
-async function ct(e) {
-  const t = (await u()).activeCall;
-  !t || t.id !== e || t.phase !== "RINGING" || (await chrome.alarms.clear(s.alarms.ringTimeout), await r({
-    activeCall: { ...t, phase: "SPEAKING" },
+async function Mt(e) {
+  const a = (await d()).activeCall;
+  !a || a.id !== e || a.phase !== "RINGING" || (await chrome.alarms.clear(i.alarms.ringTimeout), await c({
+    activeCall: { ...a, phase: "SPEAKING" },
     appState: "LISTENING"
   }));
 }
-async function rt(e) {
-  const a = await u(), t = a.activeCall;
-  if (!t || t.id !== e || t.phase !== "RINGING") return;
-  await chrome.alarms.clear(s.alarms.ringTimeout);
-  const i = ie[t.language] ?? ie["en-IN"], n = Date.now() + s.rejectCountdownSec * 1e3, l = a.session ? j(a.session, {
+async function Lt(e) {
+  const t = await d(), a = t.activeCall;
+  if (!a || a.id !== e || a.phase !== "RINGING") return;
+  await chrome.alarms.clear(i.alarms.ringTimeout);
+  const s = be[a.language] ?? be["en-IN"], n = Date.now() + i.rejectCountdownSec * 1e3, o = t.session ? J(t.session, {
     text: "(declined)",
-    host: t.tab.host,
+    host: a.tab.host,
     verdict: "reject"
   }) : void 0;
-  await r({
-    ...l ? { session: l } : {},
+  await c({
+    ...o ? { session: o } : {},
     activeCall: {
-      ...t,
+      ...a,
       phase: "REJECT",
       verdict: "reject",
-      reply: { text: i, audioB64: "", fallback: !0 },
+      reply: { text: s, audioB64: "", fallback: !0 },
       closeAt: n
     },
     appState: "CLOSING"
-  }), await _();
+  }), await G();
 }
-const dt = 25e3;
-function ut(e) {
-  const a = e.now ?? Date.now(), t = (e.countdownSec ?? s.rejectCountdownSec) * 1e3;
-  return e.hasAudio ? { closeAt: a + dt + t } : { closeAt: a + t, replyFinishedAt: a };
+const Ht = 25e3;
+function xt(e) {
+  const t = e.now ?? Date.now(), a = (e.countdownSec ?? i.rejectCountdownSec) * 1e3;
+  return e.hasAudio ? { closeAt: t + Ht + a } : { closeAt: t + a, replyFinishedAt: t };
 }
-async function ft(e) {
-  const t = (await u()).activeCall;
-  if (!t || t.id !== e || t.phase !== "REJECT") return null;
-  if (typeof t.replyFinishedAt == "number" && typeof t.closeAt == "number")
-    return t.closeAt;
-  const i = Date.now(), n = i + s.rejectCountdownSec * 1e3;
-  return await O({
-    ...t,
-    replyFinishedAt: i,
+async function Bt(e) {
+  const a = (await d()).activeCall;
+  if (!a || a.id !== e || a.phase !== "REJECT") return null;
+  if (typeof a.replyFinishedAt == "number" && typeof a.closeAt == "number")
+    return a.closeAt;
+  const s = Date.now(), n = s + i.rejectCountdownSec * 1e3;
+  return await V({
+    ...a,
+    replyFinishedAt: s,
     closeAt: n
-  }), await _(), n;
+  }), await G(), n;
 }
-async function mt(e) {
-  const a = await u(), t = a.activeCall;
-  if (!t || t.id !== e.callId) return;
-  if (t.phase !== "JUDGING") {
+async function Dt(e) {
+  const t = await d(), a = t.activeCall;
+  if (!a || a.id !== e.callId) return;
+  if (a.phase !== "JUDGING") {
     console.warn(
-      `[echo] Ignoring stale CALL_JUDGE_RESULT for ${e.callId}: expected phase JUDGING, got ${t.phase}`
+      `[echo] Ignoring stale CALL_JUDGE_RESULT for ${e.callId}: expected phase JUDGING, got ${a.phase}`
     );
     return;
   }
-  await chrome.alarms.clear(s.alarms.answerTimeout);
-  const i = e.rateLimited ? { backoffUntil: Date.now() + s.backoffOn429Ms } : {};
+  await chrome.alarms.clear(i.alarms.answerTimeout);
+  const s = e.rateLimited ? { backoffUntil: Date.now() + i.backoffOn429Ms } : {};
   if (e.needsRepeat) {
-    await r({
-      ...i,
+    await c({
+      ...s,
       activeCall: {
-        ...t,
+        ...a,
         phase: "SPEAKING",
         emptyRetried: !0,
         needsRepeat: !0,
@@ -1331,11 +1567,11 @@ async function mt(e) {
     });
     return;
   }
-  if (e.verdict === "probe" && t.round === 1) {
-    await r({
-      ...i,
+  if (e.verdict === "probe" && a.round === 1) {
+    await c({
+      ...s,
       activeCall: {
-        ...t,
+        ...a,
         phase: "SPEAKING",
         round: 2,
         needsRepeat: !1,
@@ -1351,19 +1587,19 @@ async function mt(e) {
     });
     return;
   }
-  const n = e.verdict === "accept" ? "accept" : "reject", l = a.session ? j(a.session, {
+  const n = e.verdict === "accept" ? "accept" : "reject", o = t.session ? J(t.session, {
     text: e.transcript || "(empty excuse)",
-    host: t.tab.host,
+    host: a.tab.host,
     verdict: n,
     reply: e.reply.text
   }) : void 0;
   if (n === "accept") {
-    const o = l ? qe(l, t.tab.host) : void 0;
-    await r({
-      ...i,
-      ...o ? { session: o.session } : {},
+    const l = o ? bt(o, a.tab.host) : void 0;
+    await c({
+      ...s,
+      ...l ? { session: l.session } : {},
       activeCall: {
-        ...t,
+        ...a,
         phase: "ACCEPT",
         verdict: "accept",
         repeated: !1,
@@ -1374,16 +1610,16 @@ async function mt(e) {
         answerDeadlineAt: void 0
       },
       appState: "GRACE"
-    }), o && await chrome.alarms.create(s.alarms.graceEnd, { when: o.expiry });
+    }), l && await chrome.alarms.create(i.alarms.graceEnd, { when: l.expiry });
   } else {
-    const { closeAt: o, replyFinishedAt: c } = ut({
+    const { closeAt: l, replyFinishedAt: r } = xt({
       hasAudio: !!e.reply.audioB64
     });
-    await r({
-      ...i,
-      ...l ? { session: l } : {},
+    await c({
+      ...s,
+      ...o ? { session: o } : {},
       activeCall: {
-        ...t,
+        ...a,
         phase: "REJECT",
         verdict: "reject",
         repeated: e.repeated,
@@ -1392,344 +1628,532 @@ async function mt(e) {
         reply: e.reply,
         analysis: e.analysis,
         answerDeadlineAt: void 0,
-        closeAt: o,
-        replyFinishedAt: c
+        closeAt: l,
+        replyFinishedAt: r
       },
       appState: "CLOSING"
-    }), await _();
+    }), await G();
   }
 }
-async function ht(e) {
-  const a = await u(), t = a.activeCall;
-  if (!t || t.id !== e || t.phase !== "ACCEPT") return;
-  const i = t.callWindowId;
-  await chrome.alarms.clear(s.alarms.answerTimeout), await chrome.alarms.clear(s.alarms.rejectClose);
-  let n = a.session, l = null;
+async function Pt(e) {
+  const t = await d(), a = t.activeCall;
+  if (!a || a.id !== e || a.phase !== "ACCEPT") return;
+  const s = a.callWindowId;
+  await chrome.alarms.clear(i.alarms.answerTimeout), await chrome.alarms.clear(i.alarms.rejectClose);
+  let n = t.session, o = null;
   if (n) {
-    const o = D(T(n));
-    n = o.session, l = o.nextEndsAt;
+    const l = R(H(n));
+    n = l.session, o = l.nextEndsAt;
   }
-  await r({
+  await c({
     activeCall: null,
     ...n ? { session: n } : {},
-    appState: a.session ? "WATCHING" : "IDLE"
-  }), l !== null && await chrome.alarms.create(s.alarms.sessionEnd, { when: l }), i !== void 0 && await chrome.windows.remove(i).catch(() => {
+    appState: t.session ? "WATCHING" : "IDLE"
+  }), o !== null && await chrome.alarms.create(i.alarms.sessionEnd, { when: o }), s !== void 0 && await chrome.windows.remove(s).catch(() => {
   });
 }
-async function q(e) {
-  const a = await u(), t = a.activeCall;
-  if (!t || t.id !== e || t.phase !== "REJECT") return;
-  const i = t.callWindowId;
-  await chrome.alarms.clear(s.alarms.answerTimeout), await chrome.alarms.clear(s.alarms.rejectClose);
-  let n = a.session, l = null;
+async function ue(e) {
+  const t = await d(), a = t.activeCall;
+  if (!a || a.id !== e || a.phase !== "REJECT") return;
+  const s = a.callWindowId;
+  await chrome.alarms.clear(i.alarms.answerTimeout), await chrome.alarms.clear(i.alarms.rejectClose);
+  let n = t.session, o = null;
   if (n) {
-    const d = D(T(n));
-    n = d.session, l = d.nextEndsAt;
+    const u = R(H(n));
+    n = u.session, o = u.nextEndsAt;
   }
-  await r({
+  await c({
     activeCall: null,
     ...n ? { session: n } : {},
-    appState: a.session ? "WATCHING" : "IDLE"
-  }), l !== null && await chrome.alarms.create(s.alarms.sessionEnd, { when: l });
-  const o = await chrome.tabs.get(t.tabId).catch(() => null);
-  !$(t.tab.host) && o !== null && V(o) ? await chrome.tabs.remove(t.tabId).catch(() => {
-  }) : o !== null && console.info(
-    `[echo] Skipping tab close for protected/allowlisted tab ${t.tabId}`
-  ), i !== void 0 && await chrome.windows.remove(i).catch(() => {
+    appState: t.session ? "WATCHING" : "IDLE"
+  }), o !== null && await chrome.alarms.create(i.alarms.sessionEnd, { when: o });
+  const l = await chrome.tabs.get(a.tabId).catch(() => null);
+  !Q(a.tab.host) && l !== null && re(l) ? await chrome.tabs.remove(a.tabId).catch(() => {
+  }) : l !== null && console.info(
+    `[echo] Skipping tab close for protected/allowlisted tab ${a.tabId}`
+  ), s !== void 0 && await chrome.windows.remove(s).catch(() => {
   });
 }
-const wt = /^data:image\/(png|jpe?g|webp|gif|x-icon|vnd\.microsoft\.icon|bmp|avif);/i;
-function bt(e) {
+const _t = /^data:image\/(png|jpe?g|webp|gif|x-icon|vnd\.microsoft\.icon|bmp|avif);/i;
+function Rt(e) {
   if (typeof e != "string") return;
-  const a = e.trim();
-  if (/^https:\/\//i.test(a) || wt.test(a)) return a;
+  const t = e.trim();
+  if (/^https:\/\//i.test(t) || _t.test(t)) return t;
 }
-let x, A;
-function G() {
-  x && (clearTimeout(x), x = void 0), A && (clearTimeout(A), A = void 0);
+let _, E, M = 0;
+async function ne(e = {}) {
+  const t = M, a = await d(), s = a.auth;
+  if (!s)
+    return await c({ syncStatus: "local" }), { ok: !1, reason: "Not signed in." };
+  if (s.authPaused)
+    return await c({ syncStatus: "authPaused" }), { ok: !1, reason: "Session expired — sign in again." };
+  const n = await K();
+  if (t !== M) return { ok: !1, reason: "Account changed." };
+  await c({ syncStatus: "syncing" });
+  try {
+    const o = await ze(
+      e.forceFull ? {} : {
+        sinceRev: a.syncMeta.revision,
+        sinceSettingsRev: a.syncMeta.settingsRevision
+      }
+    );
+    if (t !== M) return { ok: !1, reason: "Account changed." };
+    const l = await d();
+    if (!l.auth || l.auth.user.id !== s.user.id)
+      return { ok: !1, reason: "Account changed." };
+    const r = {
+      ...l.syncMeta,
+      deviceId: n,
+      revision: Math.max(l.syncMeta.revision, o.revision),
+      settingsRevision: Math.max(l.syncMeta.settingsRevision, o.settingsRevision),
+      serverHasActiveSession: o.unchanged === !0 ? l.syncMeta.serverHasActiveSession : !!o.activeSession
+    };
+    delete r.lastSyncMessage;
+    const u = {
+      syncMeta: r,
+      syncStatus: "synced"
+    };
+    if (o.unchanged !== !0 && o.settings) {
+      const f = o.settings.languageMode;
+      Ie(f) && l.profile.language !== f && (u.profile = { ...l.profile, language: f });
+    }
+    return await c(u), { ok: !0 };
+  } catch (o) {
+    if (t !== M) return { ok: !1, reason: "Account changed." };
+    const l = await d();
+    if (!l.auth || l.auth.user.id !== s.user.id)
+      return { ok: !1, reason: "Account changed." };
+    const r = o instanceof b && o.status === 401, u = o instanceof Error ? o.message : r ? "Session expired — sign in again." : "Offline — changes stay local.", f = r ? { ...l.auth, authPaused: !0 } : l.auth;
+    return await c({
+      auth: f,
+      syncStatus: r ? "authPaused" : "offline",
+      syncMeta: {
+        ...l.syncMeta,
+        deviceId: n,
+        lastSyncMessage: u
+      }
+    }), { ok: !1, reason: u };
+  }
 }
-async function me() {
-  const e = await u();
+function $() {
+  _ && (clearTimeout(_), _ = void 0), E && (clearTimeout(E), E = void 0);
+}
+async function Ee() {
+  const e = await d();
   if (e.activeCall)
     if (e.activeCall.phase === "REJECT" && typeof e.activeCall.closeAt == "number" && Date.now() >= e.activeCall.closeAt)
-      await q(e.activeCall.id);
+      await ue(e.activeCall.id);
     else {
-      const t = e.activeCall.callWindowId;
-      t !== void 0 ? await chrome.windows.get(t).catch(() => null) || await se(e.activeCall.id) : Date.now() > e.activeCall.ringDeadlineAt + 6e4 && await se(e.activeCall.id);
+      const a = e.activeCall.callWindowId;
+      a !== void 0 ? await chrome.windows.get(a).catch(() => null) || await ge(e.activeCall.id) : Date.now() > e.activeCall.ringDeadlineAt + 6e4 && await ge(e.activeCall.id);
     }
-  const a = await u();
-  a.session && (typeof a.session.pauseEndsAt == "number" && Date.now() >= a.session.pauseEndsAt ? await fe() : H(a.session) || await N({ completed: !0 }));
+  const t = await d();
+  t.session && (typeof t.session.pauseEndsAt == "number" && Date.now() >= t.session.pauseEndsAt ? await Ne() : D(t.session) || await L({ completed: !0 }));
 }
-async function y() {
-  A && (clearTimeout(A), A = void 0), await chrome.alarms.clear(s.alarms.dwellRecheck);
-  const e = await u(), a = {};
-  e.suspect && (a.suspect = null, e.session && (a.session = T(e.session))), e.appState === "SUSPECT" && e.session && (a.appState = "WATCHING"), Object.keys(a).length > 0 && await r(a);
+async function k() {
+  E && (clearTimeout(E), E = void 0), await chrome.alarms.clear(i.alarms.dwellRecheck);
+  const e = await d(), t = {};
+  e.suspect && (t.suspect = null, e.session && (t.session = H(e.session))), e.appState === "SUSPECT" && e.session && (t.appState = "WATCHING"), Object.keys(t).length > 0 && await c(t);
 }
-function pt(e) {
+function Gt(e) {
   if (!e || typeof e != "object" || Array.isArray(e)) return;
-  const a = e, t = {};
-  return typeof a.heading == "string" && a.heading.trim() && (t.heading = a.heading.trim().slice(0, 160)), typeof a.description == "string" && a.description.trim() && (t.description = a.description.trim().slice(0, 220)), typeof a.excerpt == "string" && a.excerpt.trim() && (t.excerpt = a.excerpt.trim().slice(0, 360)), typeof a.contentType == "string" && a.contentType.trim() && (t.contentType = a.contentType.trim().slice(0, 40)), Object.keys(t).length > 0 ? t : void 0;
+  const t = e, a = {};
+  return typeof t.heading == "string" && t.heading.trim() && (a.heading = t.heading.trim().slice(0, 160)), typeof t.description == "string" && t.description.trim() && (a.description = t.description.trim().slice(0, 220)), typeof t.excerpt == "string" && t.excerpt.trim() && (a.excerpt = t.excerpt.trim().slice(0, 360)), typeof t.contentType == "string" && t.contentType.trim() && (a.contentType = t.contentType.trim().slice(0, 40)), Object.keys(a).length > 0 ? a : void 0;
 }
-function le(e) {
+function Se(e) {
   if (!("dom" in e)) return e;
-  const { dom: a, ...t } = e;
-  return t;
+  const { dom: t, ...a } = e;
+  return a;
 }
-async function yt(e) {
-  const a = Y(e.url);
-  if (!a) return null;
+async function Ut(e) {
+  const t = le(e.url);
+  if (!t) return null;
   try {
-    const t = await chrome.tabs.sendMessage(e.id, { type: "ECHO_GET_CONTEXT" });
-    if (t && typeof t.host == "string") {
-      const i = pt(t.dom), n = {
-        host: t.host || a,
-        title: (t.title || e.title || "").slice(0, 300)
+    const a = await chrome.tabs.sendMessage(e.id, { type: "ECHO_GET_CONTEXT" });
+    if (a && typeof a.host == "string") {
+      const s = Gt(a.dom), n = {
+        host: a.host || t,
+        title: (a.title || e.title || "").slice(0, 300)
       };
-      return typeof t.channel == "string" && t.channel.trim() && (n.channel = t.channel.trim().slice(0, 120)), i && (n.dom = i), n;
+      return typeof a.channel == "string" && a.channel.trim() && (n.channel = a.channel.trim().slice(0, 120)), s && (n.dom = s), n;
     }
   } catch {
   }
   return {
-    host: a,
+    host: t,
     title: (e.title || "").slice(0, 300)
   };
 }
-async function z() {
-  const e = await u(), a = e.suspect;
-  if (!a || !H(e.session) || U(e.session) || e.activeCall || !K(e.profile) || Date.now() - a.since < s.dwellMs - 200) return;
-  const [t] = await chrome.tabs.query({ active: !0, lastFocusedWindow: !0 });
-  if (!t || t.id !== a.tabId || !V(t)) {
-    await y();
-    return;
-  }
-  const i = await chrome.windows.get(t.windowId).catch(() => null);
-  if (!i || !i.focused) {
-    await y();
-    return;
-  }
-  if (de(e.session, a.tab.host)) {
-    await y();
-    return;
-  }
-  if (!ue(e.session)) {
-    await y();
-    return;
-  }
-  await nt(a);
-}
-async function gt() {
-  const e = await u();
-  if (!e.session) return;
-  if (!H(e.session)) {
-    await N({ completed: !0 });
-    return;
-  }
-  if (U(e.session) || e.activeCall || Date.now() < e.backoffUntil || !K(e.profile)) return;
+async function se() {
+  const e = await d(), t = e.suspect;
+  if (!t || !D(e.session) || F(e.session) || e.activeCall || !oe(e.profile) || Date.now() - t.since < i.dwellMs - 200) return;
   const [a] = await chrome.tabs.query({ active: !0, lastFocusedWindow: !0 });
-  if (!V(a)) {
-    await y();
+  if (!a || a.id !== t.tabId || !re(a)) {
+    await k();
     return;
   }
-  const t = await chrome.windows.get(a.windowId).catch(() => null);
-  if (!t || !t.focused) {
-    await y();
+  const s = await chrome.windows.get(a.windowId).catch(() => null);
+  if (!s || !s.focused) {
+    await k();
     return;
   }
-  const i = Y(a.url);
-  if (!i || de(e.session, i)) {
-    await y();
+  if (ve(e.session, t.tab.host)) {
+    await k();
     return;
   }
-  const n = await yt(a);
-  if (!n || $(n.host)) {
-    await y();
+  if (!Ae(e.session)) {
+    await k();
     return;
   }
-  const l = Fe(e.session.task, n);
-  let o = e.classifyCache[l]?.label, c = e.classifyCache[l]?.pDrift ?? 0, d = !1;
-  if (o)
-    console.info(`[echo] host=${n.host} label=${o} pDrift=${c.toFixed(2)} (cached)`);
+  await vt(t);
+}
+async function Ot() {
+  const e = await d();
+  if (!e.session) return;
+  if (!D(e.session)) {
+    await L({ completed: !0 });
+    return;
+  }
+  if (F(e.session) || e.activeCall || Date.now() < e.backoffUntil || !oe(e.profile)) return;
+  const [t] = await chrome.tabs.query({ active: !0, lastFocusedWindow: !0 });
+  if (!re(t)) {
+    await k();
+    return;
+  }
+  const a = await chrome.windows.get(t.windowId).catch(() => null);
+  if (!a || !a.focused) {
+    await k();
+    return;
+  }
+  const s = le(t.url);
+  if (!s || ve(e.session, s)) {
+    await k();
+    return;
+  }
+  const n = await Ut(t);
+  if (!n || Q(n.host)) {
+    await k();
+    return;
+  }
+  const o = dt(e.session.task, n);
+  let l = e.classifyCache[o]?.label, r = e.classifyCache[o]?.pDrift ?? 0, u = !1;
+  if (l)
+    console.info(`[echo] host=${n.host} label=${l} pDrift=${r.toFixed(2)} (cached)`);
   else {
-    const E = await ye({
+    const T = await Ke({
       task: e.session.task,
       tab: n
     });
-    if (E.rateLimited) {
-      await r({ backoffUntil: Date.now() + s.backoffOn429Ms });
+    if (T.rateLimited) {
+      await c({ backoffUntil: Date.now() + i.backoffOn429Ms });
       return;
     }
-    const B = await u();
-    if (!B.session || B.session.startedAt !== e.session.startedAt || !H(B.session) || U(B.session) || B.activeCall)
+    const B = await d();
+    if (!B.session || B.session.startedAt !== e.session.startedAt || !D(B.session) || F(B.session) || B.activeCall)
       return;
-    o = E.label, c = E.pDrift, d = !!E.fallback, E.fallback || await Ee({
+    l = T.label, r = T.pDrift, u = !!T.fallback, T.fallback || await Ue({
       ...B.classifyCache,
-      [l]: { label: o, pDrift: c, at: Date.now() }
+      [o]: { label: l, pDrift: r, at: Date.now() }
     }), console.info(
-      `[echo] host=${n.host} label=${o} pDrift=${c.toFixed(2)} source=${E.source ?? "prism"}${E.verified ? " verified=true" : ""}${E.fallback ? " (fallback)" : ""}`
+      `[echo] host=${n.host} label=${l} pDrift=${r.toFixed(2)} source=${T.source ?? "prism"}${T.verified ? " verified=true" : ""}${T.fallback ? " (fallback)" : ""}`
     );
   }
-  const f = await u();
-  if (!f.session || f.session.startedAt !== e.session.startedAt || !H(f.session) || U(f.session) || f.activeCall)
+  const f = await d();
+  if (!f.session || f.session.startedAt !== e.session.startedAt || !D(f.session) || F(f.session) || f.activeCall)
     return;
-  const p = f.session?.lastCallAt !== void 0 && Date.now() - f.session.lastCallAt < s.cooldownMs, M = (f.session?.callsMade ?? 0) >= s.maxCallsPerSession;
+  const m = f.session?.lastCallAt !== void 0 && Date.now() - f.session.lastCallAt < i.cooldownMs, g = (f.session?.callsMade ?? 0) >= i.maxCallsPerSession;
   let S;
-  d ? S = "AI offline — failing open" : o === "drifting" && (M ? S = "Max calls reached" : p ? S = "Cooldown active" : S = "Calling in 20s");
-  const h = bt(a.favIconUrl), w = n.title ? n.title.slice(0, 80) : void 0, C = Date.now(), L = f.lastCheck?.history ?? [], b = L[L.length - 1], I = b && b.host === n.host && Math.abs(b.p - c) < 5e-3 && C - b.at < 2e3, k = d || I ? L : [
-    ...L.slice(-23),
+  u ? S = "AI offline — failing open" : l === "drifting" && (g ? S = "Max calls reached" : m ? S = "Cooldown active" : S = "Calling in 20s");
+  const w = Rt(t.favIconUrl), y = n.title ? n.title.slice(0, 80) : void 0, C = Date.now(), x = f.lastCheck?.history ?? [], p = x[x.length - 1], v = p && p.host === n.host && Math.abs(p.p - r) < 5e-3 && C - p.at < 2e3, A = u || v ? x : [
+    ...x.slice(-23),
     {
-      p: c,
-      label: o,
+      p: r,
+      label: l,
       host: n.host,
-      title: w,
-      favIconUrl: h,
+      title: y,
+      favIconUrl: w,
       at: C
     }
   ];
-  if (await r({
+  if (await c({
     lastCheck: {
       host: n.host,
-      title: w,
-      favIconUrl: h,
-      label: o,
-      pDrift: c,
+      title: y,
+      favIconUrl: w,
+      label: l,
+      pDrift: r,
       at: C,
       note: S,
-      fallback: d || void 0,
-      history: k
+      fallback: u || void 0,
+      history: A
     }
-  }), o !== "drifting") {
-    await y();
+  }), l !== "drifting") {
+    await k();
     return;
   }
-  const m = await u();
-  if (m.activeCall || !H(m.session) || U(m.session))
+  const h = await d();
+  if (h.activeCall || !D(h.session) || F(h.session))
     return;
-  if (!ue(m.session)) {
-    await y();
-    return;
-  }
-  if (m.suspect && m.suspect.tabId === a.id && m.suspect.tab.host === n.host) {
-    (m.suspect.tab.title !== n.title || m.suspect.tab.channel !== n.channel || Math.abs(m.suspect.pDrift - c) >= 0.01) && await Ae({
-      ...m.suspect,
-      tab: le(n),
-      pDrift: c
-    }), Date.now() - m.suspect.since >= s.dwellMs && await z();
+  if (!Ae(h.session)) {
+    await k();
     return;
   }
-  const v = Date.now(), P = {
-    tabId: a.id,
-    windowId: a.windowId,
-    tab: le(n),
-    since: v,
-    pDrift: c
+  if (h.suspect && h.suspect.tabId === t.id && h.suspect.tab.host === n.host) {
+    (h.suspect.tab.title !== n.title || h.suspect.tab.channel !== n.channel || Math.abs(h.suspect.pDrift - r) >= 0.01) && await Ge({
+      ...h.suspect,
+      tab: Se(n),
+      pDrift: r
+    }), Date.now() - h.suspect.since >= i.dwellMs && await se();
+    return;
+  }
+  const N = Date.now(), U = {
+    tabId: t.id,
+    windowId: t.windowId,
+    tab: Se(n),
+    since: N,
+    pDrift: r
   };
-  await r({
-    ...m.session ? { session: Ve(m.session, n.host, v) } : {},
-    suspect: P,
+  await c({
+    ...h.session ? { session: yt(h.session, n.host, N) } : {},
+    suspect: U,
     appState: "SUSPECT"
-  }), A && clearTimeout(A), A = setTimeout(() => {
-    z();
-  }, s.dwellMs), await chrome.alarms.create(s.alarms.dwellRecheck, { delayInMinutes: 0.5 });
+  }), E && clearTimeout(E), E = setTimeout(() => {
+    se();
+  }, i.dwellMs), await chrome.alarms.create(i.alarms.dwellRecheck, { delayInMinutes: 0.5 });
 }
-function g() {
-  x && clearTimeout(x), x = setTimeout(() => {
-    gt();
-  }, s.debounceMs);
+function I() {
+  _ && clearTimeout(_), _ = setTimeout(() => {
+    Ot();
+  }, i.debounceMs);
 }
-function Q() {
+function de() {
   chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: !0 }).catch(() => {
   });
 }
-Q();
-chrome.runtime.onInstalled.addListener(Q);
+de();
+chrome.runtime.onInstalled.addListener((e) => {
+  de(), e.reason === "install" && (async () => {
+    const { auth: t } = await d();
+    t || await chrome.tabs.create({ url: chrome.runtime.getURL("auth.html?mode=signup") });
+  })();
+});
 chrome.runtime.onStartup.addListener(() => {
-  Q(), me();
+  de(), Ee();
 });
 chrome.tabs.onActivated.addListener(() => {
-  g();
+  I();
 });
-chrome.tabs.onUpdated.addListener((e, a, t) => {
-  t.active && (a.title !== void 0 || a.url !== void 0 || a.status === "complete") && g();
+chrome.tabs.onUpdated.addListener((e, t, a) => {
+  a.active && (t.title !== void 0 || t.url !== void 0 || t.status === "complete") && I();
 });
 chrome.windows.onFocusChanged.addListener((e) => {
   if (e === chrome.windows.WINDOW_ID_NONE) {
-    y();
+    k();
     return;
   }
-  g();
+  I();
 });
 chrome.windows.onRemoved.addListener((e) => {
-  ot(e).then(() => g());
+  Tt(e).then(() => I());
 });
 chrome.alarms.onAlarm.addListener((e) => {
-  e.name === s.alarms.sessionEnd ? N({ completed: !0 }) : e.name === s.alarms.breakEnd ? fe().then(() => g()) : e.name === s.alarms.dwellRecheck ? z() : e.name === s.alarms.ringTimeout ? it() : e.name === s.alarms.answerTimeout ? st() : e.name === s.alarms.rejectClose ? (async () => {
-    const t = (await u()).activeCall;
-    !t || t.phase !== "REJECT" || typeof t.closeAt != "number" || (Date.now() >= t.closeAt ? (await q(t.id), g()) : await chrome.alarms.create(s.alarms.rejectClose, { delayInMinutes: 0.5 }));
-  })() : (e.name === s.alarms.graceEnd || e.name === s.alarms.cooldownEnd) && g();
+  e.name === i.alarms.sessionEnd ? L({ completed: !0 }) : e.name === i.alarms.breakEnd ? Ne().then(() => I()) : e.name === i.alarms.dwellRecheck ? se() : e.name === i.alarms.ringTimeout ? At() : e.name === i.alarms.answerTimeout ? Nt() : e.name === i.alarms.rejectClose ? (async () => {
+    const a = (await d()).activeCall;
+    !a || a.phase !== "REJECT" || typeof a.closeAt != "number" || (Date.now() >= a.closeAt ? (await ue(a.id), I()) : await chrome.alarms.create(i.alarms.rejectClose, { delayInMinutes: 0.5 }));
+  })() : (e.name === i.alarms.graceEnd || e.name === i.alarms.cooldownEnd) && I();
 });
-chrome.runtime.onMessage.addListener((e, a, t) => ((async () => {
+chrome.runtime.onMessage.addListener((e, t, a) => ((async () => {
   switch (e.type) {
     case "GET_STATE": {
-      await me(), t(await ke());
+      await Ee(), a(await _e());
+      return;
+    }
+    case "AUTH_SIGNUP": {
+      if ((await d()).session) {
+        a({
+          ok: !1,
+          reason: "End the active session before creating or switching accounts."
+        });
+        return;
+      }
+      try {
+        const n = await Fe({
+          email: e.email,
+          password: e.password,
+          displayName: e.displayName
+        });
+        if (n.needsEmailConfirmation) {
+          a({
+            ok: !0,
+            needsEmailConfirmation: !0,
+            user: n.user,
+            message: n.message
+          });
+          return;
+        }
+        M += 1;
+        const o = await K(), l = {
+          token: n.token,
+          ...n.refreshToken ? { refreshToken: n.refreshToken } : {},
+          user: n.user,
+          authPaused: !1
+        };
+        await c({
+          auth: l,
+          syncStatus: "syncing",
+          syncMeta: {
+            deviceId: o,
+            revision: 0,
+            settingsRevision: 0,
+            serverHasActiveSession: !1
+          }
+        }), await ne({ forceFull: !0 }), a({ ok: !0, needsEmailConfirmation: !1, user: n.user });
+      } catch (n) {
+        const o = n instanceof b ? n.status : 0, l = n instanceof b ? n.code : void 0, r = n instanceof Error ? n.message : "Could not create account.";
+        a({ ok: !1, status: o, code: l, reason: r });
+      }
+      return;
+    }
+    case "AUTH_LOGIN": {
+      const s = await d();
+      if (s.session) {
+        a({
+          ok: !1,
+          reason: "End the active session before signing in or switching accounts."
+        });
+        return;
+      }
+      try {
+        const n = await We({
+          email: e.email,
+          password: e.password
+        });
+        M += 1;
+        const o = await K(), l = {
+          token: n.token,
+          ...n.refreshToken ? { refreshToken: n.refreshToken } : {},
+          user: n.user,
+          authPaused: !1
+        }, r = s.auth?.user.id === n.user.id;
+        await c({
+          auth: l,
+          syncStatus: "syncing",
+          syncMeta: {
+            deviceId: o,
+            revision: r ? s.syncMeta.revision : 0,
+            settingsRevision: r ? s.syncMeta.settingsRevision : 0,
+            serverHasActiveSession: !1
+          }
+        }), await ne({ forceFull: !0 }), a({ ok: !0, user: n.user });
+      } catch (n) {
+        const o = n instanceof b ? n.status : 0, l = n instanceof b ? n.code : void 0, r = n instanceof Error ? n.message : "Could not sign in.";
+        a({ ok: !1, status: o, code: l, reason: r });
+      }
+      return;
+    }
+    case "AUTH_LOGOUT": {
+      const s = await d();
+      if (s.session) {
+        a({
+          ok: !1,
+          reason: "End the active session before signing out."
+        });
+        return;
+      }
+      const n = s.auth?.token;
+      M += 1;
+      const o = await K();
+      await c({
+        auth: null,
+        syncStatus: "local",
+        syncMeta: {
+          deviceId: o,
+          revision: 0,
+          settingsRevision: 0,
+          serverHasActiveSession: !1
+        }
+      }), n && await Je(n).catch(() => {
+      }), a({ ok: !0 });
+      return;
+    }
+    case "SYNC_NOW": {
+      const s = await ne({ forceFull: !0 });
+      a(s);
+      return;
+    }
+    case "AUTH_CLEAR_MESSAGES": {
+      const s = await d();
+      if (s.syncMeta.lastSyncMessage) {
+        const n = { ...s.syncMeta };
+        delete n.lastSyncMessage, await c({ syncMeta: n });
+      }
+      a({ ok: !0 });
       return;
     }
     case "START_SESSION": {
-      G();
-      const i = await Ye({
+      if (!(await d()).auth) {
+        a({
+          ok: !1,
+          reason: "Please sign up or sign in to use Echo."
+        });
+        return;
+      }
+      $();
+      const n = await wt({
         task: e.task,
         durationMin: e.durationMin,
         language: e.language
       });
-      g(), t({ ok: !0, session: i });
+      I(), a({ ok: !0, session: n });
       return;
     }
     case "END_SESSION": {
-      G(), await N(), t({ ok: !0 });
+      $(), await L(), a({ ok: !0 });
       return;
     }
     case "TAKE_BREAK": {
-      G();
-      const i = await ee();
-      t(i);
+      $();
+      const s = await me();
+      a(s);
       return;
     }
     case "CALL_ANSWERED": {
-      await ct(e.callId), t({ ok: !0 });
+      await Mt(e.callId), a({ ok: !0 });
       return;
     }
     case "CALL_DECLINED": {
-      await rt(e.callId), t({ ok: !0 });
+      await Lt(e.callId), a({ ok: !0 });
       return;
     }
     case "CALL_BREAK": {
-      const i = await ee();
-      t(i);
+      const s = await me();
+      a(s);
       return;
     }
     case "CALL_PHASE": {
-      const n = (await u()).activeCall;
+      const n = (await d()).activeCall;
       if (n && n.id === e.callId) {
-        if (!(n.phase === "SPEAKING" && e.phase === "LISTENING" || (n.phase === "SPEAKING" || n.phase === "LISTENING") && e.phase === "JUDGING") || !tt(n.phase, e.phase)) {
+        if (!(n.phase === "SPEAKING" && e.phase === "LISTENING" || (n.phase === "SPEAKING" || n.phase === "LISTENING") && e.phase === "JUDGING") || !It(n.phase, e.phase)) {
           console.warn(
             `[echo] Ignoring invalid CALL_PHASE transition ${n.phase} -> ${e.phase} for ${n.id}`
-          ), t({ ok: !1, error: "Invalid phase transition" });
+          ), a({ ok: !1, error: "Invalid phase transition" });
           return;
         }
         if (e.phase === "LISTENING") {
-          const o = Date.now() + s.answerTimeoutMs;
-          await chrome.alarms.create(s.alarms.answerTimeout, { when: o }), await r({
-            activeCall: { ...n, phase: e.phase, answerDeadlineAt: o }
+          const l = Date.now() + i.answerTimeoutMs;
+          await chrome.alarms.create(i.alarms.answerTimeout, { when: l }), await c({
+            activeCall: { ...n, phase: e.phase, answerDeadlineAt: l }
           });
         } else
-          await chrome.alarms.clear(s.alarms.answerTimeout), await r({
+          await chrome.alarms.clear(i.alarms.answerTimeout), await c({
             activeCall: { ...n, phase: e.phase, answerDeadlineAt: void 0 }
           });
       }
-      t({ ok: !0 });
+      a({ ok: !0 });
       return;
     }
     case "CALL_JUDGE_RESULT": {
-      await mt({
+      await Dt({
         callId: e.callId,
         transcript: e.transcript,
         verdict: e.verdict,
@@ -1738,45 +2162,45 @@ chrome.runtime.onMessage.addListener((e, a, t) => ((async () => {
         rateLimited: e.rateLimited,
         reply: e.reply,
         analysis: e.analysis
-      }), t({ ok: !0 });
+      }), a({ ok: !0 });
       return;
     }
     case "CALL_REPLY_FINISHED": {
-      const i = await ft(e.callId);
-      t({ ok: !0, closeAt: i });
+      const s = await Bt(e.callId);
+      a({ ok: !0, closeAt: s });
       return;
     }
     case "CALL_FINISH_ACCEPT": {
-      await ht(e.callId), g(), t({ ok: !0 });
+      await Pt(e.callId), I(), a({ ok: !0 });
       return;
     }
     case "CALL_EXECUTE_REJECT": {
-      await q(e.callId), g(), t({ ok: !0 });
+      await ue(e.callId), I(), a({ ok: !0 });
       return;
     }
     case "DISMISS_CELEBRATION": {
-      await Ze(), t({ ok: !0 });
+      await St(), a({ ok: !0 });
       return;
     }
     case "VOICE_DELETED": {
       if (e.onlyClone) {
-        const n = { ...(await u()).profile };
-        delete n.voiceId, delete n.consentAt, delete n.pendingDeleteVoiceId, await F(n), K(n) || (G(), await N());
+        const n = { ...(await d()).profile };
+        delete n.voiceId, delete n.consentAt, delete n.pendingDeleteVoiceId, await te(n), oe(n) || ($(), await L());
       } else
-        G(), await F({}), await N();
-      t({ ok: !0 });
+        $(), await te({}), await L();
+      a({ ok: !0 });
       return;
     }
     case "VOICE_DELETE_FAILED": {
-      const i = (await u()).profile, n = {
-        ...i,
-        voiceId: i.voiceId || e.voiceId,
+      const s = (await d()).profile, n = {
+        ...s,
+        voiceId: s.voiceId || e.voiceId,
         pendingDeleteVoiceId: e.voiceId
       };
-      await F(n), t({ ok: !0 });
+      await te(n), a({ ok: !0 });
       return;
     }
     default:
-      t({ ok: !1, error: "Unknown message" });
+      a({ ok: !1, error: "Unknown message" });
   }
 })(), !0));

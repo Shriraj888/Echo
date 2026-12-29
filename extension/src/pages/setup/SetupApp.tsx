@@ -26,7 +26,8 @@ import {
   tokenizeText,
   type SpeechRecognitionLike,
 } from "../../lib/speech-follower";
-import { getProfile, saveProfile } from "../../lib/storage";
+import { getAuth, getProfile, saveProfile } from "../../lib/storage";
+import { AuthApp } from "../auth/AuthApp";
 import {
   isLanguageCode,
   resolveVoice,
@@ -133,6 +134,55 @@ function splitDisplayWords(text: string): string[] {
 type TrackingMode = "speech" | "vad";
 
 export function SetupApp() {
+  const [authStatus, setAuthStatus] = useState<"checking" | "signedOut" | "signedIn">("checking");
+
+  useEffect(() => {
+    let cancelled = false;
+    const syncAuth = async () => {
+      const auth = await getAuth().catch(() => null);
+      if (!cancelled) {
+        setAuthStatus(auth ? "signedIn" : "signedOut");
+      }
+    };
+    void syncAuth();
+
+    const onChanged = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      areaName: string
+    ) => {
+      if (areaName !== "local" || !("auth" in changes)) return;
+      setAuthStatus(changes.auth?.newValue ? "signedIn" : "signedOut");
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => {
+      cancelled = true;
+      chrome.storage.onChanged.removeListener(onChanged);
+    };
+  }, []);
+
+  if (authStatus === "checking") {
+    return (
+      <main className="auth-shell auth-shell-loading">
+        <span className="brand-mark" style={{ width: 52, height: 52 }}>
+          <EchoMark size={52} />
+        </span>
+      </main>
+    );
+  }
+
+  if (authStatus === "signedOut") {
+    return (
+      <AuthApp
+        defaultMode="signup"
+        onAuthenticated={() => setAuthStatus("signedIn")}
+      />
+    );
+  }
+
+  return <SetupAppInner />;
+}
+
+function SetupAppInner() {
   const [voiceMode, setVoiceMode] = useState<VoiceSource>("clone");
   const [existingProfile, setExistingProfile] = useState<Profile>({});
   const [defaultVoices, setDefaultVoices] = useState<BulbulVoiceOption[]>(FALLBACK_BULBUL_VOICES);

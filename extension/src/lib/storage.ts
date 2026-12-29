@@ -7,7 +7,17 @@ import type {
   SessionSummary,
   StorageShape,
   SuspectState,
+  SyncAuthState,
+  SyncMeta,
+  SyncStatus,
 } from "./types";
+
+export const DEFAULT_SYNC_META: SyncMeta = {
+  deviceId: "",
+  revision: 0,
+  settingsRevision: 0,
+  serverHasActiveSession: false,
+};
 
 const DEFAULTS: StorageShape = {
   profile: {},
@@ -20,7 +30,41 @@ const DEFAULTS: StorageShape = {
   lastSummary: null,
   pendingCelebration: false,
   lastCheck: null,
+  auth: null,
+  syncMeta: DEFAULT_SYNC_META,
+  syncStatus: "local",
+  recaps: [],
 };
+
+export function generateDeviceId(): string {
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `ext-${hex}`;
+}
+
+export const MAX_RECAPS = 50;
+
+export function dedupeAndSortRecaps(
+  items: readonly SessionSummary[],
+  maxEntries = MAX_RECAPS
+): SessionSummary[] {
+  const byKey = new Map<string, SessionSummary>();
+  for (const item of items) {
+    if (!item || typeof item.endedAt !== "number" || !Number.isFinite(item.endedAt)) continue;
+    const key =
+      typeof item.sessionId === "string" && item.sessionId.trim()
+        ? item.sessionId.trim()
+        : `${item.endedAt}:${item.task}`;
+    const existing = byKey.get(key);
+    if (!existing || item.endedAt >= existing.endedAt) {
+      byKey.set(key, item);
+    }
+  }
+  return Array.from(byKey.values())
+    .sort((a, b) => b.endedAt - a.endedAt)
+    .slice(0, maxEntries);
+}
 
 export async function getStorage<K extends keyof StorageShape>(
   keys: K[]
@@ -45,6 +89,10 @@ export async function getAllStorage(): Promise<StorageShape> {
     "lastSummary",
     "pendingCelebration",
     "lastCheck",
+    "auth",
+    "syncMeta",
+    "syncStatus",
+    "recaps",
   ]);
 }
 
@@ -72,7 +120,37 @@ export async function getUiStorage(): Promise<Omit<StorageShape, "classifyCache"
     "lastSummary",
     "pendingCelebration",
     "lastCheck",
+    "auth",
+    "syncMeta",
+    "syncStatus",
+    "recaps",
   ]);
+}
+
+export async function ensureDeviceId(): Promise<string> {
+  const { syncMeta } = await getStorage(["syncMeta"]);
+  if (syncMeta.deviceId && syncMeta.deviceId.trim()) {
+    return syncMeta.deviceId;
+  }
+  const deviceId = generateDeviceId();
+  await setStorage({ syncMeta: { ...syncMeta, deviceId } });
+  return deviceId;
+}
+
+export async function getAuth(): Promise<SyncAuthState | null> {
+  return (await getStorage(["auth"])).auth;
+}
+
+export async function saveAuth(auth: SyncAuthState | null): Promise<void> {
+  await setStorage({ auth });
+}
+
+export async function saveSyncMeta(syncMeta: SyncMeta): Promise<void> {
+  await setStorage({ syncMeta });
+}
+
+export async function setSyncStatus(syncStatus: SyncStatus): Promise<void> {
+  await setStorage({ syncStatus });
 }
 
 export async function setStorage(partial: Partial<StorageShape>): Promise<void> {

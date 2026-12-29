@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { canTransitionCallPhase, computeRejectCloseAt } from "../src/background/calls";
-import { collectRecentReplies } from "../src/lib/api";
+import {
+  collectRecentReplies,
+  formatAccountLabel,
+  parseHealthStatus,
+  parseSyncSnapshot,
+} from "../src/lib/api";
 import {
   getProtectedSiteCategory,
   getSensitiveSiteCategory,
@@ -31,7 +36,12 @@ import {
   tokenizeText,
   tokensRoughlyMatch,
 } from "../src/lib/speech-follower";
-import { MAX_CLASSIFY_CACHE_ENTRIES, pruneClassifyCache } from "../src/lib/storage";
+import {
+  MAX_CLASSIFY_CACHE_ENTRIES,
+  dedupeAndSortRecaps,
+  generateDeviceId,
+  pruneClassifyCache,
+} from "../src/lib/storage";
 import { computeSummaryMetrics, formatDurationShort } from "../src/lib/summary";
 import {
   LANGUAGE_OPTIONS,
@@ -1164,5 +1174,76 @@ describe("reject delivery timing & reply history helpers", () => {
       "Five minutes granted.",
       "Which part helps your task?",
     ]);
+  });
+});
+
+describe("auth & sync helpers", () => {
+  test("generateDeviceId uses ext- prefix and 16 lowercase hex chars", () => {
+    const id1 = generateDeviceId();
+    const id2 = generateDeviceId();
+    assert.match(id1, /^ext-[0-9a-f]{16}$/);
+    assert.match(id2, /^ext-[0-9a-f]{16}$/);
+    assert.notEqual(id1, id2);
+  });
+
+  test("formatAccountLabel only adds middle dot when displayName is non-empty", () => {
+    assert.equal(formatAccountLabel({ email: "a@b.com" }), "a@b.com");
+    assert.equal(formatAccountLabel({ email: "a@b.com", displayName: "   " }), "a@b.com");
+    assert.equal(
+      formatAccountLabel({ email: "a@b.com", displayName: " Shriraj " }),
+      "Shriraj · a@b.com"
+    );
+  });
+
+  test("parseHealthStatus reads capabilities and handles invalid payloads safely", () => {
+    assert.deepEqual(parseHealthStatus(null), {
+      ok: false,
+      sarvamConfigured: false,
+      authConfigured: false,
+      syncConfigured: false,
+      capabilities: [],
+    });
+    assert.deepEqual(
+      parseHealthStatus({
+        ok: true,
+        sarvamConfigured: true,
+        capabilities: ["accounts", "sync"],
+      }),
+      {
+        ok: true,
+        sarvamConfigured: true,
+        authConfigured: true,
+        syncConfigured: true,
+        capabilities: ["accounts", "sync"],
+      }
+    );
+  });
+
+  test("parseSyncSnapshot validates finite revision and normalizes blank device IDs", () => {
+    assert.throws(() => parseSyncSnapshot({}));
+    assert.throws(() => parseSyncSnapshot({ revision: Number.NaN }));
+    const snap = parseSyncSnapshot({
+      revision: 4,
+      settingsRevision: 2,
+      activeDeviceId: "  ",
+      activeCallDeviceId: "",
+      activeSession: null,
+    });
+    assert.equal(snap.revision, 4);
+    assert.equal(snap.settingsRevision, 2);
+    assert.equal(snap.activeDeviceId, null);
+    assert.equal(snap.activeCallDeviceId, null);
+    assert.equal(snap.activeSession, null);
+  });
+
+  test("dedupeAndSortRecaps dedupes by sessionId and orders newest first", () => {
+    const out = dedupeAndSortRecaps([
+      makeSummary({ sessionId: "s1", endedAt: 2000, task: "Older" }),
+      makeSummary({ sessionId: "s2", endedAt: 5000, task: "Newest" }),
+      makeSummary({ sessionId: "s1", endedAt: 3000, task: "Updated s1" }),
+    ]);
+    assert.equal(out.length, 2);
+    assert.equal(out[0]?.sessionId, "s2");
+    assert.equal(out[1]?.task, "Updated s1");
   });
 });
