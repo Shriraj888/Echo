@@ -9,7 +9,7 @@ final class SessionDefaults {
     this.activityDebounce = const Duration(milliseconds: 1500),
     this.driftingDwell = const Duration(seconds: 20),
     this.acceptedGrace = const Duration(minutes: 5),
-    this.callCooldown = const Duration(minutes: 3),
+    this.callCooldown = const Duration(minutes: 1),
     this.maxCallsPerSession = 4,
     this.breakDuration = const Duration(minutes: 5),
     this.maxBreaksPerSession = 1,

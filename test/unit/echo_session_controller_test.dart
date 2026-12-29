@@ -940,8 +940,8 @@ void main() {
     controller.dismissAfterReject();
     expect(controller.state, SessionState.watching);
 
-    // Stay on Instagram through the 3-minute cooldown + 20s dwell -> Call 2 fires.
-    await scheduler.elapse(const Duration(minutes: 3, seconds: 25));
+    // Stay on Instagram through the 1-minute cooldown + 20s dwell -> Call 2 fires.
+    await scheduler.elapse(const Duration(minutes: 1, seconds: 25));
     expect(controller.state, SessionState.ringing);
     expect(controller.session!.callCount, 2);
   });
