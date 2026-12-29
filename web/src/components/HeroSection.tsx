@@ -167,10 +167,10 @@ export function HeroSection() {
           .to(
             ".hero-mockup-parallax--phone",
             {
-              y: () => -Math.round(section.offsetHeight * (window.innerWidth > 760 ? 0.13 : 0.055)),
+              y: () => (window.innerWidth > 760 ? -Math.round(section.offsetHeight * 0.13) : -Math.round(section.offsetHeight * 0.02)),
               x: () => (window.innerWidth > 760 ? -12 : 0),
-              scale: () => (window.innerWidth > 760 ? 1.07 : 1.04),
-              rotation: () => (window.innerWidth > 760 ? -1.4 : -0.6),
+              scale: () => (window.innerWidth > 760 ? 1.07 : 1),
+              rotation: () => (window.innerWidth > 760 ? -1.4 : 0),
             },
             0
           )
@@ -178,10 +178,10 @@ export function HeroSection() {
           .to(
             ".hero-mockup-parallax--desktop",
             {
-              y: () => -Math.round(section.offsetHeight * (window.innerWidth > 760 ? 0.055 : 0.025)),
-              x: () => (window.innerWidth > 760 ? 26 : 4),
-              scale: () => (window.innerWidth > 760 ? 1.08 : 1.05),
-              rotation: () => (window.innerWidth > 760 ? 1.2 : 0.5),
+              y: () => (window.innerWidth > 760 ? -Math.round(section.offsetHeight * 0.055) : -Math.round(section.offsetHeight * 0.015)),
+              x: () => (window.innerWidth > 760 ? 26 : 0),
+              scale: () => (window.innerWidth > 760 ? 1.08 : 1),
+              rotation: () => (window.innerWidth > 760 ? 1.2 : 0),
             },
             0
           )
@@ -202,20 +202,23 @@ export function HeroSection() {
             },
             0
           )
-          // Listening orb lingers lower in the viewport and grows subtly toward viewer
+          // Listening orb lingers lower in the viewport on desktop; stays clear of mockups on mobile
           .to(
             ".hero-orb-parallax",
             {
-              y: () => Math.round(section.offsetHeight * 0.06),
-              scale: 1.14,
+              y: () => (window.innerWidth > 760 ? Math.round(section.offsetHeight * 0.06) : 0),
+              scale: () => (window.innerWidth > 760 ? 1.14 : 1.04),
             },
             0
           )
-          // Orb caption separates downward and fades out cleanly before the bottom frame edge
+          // Orb caption separates downward on desktop; lifts slightly on mobile so it never overlaps mockups
           .to(
             ".hero-orb-copy",
             {
-              y: () => Math.round(section.offsetHeight * 0.11),
+              y: () =>
+                window.innerWidth > 760
+                  ? Math.round(section.offsetHeight * 0.11)
+                  : -Math.round(section.offsetHeight * 0.025),
             },
             0
           )

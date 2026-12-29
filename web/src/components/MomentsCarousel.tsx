@@ -35,14 +35,14 @@ type DriftApp = {
 };
 
 const DRIFT_APPS: DriftApp[] = [
-  { id: "youtube", label: "YouTube", badge: "91% drift", tone: "coral", glow: "rgba(255, 32, 32, 0.28)", x: 96, y: 232, rotate: -8, px: -44, py: -66, pr: -6, floatAmp: 9, floatDur: 3.1, icon: <YouTubeIcon size={76} /> },
-  { id: "instagram", label: "Instagram", badge: "Reels", tone: "coral", glow: "rgba(214, 36, 159, 0.30)", x: 278, y: 80, rotate: 7, px: -30, py: -92, pr: 8, floatAmp: 7, floatDur: 3.5, icon: <InstagramIcon size={68} /> },
-  { id: "x", label: "X", badge: "Thread", tone: "sky", glow: "rgba(210, 232, 250, 0.16)", x: 836, y: 78, rotate: -7, px: 34, py: -84, pr: -7, floatAmp: 8, floatDur: 3.3, icon: <XSocialIcon size={66} /> },
-  { id: "reddit", label: "Reddit", badge: "r/all", tone: "coral", glow: "rgba(255, 69, 0, 0.28)", x: 1020, y: 214, rotate: 8, px: 46, py: -58, pr: 9, floatAmp: 10, floatDur: 2.9, icon: <RedditIcon size={70} /> },
-  { id: "twitch", label: "Twitch", badge: "Live", tone: "sky", glow: "rgba(145, 70, 255, 0.32)", x: 980, y: 390, rotate: -8, px: 38, py: 66, pr: -8, floatAmp: 8, floatDur: 3.6, icon: <TwitchIcon size={68} /> },
-  { id: "discord", label: "Discord", badge: "24 msg", tone: "sky", glow: "rgba(88, 101, 242, 0.32)", x: 774, y: 486, rotate: 6, px: 20, py: 88, pr: 6, floatAmp: 7, floatDur: 3.2, icon: <DiscordIcon size={68} /> },
-  { id: "spotify", label: "Spotify", badge: "Radio", tone: "coral", glow: "rgba(29, 185, 84, 0.26)", x: 516, y: 500, rotate: -5, px: -14, py: 76, pr: -5, floatAmp: 9, floatDur: 3.7, icon: <SpotifyIcon size={66} /> },
-  { id: "netflix", label: "Netflix", badge: "1 ep", tone: "coral", glow: "rgba(229, 9, 20, 0.28)", x: 202, y: 440, rotate: 7, px: -36, py: 84, pr: 7, floatAmp: 8, floatDur: 3.4, icon: <NetflixIcon size={68} /> },
+  { id: "youtube", label: "YouTube", badge: "91% drift", tone: "coral", glow: "rgba(255, 32, 32, 0.28)", x: 68, y: 224, rotate: -8, px: -44, py: -66, pr: -6, floatAmp: 9, floatDur: 3.1, icon: <YouTubeIcon size={76} /> },
+  { id: "instagram", label: "Instagram", badge: "Reels", tone: "coral", glow: "rgba(214, 36, 159, 0.30)", x: 236, y: 48, rotate: 7, px: -30, py: -92, pr: 8, floatAmp: 7, floatDur: 3.5, icon: <InstagramIcon size={68} /> },
+  { id: "x", label: "X", badge: "Thread", tone: "sky", glow: "rgba(210, 232, 250, 0.16)", x: 880, y: 46, rotate: -7, px: 34, py: -84, pr: -7, floatAmp: 8, floatDur: 3.3, icon: <XSocialIcon size={66} /> },
+  { id: "reddit", label: "Reddit", badge: "r/all", tone: "coral", glow: "rgba(255, 69, 0, 0.28)", x: 1048, y: 204, rotate: 8, px: 46, py: -58, pr: 9, floatAmp: 10, floatDur: 2.9, icon: <RedditIcon size={70} /> },
+  { id: "twitch", label: "Twitch", badge: "Live", tone: "sky", glow: "rgba(145, 70, 255, 0.32)", x: 1018, y: 418, rotate: -8, px: 38, py: 66, pr: -8, floatAmp: 8, floatDur: 3.6, icon: <TwitchIcon size={68} /> },
+  { id: "discord", label: "Discord", badge: "24 msg", tone: "sky", glow: "rgba(88, 101, 242, 0.32)", x: 816, y: 528, rotate: 6, px: 20, py: 88, pr: 6, floatAmp: 7, floatDur: 3.2, icon: <DiscordIcon size={68} /> },
+  { id: "spotify", label: "Spotify", badge: "Radio", tone: "coral", glow: "rgba(29, 185, 84, 0.26)", x: 520, y: 544, rotate: -5, px: -14, py: 76, pr: -5, floatAmp: 9, floatDur: 3.7, icon: <SpotifyIcon size={66} /> },
+  { id: "netflix", label: "Netflix", badge: "1 ep", tone: "coral", glow: "rgba(229, 9, 20, 0.28)", x: 164, y: 472, rotate: 7, px: -36, py: 84, pr: 7, floatAmp: 8, floatDur: 3.4, icon: <NetflixIcon size={68} /> },
 ];
 
 export function MomentsCarousel() {
@@ -57,8 +57,8 @@ export function MomentsCarousel() {
     mm.add(
       {
         motion: "(prefers-reduced-motion: no-preference)",
-        desktop: "(min-width: 1025px)",
-        wide: "(min-width: 1200px)",
+        desktop: "(min-width: 1121px)",
+        wide: "(min-width: 1280px)",
       },
       (context) => {
         const { motion, desktop, wide } = context.conditions ?? {};
@@ -149,7 +149,7 @@ export function MomentsCarousel() {
               0
             );
 
-          const orbitScale = wide ? 1 : 0.52;
+          const orbitScale = wide ? 1 : 0.42;
           const parallaxEls = gsap.utils.toArray<HTMLElement>(".drift-app-parallax");
           parallaxEls.forEach((el, index) => {
             const app = DRIFT_APPS[index];
@@ -208,15 +208,18 @@ export function MomentsCarousel() {
 
           <div className="drift-stats-parallax">
             <div className="drift-stats">
-              <p className="drift-stat-item">
-                20 s dwell timer before Echo dials — never mid-click.
-              </p>
-              <p className="drift-stat-item">
-                41/42 Chrome tab eval accuracy across docs, tutorials &amp; noise.
-              </p>
-              <p className="drift-stat-item">
-                10 s close countdown on Chrome tabs; reminders on native apps.
-              </p>
+              <div className="drift-stat-item">
+                <strong className="drift-stat-value tabular">20s</strong>
+                <span className="drift-stat-label">Dwell before dialing</span>
+              </div>
+              <div className="drift-stat-item">
+                <strong className="drift-stat-value tabular">41/42</strong>
+                <span className="drift-stat-label">Tab eval accuracy</span>
+              </div>
+              <div className="drift-stat-item">
+                <strong className="drift-stat-value tabular">10s</strong>
+                <span className="drift-stat-label">Tab close · app alerts</span>
+              </div>
             </div>
           </div>
         </div>

@@ -1,10 +1,10 @@
 type IconProps = { size?: number; className?: string };
 
-export function EchoMark({ size = 28 }: IconProps) {
+export function EchoMark({ size = 28, alt = "Echo" }: IconProps & { alt?: string }) {
   return (
     <img
       src="/logo.png"
-      alt="Echo"
+      alt={alt}
       width={size}
       height={size}
       className="brand-logo-img"

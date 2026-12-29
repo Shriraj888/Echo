@@ -378,7 +378,6 @@ export function PlatformsSection({
             <div className="dl-showcase">
               <div className="dl-product-row">
                 <span className="dl-product-name">Echo for {selectedPlatform.name}</span>
-                <span className="dl-pill-badge">{selectedPlatform.builtWith}</span>
               </div>
 
               {hasDownload ? (

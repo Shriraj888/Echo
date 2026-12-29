@@ -401,11 +401,20 @@ button.pill-btn {
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
-  padding: 8px 4px;
+  min-height: 40px;
+  min-width: 44px;
+  padding: 8px 6px;
   font-size: 14px;
   font-weight: 500;
   color: var(--ink-60);
   transition: color var(--ease), border-color var(--ease);
+}
+
+@media (pointer: coarse) {
+  .pill-btn--sm,
+  .text-tab {
+    min-height: 44px;
+  }
 }
 
 .text-tab:hover {

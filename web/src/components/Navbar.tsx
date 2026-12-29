@@ -1,14 +1,35 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HERO_LINKS, NAV_LINKS } from "../data/echoData";
-import { EchoMark, GitHubIcon, MenuIcon } from "./Icons";
+import { ArrowRightIcon, EchoMark, GitHubIcon } from "./Icons";
 
 export function Navbar() {
   const anchorRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLUListElement | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const [activeId, setActiveId] = useState<string>("");
   const [isScrolled, setIsScrolled] = useState(false);
+  const [isWide, setIsWide] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuOpenRef = useRef(false);
+
+  useEffect(() => {
+    menuOpenRef.current = menuOpen;
+    if (menuOpen) {
+      anchorRef.current?.classList.remove("is-hidden");
+    }
+  }, [menuOpen]);
+
+  const syncMenuFallbackTop = () => {
+    const btn = menuButtonRef.current;
+    const menu = menuRef.current;
+    if (!btn || !menu) return;
+    const bottom = Math.ceil(btn.getBoundingClientRect().bottom);
+    if (bottom > 0) {
+      menu.style.setProperty("--menu-fallback-top", `${bottom}px`);
+    }
+  };
 
   // Adaptive inline/collapsed switch — runs before paint to avoid nav flash on mobile.
   useLayoutEffect(() => {
@@ -18,12 +39,18 @@ export function Navbar() {
     if (!header || !inner || !menu) return;
 
     let rafId = 0;
+    let lastMeasuredWidth = -1;
 
-    const syncLayout = () => {
+    const syncLayout = (force = false) => {
       rafId = 0;
-      const wasWide = header.classList.contains("is-wide");
+      const currentWidth = Math.round(header.getBoundingClientRect().width);
+      // Ignore vertical/padding transitions so scrolling never flickers or re-toggles the popover.
+      if (!force && currentWidth === lastMeasuredWidth) return;
+      lastMeasuredWidth = currentWidth;
+
+      const hadWideClass = header.classList.contains("is-wide");
       const wasOpen =
-        !wasWide &&
+        !hadWideClass &&
         (() => {
           try {
             return menu.matches(":popover-open");
@@ -42,6 +69,7 @@ export function Navbar() {
       if (!fits) {
         header.classList.remove("is-wide");
         menu.setAttribute("popover", "auto");
+        syncMenuFallbackTop();
         if (wasOpen && typeof menu.showPopover === "function") {
           try {
             menu.showPopover();
@@ -49,21 +77,24 @@ export function Navbar() {
             // Ignore unsupported popover edge cases.
           }
         }
+      } else if (wasOpen) {
+        setMenuOpen(false);
       }
 
+      setIsWide((prev) => (prev === fits ? prev : fits));
       requestAnimationFrame(() => header.classList.remove("is-measuring"));
     };
 
     const scheduleSync = () => {
-      if (!rafId) rafId = requestAnimationFrame(syncLayout);
+      if (!rafId) rafId = requestAnimationFrame(() => syncLayout(false));
     };
 
-    syncLayout();
+    syncLayout(true);
     const ro = new ResizeObserver(scheduleSync);
     ro.observe(header);
     window.addEventListener("resize", scheduleSync, { passive: true });
     if (document.fonts?.ready) {
-      void document.fonts.ready.then(scheduleSync);
+      void document.fonts.ready.then(() => syncLayout(true));
     }
 
     return () => {
@@ -93,7 +124,11 @@ export function Navbar() {
       }
 
       if (!supportsScrollState && bar && y !== lastY) {
-        bar.classList.toggle("is-hidden", y > lastY && y > bar.offsetHeight + 48);
+        if (menuOpenRef.current) {
+          bar.classList.remove("is-hidden");
+        } else {
+          bar.classList.toggle("is-hidden", y > lastY && y > bar.offsetHeight + 48);
+        }
       }
       lastY = y;
     };
@@ -117,11 +152,15 @@ export function Navbar() {
       const probeY = Math.min(260, window.innerHeight * 0.34);
       let nextActive = "";
 
-      for (const item of sections) {
-        const rect = item.el.getBoundingClientRect();
-        if (rect.top <= probeY && rect.bottom > probeY) {
-          nextActive = item.href;
-          break;
+      if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 24) {
+        nextActive = sections[sections.length - 1]!.href;
+      } else {
+        for (const item of sections) {
+          const rect = item.el.getBoundingClientRect();
+          if (rect.top <= probeY && rect.bottom > probeY) {
+            nextActive = item.href;
+            break;
+          }
         }
       }
 
@@ -143,6 +182,21 @@ export function Navbar() {
     };
   }, []);
 
+  // Keep React aria-expanded / visual state synced with native popover toggle events.
+  useEffect(() => {
+    const menu = menuRef.current;
+    if (!menu) return;
+
+    const onToggle = (e: Event) => {
+      const open = (e as ToggleEvent).newState === "open";
+      setMenuOpen(open);
+      if (open) syncMenuFallbackTop();
+    };
+
+    menu.addEventListener("toggle", onToggle);
+    return () => menu.removeEventListener("toggle", onToggle);
+  }, []);
+
   const closeMenuIfPopover = () => {
     const menu = menuRef.current;
     if (!menu || headerRef.current?.classList.contains("is-wide")) return;
@@ -157,55 +211,97 @@ export function Navbar() {
 
   return (
     <div ref={anchorRef} className="nav-anchor">
-      <header ref={headerRef} className={`site-header is-wide${isScrolled ? " is-scrolled" : ""}`}>
+      <header
+        ref={headerRef}
+        className={`site-header${isWide ? " is-wide" : ""}${isScrolled ? " is-scrolled" : ""}`}
+      >
         <div ref={innerRef} className="header-inner">
           <a href="#top" className="brand-row header-brand">
-            <EchoMark size={36} />
+            <EchoMark size={36} alt="" />
             <span className="header-brand-word">Echo</span>
           </a>
 
           <nav className="site-nav" aria-label="Primary">
             <button
+              ref={menuButtonRef}
               type="button"
-              className="menu-button"
+              className={`menu-button${menuOpen ? " is-open" : ""}`}
+              aria-label={menuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={menuOpen}
               aria-controls="site-menu"
               popoverTarget="site-menu"
               popoverTargetAction="toggle"
+              onClick={syncMenuFallbackTop}
             >
-              <MenuIcon size={15} />
-              <span>Menu</span>
+              <span className="menu-toggle-lines" aria-hidden="true">
+                <span className="menu-toggle-line" />
+                <span className="menu-toggle-line" />
+              </span>
             </button>
 
-            <ul ref={menuRef} id="site-menu" className="site-menu">
-              {NAV_LINKS.map((link) => (
-                <li key={link.href}>
+            <ul
+              ref={menuRef}
+              id="site-menu"
+              className="site-menu"
+              {...(!isWide ? { popover: "auto" } : {})}
+            >
+              <li className="menu-sheet-header" style={{ "--menu-i": 0 } as React.CSSProperties}>
+                <span className="brand-row menu-sheet-brand">
+                  <EchoMark size={26} alt="" />
+                  <span className="menu-sheet-title">Echo</span>
+                </span>
+                <button
+                  type="button"
+                  className="menu-sheet-close"
+                  aria-label="Close menu"
+                  popoverTarget="site-menu"
+                  popoverTargetAction="hide"
+                >
+                  <span className="menu-sheet-close-lines" aria-hidden="true" />
+                </button>
+              </li>
+              {NAV_LINKS.map((link, index) => (
+                <li
+                  key={link.href}
+                  className="site-menu-item"
+                  style={{ "--menu-i": index + 1 } as React.CSSProperties}
+                >
                   <a
                     href={link.href}
-                    aria-current={activeId === link.href ? "true" : undefined}
+                    aria-current={activeId === link.href ? "location" : undefined}
                     onClick={closeMenuIfPopover}
                   >
-                    {link.label}
+                    <span className="menu-item-index" aria-hidden="true">
+                      0{index + 1}
+                    </span>
+                    <span className="menu-item-label">{link.label}</span>
+                    <span className="menu-item-arrow" aria-hidden="true">
+                      <ArrowRightIcon size={15} />
+                    </span>
                   </a>
                 </li>
               ))}
-              <li className="header-cta-mobile header-mobile-actions">
+              <li
+                className="header-cta-mobile header-mobile-actions"
+                style={{ "--menu-i": NAV_LINKS.length + 1 } as React.CSSProperties}
+              >
                 <a
                   href={HERO_LINKS.repo}
                   target="_blank"
                   rel="noreferrer"
-                  className="header-icon-btn"
+                  className="header-icon-btn header-mobile-icon"
                   aria-label="Echo on GitHub"
-                  title="GitHub"
                   onClick={closeMenuIfPopover}
                 >
-                  <GitHubIcon size={22} />
+                  <GitHubIcon size={20} />
                 </a>
                 <a
                   href="#platforms"
-                  className="pill-btn pill-btn--primary pill-btn--sm header-mobile-cta"
+                  className="pill-btn pill-btn--primary header-mobile-cta"
                   onClick={closeMenuIfPopover}
                 >
-                  Get Echo
+                  <span>Get Echo</span>
+                  <ArrowRightIcon size={15} />
                 </a>
               </li>
             </ul>
@@ -218,7 +314,6 @@ export function Navbar() {
               rel="noreferrer"
               className="header-icon-btn"
               aria-label="Echo on GitHub"
-              title="GitHub"
             >
               <GitHubIcon size={22} />
             </a>

@@ -24,9 +24,10 @@ export function useDlParallax(
       {
         motion: "(prefers-reduced-motion: no-preference)",
         desktop: "(min-width: 861px)",
+        tall: "(min-height: 640px)",
       },
       (context) => {
-        const { motion, desktop } = context.conditions ?? {};
+        const { motion, desktop, tall } = context.conditions ?? {};
         if (!motion) return;
 
         const ctx = gsap.context(() => {
@@ -84,22 +85,12 @@ export function useDlParallax(
               { y: desktop ? -64 : -26, scale: desktop ? 0.94 : 0.97 },
               0
             )
-            .to(
-              ".dl-header-parallax",
-              { opacity: 0, duration: 0.38, ease: "none", immediateRender: false },
-              0.58
-            )
             // Tab bar glides slightly slower than the headline for layered separation
             .fromTo(
               ".dl-tabs-parallax",
               { y: desktop ? 28 : 14 },
               { y: desktop ? -44 : -18 },
               0
-            )
-            .to(
-              ".dl-tabs-parallax",
-              { opacity: 0, duration: 0.32, ease: "none", immediateRender: false },
-              0.66
             )
             // Product showcase & primary CTA peel upward on a mid-foreground plane
             .fromTo(
@@ -108,11 +99,6 @@ export function useDlParallax(
               { y: desktop ? -52 : -22, scale: desktop ? 0.96 : 0.98 },
               0
             )
-            .to(
-              ".dl-showcase-parallax",
-              { opacity: 0, duration: 0.3, ease: "none", immediateRender: false },
-              0.68
-            )
             // Foreground white card rises smoothly out of the sky canvas (bottom skirt prevents gaps)
             .fromTo(
               ".dl-card-parallax",
@@ -120,6 +106,26 @@ export function useDlParallax(
               { y: desktop ? -20 : -8, scale: 1 },
               0
             );
+
+          // Fade upper bands out only on sufficiently tall viewports so landscape phones stay legible
+          if (tall) {
+            scrollTl
+              .to(
+                ".dl-header-parallax",
+                { opacity: 0, duration: 0.38, ease: "none", immediateRender: false },
+                0.58
+              )
+              .to(
+                ".dl-tabs-parallax",
+                { opacity: 0, duration: 0.32, ease: "none", immediateRender: false },
+                0.66
+              )
+              .to(
+                ".dl-showcase-parallax",
+                { opacity: 0, duration: 0.3, ease: "none", immediateRender: false },
+                0.68
+              );
+          }
 
           // Opposing subtle column depth inside the side-by-side desktop card grid
           if (desktop) {

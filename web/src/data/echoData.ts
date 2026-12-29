@@ -25,7 +25,6 @@ export type PlatformInstallStep = {
 export type PlatformInfo = {
   id: PlatformId;
   name: string;
-  builtWith: string;
   shortDescription: string;
   watches: string;
   onReject: string;
@@ -68,7 +67,6 @@ export const PLATFORMS: readonly PlatformInfo[] = [
   {
     id: "android",
     name: "Android",
-    builtWith: "Flutter + Kotlin",
     shortDescription:
       "Tracks foreground apps on your phone and calls you in your cloned voice when you drift off task.",
     watches:
@@ -110,7 +108,6 @@ export const PLATFORMS: readonly PlatformInfo[] = [
   {
     id: "windows",
     name: "Windows",
-    builtWith: "Flutter + Win32",
     shortDescription:
       "Watches foreground desktop apps, automatically sanitized window titles, and Chrome tabs via a local loopback bridge.",
     watches:
@@ -152,7 +149,6 @@ export const PLATFORMS: readonly PlatformInfo[] = [
   {
     id: "chrome",
     name: "Chrome",
-    builtWith: "Manifest V3 extension",
     shortDescription:
       "Scores active browser tabs against your task and calls you in the Chrome side panel when a tab drifts.",
     watches:
